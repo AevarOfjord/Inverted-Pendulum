@@ -75,8 +75,8 @@ For each link count, a sweep tests horizons from 5 to 75 steps. The best horizon
 
 ```bash
 # Clone with submodules
-git clone --recurse-submodules https://github.com/YOUR_USERNAME/InvertedPendulum.git
-cd InvertedPendulum
+git clone --recurse-submodules https://github.com/AevarOfjord/Inverted-Pendulum.git
+cd Inverted-Pendulum
 
 # Set up Python environment
 python3 -m venv .venv
