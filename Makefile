@@ -1,0 +1,200 @@
+PYTHON := $(shell if [ -x ./.venv/bin/python ]; then printf '%s' ./.venv/bin/python; else printf '%s' python3; fi)
+CPP_RUNTIME_BIN := ./cpp_runtime/build/pendulum_runtime
+VENV_PYTHON := ./.venv/bin/python
+BREW := $(shell if [ -x /opt/homebrew/bin/brew ]; then printf '%s' /opt/homebrew/bin/brew; else command -v brew 2>/dev/null; fi)
+LIBOMP_PREFIX := $(shell if [ -n "$(BREW)" ]; then $(BREW) --prefix libomp 2>/dev/null; fi)
+
+.PHONY: install build-acados-openmp build-acados-no-openmp run run-native run-single run-double run-triple run-quadruple run-quintuple run-sextuple run-septuple run-python benchmark benchmark-native prepare-runtime prepare-runtime-all build-native postprocess-native test1 test2 test3 test4 test5 test6 test7
+
+install:
+	@if [ ! -x $(VENV_PYTHON) ]; then python3 -m venv .venv; fi
+	@$(VENV_PYTHON) -m pip install --upgrade pip
+	@$(VENV_PYTHON) -m pip install -r requirements.txt
+	@$(MAKE) build-acados-openmp
+	@$(MAKE) build-native
+
+build-acados-openmp:
+	@if [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; then \
+		printf "Homebrew libomp was not found. Install it with: brew install libomp\n"; \
+		exit 1; \
+	fi
+	@cmake -S acados -B acados/build \
+		-DACADOS_WITH_QPOASES=ON \
+		-DACADOS_WITH_OPENMP=ON \
+		-DBUILD_SHARED_LIBS=ON \
+		-DOpenMP_C_FLAGS="-Xpreprocessor -fopenmp" \
+		-DOpenMP_CXX_FLAGS="-Xpreprocessor -fopenmp" \
+		-DOpenMP_C_LIB_NAMES=omp \
+		-DOpenMP_CXX_LIB_NAMES=omp \
+		-DOpenMP_omp_LIBRARY="$(LIBOMP_PREFIX)/lib/libomp.dylib" \
+		-DOpenMP_C_INCLUDE_DIR="$(LIBOMP_PREFIX)/include" \
+		-DOpenMP_CXX_INCLUDE_DIR="$(LIBOMP_PREFIX)/include"
+	@cmake --build acados/build -j4
+
+build-acados-no-openmp:
+	@cmake -S acados -B acados/build \
+		-DACADOS_WITH_QPOASES=ON \
+		-DACADOS_WITH_OPENMP=OFF \
+		-DBUILD_SHARED_LIBS=ON
+	@cmake --build acados/build -j4
+
+run:
+	@printf "Choose pendulum count [1/2/3/4/5/6/7]: "; \
+	read choice; \
+	case "$$choice" in \
+		1|one|single) $(PYTHON) main.py --prepare-runtime --links 1 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 1 && $(PYTHON) main.py --postprocess-only --links 1 ;; \
+		2|two|double) $(PYTHON) main.py --prepare-runtime --links 2 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 2 && $(PYTHON) main.py --postprocess-only --links 2 ;; \
+		3|three|triple|"") $(PYTHON) main.py --prepare-runtime --links 3 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 3 && $(PYTHON) main.py --postprocess-only --links 3 ;; \
+		4|four|quad|quadruple) $(PYTHON) main.py --prepare-runtime --links 4 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 4 && $(PYTHON) main.py --postprocess-only --links 4 ;; \
+		5|five|quint|quintuple) $(PYTHON) main.py --prepare-runtime --links 5 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 5 && $(PYTHON) main.py --postprocess-only --links 5 ;; \
+		6|six|sext|sextuple) $(PYTHON) main.py --prepare-runtime --links 6 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 6 && $(PYTHON) main.py --postprocess-only --links 6 ;; \
+		7|seven|sept|septuple) $(PYTHON) main.py --prepare-runtime --links 7 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 7 && $(PYTHON) main.py --postprocess-only --links 7 ;; \
+		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
+	esac
+
+run-native: run
+
+run-single:
+	@$(PYTHON) main.py --prepare-runtime --links 1
+	@$(MAKE) build-native
+	@$(CPP_RUNTIME_BIN) --links 1
+	@$(PYTHON) main.py --postprocess-only --links 1
+
+run-double:
+	@$(PYTHON) main.py --prepare-runtime --links 2
+	@$(MAKE) build-native
+	@$(CPP_RUNTIME_BIN) --links 2
+	@$(PYTHON) main.py --postprocess-only --links 2
+
+run-triple:
+	@$(PYTHON) main.py --prepare-runtime --links 3
+	@$(MAKE) build-native
+	@$(CPP_RUNTIME_BIN) --links 3
+	@$(PYTHON) main.py --postprocess-only --links 3
+
+run-quadruple:
+	@$(PYTHON) main.py --prepare-runtime --links 4
+	@$(MAKE) build-native
+	@$(CPP_RUNTIME_BIN) --links 4
+	@$(PYTHON) main.py --postprocess-only --links 4
+
+run-quintuple:
+	@$(PYTHON) main.py --prepare-runtime --links 5
+	@$(MAKE) build-native
+	@$(CPP_RUNTIME_BIN) --links 5
+	@$(PYTHON) main.py --postprocess-only --links 5
+
+run-sextuple:
+	@$(PYTHON) main.py --prepare-runtime --links 6
+	@$(MAKE) build-native
+	@$(CPP_RUNTIME_BIN) --links 6
+	@$(PYTHON) main.py --postprocess-only --links 6
+
+run-septuple:
+	@$(PYTHON) main.py --prepare-runtime --links 7
+	@$(MAKE) build-native
+	@$(CPP_RUNTIME_BIN) --links 7
+	@$(PYTHON) main.py --postprocess-only --links 7
+
+run-python:
+	@printf "Choose pendulum count [1/2/3/4/5/6/7]: "; \
+	read choice; \
+	case "$$choice" in \
+		1|one|single) $(PYTHON) main.py --links 1 ;; \
+		2|two|double) $(PYTHON) main.py --links 2 ;; \
+		3|three|triple|"") $(PYTHON) main.py --links 3 ;; \
+		4|four|quad|quadruple) $(PYTHON) main.py --links 4 ;; \
+		5|five|quint|quintuple) $(PYTHON) main.py --links 5 ;; \
+		6|six|sext|sextuple) $(PYTHON) main.py --links 6 ;; \
+		7|seven|sept|septuple) $(PYTHON) main.py --links 7 ;; \
+		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
+	esac
+
+benchmark:
+	@printf "Choose pendulum count for benchmark [1/2/3/4/5/6/7]: "; \
+	read choice; \
+	case "$$choice" in \
+		1|one|single) $(PYTHON) main.py --links 1 --benchmark-timing ;; \
+		2|two|double) $(PYTHON) main.py --links 2 --benchmark-timing ;; \
+		3|three|triple|"") $(PYTHON) main.py --links 3 --benchmark-timing ;; \
+		4|four|quad|quadruple) $(PYTHON) main.py --links 4 --benchmark-timing ;; \
+		5|five|quint|quintuple) $(PYTHON) main.py --links 5 --benchmark-timing ;; \
+		6|six|sext|sextuple) $(PYTHON) main.py --links 6 --benchmark-timing ;; \
+		7|seven|sept|septuple) $(PYTHON) main.py --links 7 --benchmark-timing ;; \
+		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
+	esac
+
+prepare-runtime:
+	@printf "Choose pendulum count to prepare [1/2/3/4/5/6/7]: "; \
+	read choice; \
+	case "$$choice" in \
+		1|one|single) $(PYTHON) main.py --prepare-runtime --links 1 ;; \
+		2|two|double) $(PYTHON) main.py --prepare-runtime --links 2 ;; \
+		3|three|triple|"") $(PYTHON) main.py --prepare-runtime --links 3 ;; \
+		4|four|quad|quadruple) $(PYTHON) main.py --prepare-runtime --links 4 ;; \
+		5|five|quint|quintuple) $(PYTHON) main.py --prepare-runtime --links 5 ;; \
+		6|six|sext|sextuple) $(PYTHON) main.py --prepare-runtime --links 6 ;; \
+		7|seven|sept|septuple) $(PYTHON) main.py --prepare-runtime --links 7 ;; \
+		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
+	esac
+
+prepare-runtime-all:
+	@for choice in 1 2 3 4 5 6 7; do \
+		$(PYTHON) main.py --prepare-runtime --links $$choice; \
+	done
+
+build-native:
+	@for choice in 1 2 3 4 5 6 7; do \
+		$(PYTHON) main.py --prepare-runtime --links $$choice; \
+	done
+	@cmake -S cpp_runtime -B cpp_runtime/build
+	@cmake --build cpp_runtime/build -j4
+
+benchmark-native:
+	@printf "Choose pendulum count for native benchmark [1/2/3/4/5/6/7]: "; \
+	read choice; \
+	case "$$choice" in \
+		1|one|single) $(PYTHON) main.py --prepare-runtime --links 1 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 1 --steps 20 --warmup 3 ;; \
+		2|two|double) $(PYTHON) main.py --prepare-runtime --links 2 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 2 --steps 20 --warmup 3 ;; \
+		3|three|triple|"") $(PYTHON) main.py --prepare-runtime --links 3 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 3 --steps 20 --warmup 3 ;; \
+		4|four|quad|quadruple) $(PYTHON) main.py --prepare-runtime --links 4 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 4 --steps 20 --warmup 3 ;; \
+		5|five|quint|quintuple) $(PYTHON) main.py --prepare-runtime --links 5 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 5 --steps 20 --warmup 3 ;; \
+		6|six|sext|sextuple) $(PYTHON) main.py --prepare-runtime --links 6 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 6 --steps 20 --warmup 3 ;; \
+		7|seven|sept|septuple) $(PYTHON) main.py --prepare-runtime --links 7 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 7 --steps 20 --warmup 3 ;; \
+		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
+	esac
+
+postprocess-native:
+	@printf "Choose pendulum count to postprocess [1/2/3/4/5/6/7]: "; \
+	read choice; \
+	case "$$choice" in \
+		1|one|single) $(PYTHON) main.py --postprocess-only --links 1 ;; \
+		2|two|double) $(PYTHON) main.py --postprocess-only --links 2 ;; \
+		3|three|triple|"") $(PYTHON) main.py --postprocess-only --links 3 ;; \
+		4|four|quad|quadruple) $(PYTHON) main.py --postprocess-only --links 4 ;; \
+		5|five|quint|quintuple) $(PYTHON) main.py --postprocess-only --links 5 ;; \
+		6|six|sext|sextuple) $(PYTHON) main.py --postprocess-only --links 6 ;; \
+		7|seven|sept|septuple) $(PYTHON) main.py --postprocess-only --links 7 ;; \
+		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
+	esac
+
+test1:
+	@$(PYTHON) main.py --links 1 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+
+test2:
+	@$(PYTHON) main.py --links 2 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+
+test3:
+	@$(PYTHON) main.py --links 3 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+
+test4:
+	@$(PYTHON) main.py --links 4 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+
+test5:
+	@$(PYTHON) main.py --links 5 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+
+test6:
+	@$(PYTHON) main.py --links 6 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+
+test7:
+	@$(PYTHON) main.py --links 7 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
