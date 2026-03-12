@@ -1,0 +1,5 @@
+numpy
+matplotlib
+pillow
+casadi
+-e ./acados/interfaces/acados_template

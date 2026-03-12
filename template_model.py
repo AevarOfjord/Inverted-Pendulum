@@ -1,0 +1,569 @@
+from __future__ import annotations
+
+import ctypes
+import os
+from pathlib import Path
+from typing import Any, Dict, Tuple
+
+import casadi as ca
+import numpy as np
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+LOCAL_ACADOS_ROOT = PROJECT_ROOT / "acados"
+LOCAL_ACADOS_LIB = LOCAL_ACADOS_ROOT / "lib"
+LOCAL_ACADOS_INTERFACE = LOCAL_ACADOS_ROOT / "interfaces" / "acados_template" / "acados_template"
+
+
+def _prepend_env_path(name: str, value: Path) -> None:
+    """Prepend a path-like environment variable if the target directory exists."""
+    if not value.exists():
+        return
+    current_entries = [entry for entry in os.environ.get(name, "").split(os.pathsep) if entry]
+    value_str = str(value)
+    if value_str not in current_entries:
+        os.environ[name] = os.pathsep.join([value_str, *current_entries]) if current_entries else value_str
+
+
+def _configure_local_acados_environment() -> None:
+    """Pin acados to the repo-local checkout so code generation is reproducible."""
+    if not LOCAL_ACADOS_ROOT.exists():
+        return
+
+    os.environ["ACADOS_SOURCE_DIR"] = str(LOCAL_ACADOS_ROOT)
+    os.environ.setdefault("ACADOS_PYTHON_INTERFACE_PATH", str(LOCAL_ACADOS_INTERFACE))
+    _prepend_env_path("DYLD_LIBRARY_PATH", LOCAL_ACADOS_LIB)
+    _prepend_env_path("LD_LIBRARY_PATH", LOCAL_ACADOS_LIB)
+
+    # Preload acados dependencies with absolute paths to avoid relying on shell rpath setup.
+    for library_name in (
+        "libblasfeo.dylib",
+        "libhpipm.dylib",
+        "libqpOASES_e.dylib",
+        "libacados.dylib",
+    ):
+        library_path = LOCAL_ACADOS_LIB / library_name
+        if library_path.exists():
+            try:
+                ctypes.CDLL(str(library_path))
+            except OSError:
+                # The solver constructor will raise a more actionable error if loading still fails.
+                pass
+
+
+_configure_local_acados_environment()
+
+try:
+    from acados_template import AcadosModel
+except ImportError:  # pragma: no cover - handled at runtime when acados is not installed.
+    AcadosModel = None
+
+
+BASE_LINK_LENGTHS = np.array([0.25, 0.225, 0.20, 0.175, 0.15, 0.125, 0.10], dtype=float)
+BASE_LINK_MASSES = BASE_LINK_LENGTHS.copy()
+
+
+def _as_float_array(values: Any, expected_length: int, name: str) -> np.ndarray:
+    """Convert an input to a 1-D float array with a fixed length."""
+    array = np.asarray(values, dtype=float).reshape(-1)
+    if array.size != expected_length:
+        raise ValueError(f"{name} must have length {expected_length}, got {array.size}.")
+    return array
+
+
+def _infer_n_links(state_or_params: Any = None, theta: np.ndarray = None) -> int:
+    """Infer the number of pendulum links from parameters, theta, or a packed state."""
+    if isinstance(state_or_params, dict) and "n_links" in state_or_params:
+        return int(state_or_params["n_links"])
+
+    if theta is not None:
+        return int(np.asarray(theta).reshape(-1).size)
+
+    if state_or_params is None:
+        raise ValueError("Unable to infer n_links without parameters, theta, or state.")
+
+    array = np.asarray(state_or_params, dtype=float).reshape(-1)
+    if array.size < 4 or (array.size - 2) % 2 != 0:
+        raise ValueError(f"Packed state has invalid size {array.size}.")
+    return int((array.size - 2) // 2)
+
+
+def get_state_size(n_links: int) -> int:
+    """Return the first-order ODE state dimension for a pendulum chain."""
+    return 2 + 2 * int(n_links)
+
+
+def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
+    """Return link-count-specific defaults."""
+    profiles: Dict[int, Dict[str, Any]] = {
+        1: {
+            "link_masses": np.array([0.30], dtype=float),
+            "link_lengths": np.array([0.30], dtype=float),
+            "joint_damping": np.array([0.035], dtype=float),
+            "n_horizon": 25,
+            "simulation_steps": 200,
+            "force_limit": 30.0,
+            "cart_position_limit": 0.8,
+            "cart_velocity_limit": 6.0,
+            "angular_velocity_limit": 12.0,
+            "w_energy_stage": 12.0,
+            "w_upright_stage": 2.0,
+            "w_angular_velocity_stage": 0.06,
+            "w_cart_position_stage": 0.25,
+            "w_cart_velocity_stage": 0.05,
+            "w_energy_terminal": 6.0,
+            "w_upright_terminal": 20.0,
+            "w_angular_velocity_terminal": 1.0,
+            "w_cart_position_terminal": 2.0,
+            "w_cart_velocity_terminal": 0.5,
+            "system_label": "Single Inverted Pendulum on a Cart",
+            "gif_filename": "single_inverted_pendulum.gif",
+            "initial_theta": np.array([np.pi - 0.09], dtype=float),
+        },
+        2: {
+            "link_masses": BASE_LINK_MASSES[:2].copy(),
+            "link_lengths": BASE_LINK_LENGTHS[:2].copy(),
+            "joint_damping": np.array([0.03, 0.025], dtype=float),
+            "n_horizon": 25,
+            "simulation_steps": 240,
+            "force_limit": 40.0,
+            "cart_position_limit": 1.0,
+            "cart_velocity_limit": 7.0,
+            "angular_velocity_limit": 15.0,
+            "w_energy_stage": 16.0,
+            "w_upright_stage": 2.5,
+            "w_angular_velocity_stage": 0.08,
+            "w_cart_position_stage": 0.35,
+            "w_cart_velocity_stage": 0.08,
+            "w_energy_terminal": 8.0,
+            "w_upright_terminal": 30.0,
+            "w_angular_velocity_terminal": 1.5,
+            "w_cart_position_terminal": 3.0,
+            "w_cart_velocity_terminal": 0.7,
+            "system_label": "Double Inverted Pendulum on a Cart",
+            "gif_filename": "double_inverted_pendulum.gif",
+            "initial_theta": np.array([np.pi - 0.10, np.pi + 0.07], dtype=float),
+        },
+        3: {
+            "link_masses": BASE_LINK_MASSES[:3].copy(),
+            "link_lengths": BASE_LINK_LENGTHS[:3].copy(),
+            "joint_damping": np.array([0.03, 0.025, 0.02], dtype=float),
+            "n_horizon": 30,
+            "simulation_steps": 300,
+            "force_limit": 50.0,
+            "cart_position_limit": 1.2,
+            "cart_velocity_limit": 8.0,
+            "angular_velocity_limit": 20.0,
+            "w_energy_stage": 20.0,
+            "w_upright_stage": 3.0,
+            "w_angular_velocity_stage": 0.1,
+            "w_cart_position_stage": 0.5,
+            "w_cart_velocity_stage": 0.1,
+            "w_energy_terminal": 10.0,
+            "w_upright_terminal": 40.0,
+            "w_angular_velocity_terminal": 2.0,
+            "w_cart_position_terminal": 5.0,
+            "w_cart_velocity_terminal": 1.0,
+            "system_label": "Triple Inverted Pendulum on a Cart",
+            "gif_filename": "triple_inverted_pendulum.gif",
+            "initial_theta": np.array([np.pi - 0.12, np.pi + 0.08, np.pi - 0.05], dtype=float),
+        },
+        4: {
+            "link_masses": BASE_LINK_MASSES[:4].copy(),
+            "link_lengths": BASE_LINK_LENGTHS[:4].copy(),
+            "joint_damping": np.array([0.03, 0.025, 0.02, 0.018], dtype=float),
+            "n_horizon": 20,
+            "simulation_steps": 320,
+            "force_limit": 65.0,
+            "cart_position_limit": 1.4,
+            "cart_velocity_limit": 9.0,
+            "angular_velocity_limit": 24.0,
+            "w_energy_stage": 24.0,
+            "w_upright_stage": 3.5,
+            "w_angular_velocity_stage": 0.12,
+            "w_cart_position_stage": 0.55,
+            "w_cart_velocity_stage": 0.12,
+            "w_energy_terminal": 12.0,
+            "w_upright_terminal": 46.0,
+            "w_angular_velocity_terminal": 2.5,
+            "w_cart_position_terminal": 5.5,
+            "w_cart_velocity_terminal": 1.2,
+            "system_label": "Quadruple Inverted Pendulum on a Cart",
+            "gif_filename": "quadruple_inverted_pendulum.gif",
+            "initial_theta": np.array([np.pi - 0.14, np.pi + 0.09, np.pi - 0.06, np.pi + 0.04], dtype=float),
+        },
+        5: {
+            "link_masses": BASE_LINK_MASSES[:5].copy(),
+            "link_lengths": BASE_LINK_LENGTHS[:5].copy(),
+            "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016], dtype=float),
+            "n_horizon": 35,
+            "simulation_steps": 340,
+            "force_limit": 80.0,
+            "cart_position_limit": 1.6,
+            "cart_velocity_limit": 10.0,
+            "angular_velocity_limit": 28.0,
+            "w_energy_stage": 28.0,
+            "w_upright_stage": 4.0,
+            "w_angular_velocity_stage": 0.14,
+            "w_cart_position_stage": 0.6,
+            "w_cart_velocity_stage": 0.14,
+            "w_energy_terminal": 14.0,
+            "w_upright_terminal": 52.0,
+            "w_angular_velocity_terminal": 3.0,
+            "w_cart_position_terminal": 6.0,
+            "w_cart_velocity_terminal": 1.4,
+            "system_label": "Quintuple Inverted Pendulum on a Cart",
+            "gif_filename": "quintuple_inverted_pendulum.gif",
+            "initial_theta": np.array([np.pi - 0.16, np.pi + 0.10, np.pi - 0.07, np.pi + 0.05, np.pi - 0.03], dtype=float),
+        },
+        6: {
+            "link_masses": BASE_LINK_MASSES[:6].copy(),
+            "link_lengths": BASE_LINK_LENGTHS[:6].copy(),
+            "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016, 0.014], dtype=float),
+            "n_horizon": 40,
+            "simulation_steps": 360,
+            "force_limit": 95.0,
+            "cart_position_limit": 1.8,
+            "cart_velocity_limit": 11.0,
+            "angular_velocity_limit": 32.0,
+            "w_energy_stage": 32.0,
+            "w_upright_stage": 4.5,
+            "w_angular_velocity_stage": 0.16,
+            "w_cart_position_stage": 0.65,
+            "w_cart_velocity_stage": 0.16,
+            "w_energy_terminal": 16.0,
+            "w_upright_terminal": 58.0,
+            "w_angular_velocity_terminal": 3.4,
+            "w_cart_position_terminal": 6.5,
+            "w_cart_velocity_terminal": 1.6,
+            "system_label": "Sextuple Inverted Pendulum on a Cart",
+            "gif_filename": "sextuple_inverted_pendulum.gif",
+            "initial_theta": np.array(
+                [np.pi - 0.18, np.pi + 0.11, np.pi - 0.08, np.pi + 0.06, np.pi - 0.04, np.pi + 0.02],
+                dtype=float,
+            ),
+        },
+        7: {
+            "link_masses": BASE_LINK_MASSES[:7].copy(),
+            "link_lengths": BASE_LINK_LENGTHS[:7].copy(),
+            "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016, 0.014, 0.012], dtype=float),
+            "n_horizon": 40,
+            "simulation_steps": 380,
+            "force_limit": 110.0,
+            "cart_position_limit": 2.0,
+            "cart_velocity_limit": 12.0,
+            "angular_velocity_limit": 36.0,
+            "w_energy_stage": 36.0,
+            "w_upright_stage": 5.0,
+            "w_angular_velocity_stage": 0.18,
+            "w_cart_position_stage": 0.7,
+            "w_cart_velocity_stage": 0.18,
+            "w_energy_terminal": 18.0,
+            "w_upright_terminal": 64.0,
+            "w_angular_velocity_terminal": 3.8,
+            "w_cart_position_terminal": 7.0,
+            "w_cart_velocity_terminal": 1.8,
+            "system_label": "Septuple Inverted Pendulum on a Cart",
+            "gif_filename": "septuple_inverted_pendulum.gif",
+            "initial_theta": np.array(
+                [np.pi - 0.20, np.pi + 0.12, np.pi - 0.09, np.pi + 0.07, np.pi - 0.05, np.pi + 0.03, np.pi - 0.02],
+                dtype=float,
+            ),
+        },
+    }
+
+    if n_links not in profiles:
+        raise ValueError(f"Unsupported pendulum count: {n_links}. Only 1, 2, 3, 4, 5, 6, or 7 are supported.")
+    return profiles[n_links]
+
+
+def _compute_configuration_potential(theta: np.ndarray, params: Dict[str, Any]) -> float:
+    """Potential energy for a static angle configuration."""
+    _, com_positions = _compute_numpy_kinematics(0.0, theta, params)
+    gravity = float(params["g"])
+    return float(sum(mass * gravity * position[1] for mass, position in zip(params["link_masses"], com_positions)))
+
+
+def _finalize_parameters(user_params: Dict[str, Any]) -> Dict[str, Any]:
+    """Normalize array-valued parameters and compute derived quantities."""
+    params = dict(user_params)
+    n_links = int(params["n_links"])
+
+    params["link_masses"] = _as_float_array(params["link_masses"], n_links, "link_masses")
+    params["link_lengths"] = _as_float_array(params["link_lengths"], n_links, "link_lengths")
+    params["joint_damping"] = _as_float_array(params["joint_damping"], n_links, "joint_damping")
+
+    if params.get("com_positions") is None:
+        params["com_positions"] = 0.5 * params["link_lengths"]
+    else:
+        params["com_positions"] = _as_float_array(params["com_positions"], n_links, "com_positions")
+
+    if params.get("link_inertias") is None:
+        params["link_inertias"] = params["link_masses"] * params["link_lengths"] ** 2 / 12.0
+    else:
+        params["link_inertias"] = _as_float_array(params["link_inertias"], n_links, "link_inertias")
+
+    upright_theta = np.zeros(n_links, dtype=float)
+    hanging_theta = np.pi * np.ones(n_links, dtype=float)
+    params["upright_potential_energy"] = _compute_configuration_potential(upright_theta, params)
+    params["hanging_potential_energy"] = _compute_configuration_potential(hanging_theta, params)
+    params["energy_scale"] = max(abs(params["upright_potential_energy"] - params["hanging_potential_energy"]), 1.0)
+    params["state_size"] = get_state_size(n_links)
+    params["initial_theta"] = _as_float_array(params["initial_theta"], n_links, "initial_theta")
+    params["sim_method_num_stages"] = 4
+    params["sim_method_num_steps"] = 4
+    params["code_export_directory"] = f"c_generated_code/pendulum_{n_links}link_ocp"
+    params["acados_source_dir"] = str(LOCAL_ACADOS_ROOT)
+    params["acados_lib_path"] = str(LOCAL_ACADOS_LIB)
+    params["acados_include_path"] = str(LOCAL_ACADOS_ROOT / "include")
+
+    return params
+
+
+def get_default_parameters(n_links: int = 3) -> Dict[str, Any]:
+    """Return a shared parameter dictionary for the selected pendulum configuration."""
+    n_links = int(n_links)
+    common_params: Dict[str, Any] = {
+        "n_links": n_links,
+        "m_cart": 1.0,
+        "com_positions": None,
+        "link_inertias": None,
+        "g": 9.81,
+        "cart_damping": 0.15,
+        "mass_matrix_regularization": 1.0e-9,
+        "t_step": 0.05,
+        "balance_hold_time_s": 5.0,
+        "input_regularization": 5.0e-3,
+        "cart_width": 0.24,
+        "cart_height": 0.12,
+        "wheel_radius": 0.03,
+        "track_padding": 0.25,
+    }
+    common_params.update(_get_profile_overrides(n_links))
+    return _finalize_parameters(common_params)
+
+
+def pack_state(pos: float, theta: np.ndarray, dpos: float, dtheta: np.ndarray) -> np.ndarray:
+    """Pack state components into the column-vector convention."""
+    n_links = _infer_n_links(theta=theta)
+    theta_array = _as_float_array(theta, n_links, "theta")
+    dtheta_array = _as_float_array(dtheta, n_links, "dtheta")
+    return np.concatenate(([float(pos)], theta_array, [float(dpos)], dtheta_array)).reshape(get_state_size(n_links), 1)
+
+
+def unpack_state(state: np.ndarray, params: Dict[str, Any] = None, n_links: int = None) -> Tuple[float, np.ndarray, float, np.ndarray]:
+    """Unpack the model state into scalar and vector components."""
+    array = np.asarray(state, dtype=float).reshape(-1)
+    inferred_n_links = int(n_links) if n_links is not None else _infer_n_links(params if params is not None else array)
+    expected_size = get_state_size(inferred_n_links)
+    if array.size != expected_size:
+        raise ValueError(f"state must have {expected_size} entries, got {array.size}.")
+
+    pos = float(array[0])
+    theta = array[1 : 1 + inferred_n_links].copy()
+    dpos = float(array[1 + inferred_n_links])
+    dtheta = array[2 + inferred_n_links :].copy()
+    return pos, theta, dpos, dtheta
+
+
+def _compute_numpy_kinematics(pos: float, theta: np.ndarray, params: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+    """Return joint end-points and link center-of-mass positions in Cartesian coordinates."""
+    n_links = int(params["n_links"])
+    theta_array = _as_float_array(theta, n_links, "theta")
+
+    joint_positions = np.zeros((n_links + 1, 2), dtype=float)
+    com_cartesian = np.zeros((n_links, 2), dtype=float)
+    joint_positions[0] = np.array([float(pos), 0.0], dtype=float)
+
+    current_joint = joint_positions[0].copy()
+    for idx in range(n_links):
+        direction = np.array([np.sin(theta_array[idx]), np.cos(theta_array[idx])], dtype=float)
+        com_cartesian[idx] = current_joint + params["com_positions"][idx] * direction
+        current_joint = current_joint + params["link_lengths"][idx] * direction
+        joint_positions[idx + 1] = current_joint
+
+    return joint_positions, com_cartesian
+
+
+def compute_link_points(pos: float, theta: np.ndarray, params: Dict[str, Any]) -> np.ndarray:
+    """Public helper for animation: pivot point plus all link end-points."""
+    joint_positions, _ = _compute_numpy_kinematics(pos, theta, params)
+    return joint_positions
+
+
+def evaluate_auxiliaries(state: np.ndarray, force: float, params: Dict[str, Any]) -> Dict[str, float]:
+    """Evaluate energy and cost-related diagnostics with NumPy."""
+    n_links = int(params["n_links"])
+    pos, theta, dpos, dtheta = unpack_state(state, params=params)
+
+    kinetic_energy = 0.5 * float(params["m_cart"]) * dpos ** 2
+    potential_energy = 0.0
+
+    for idx in range(n_links):
+        dx = dpos
+        dy = 0.0
+        for parent_idx in range(idx):
+            dx += params["link_lengths"][parent_idx] * np.cos(theta[parent_idx]) * dtheta[parent_idx]
+            dy -= params["link_lengths"][parent_idx] * np.sin(theta[parent_idx]) * dtheta[parent_idx]
+
+        dx += params["com_positions"][idx] * np.cos(theta[idx]) * dtheta[idx]
+        dy -= params["com_positions"][idx] * np.sin(theta[idx]) * dtheta[idx]
+
+        kinetic_energy += 0.5 * params["link_masses"][idx] * (dx ** 2 + dy ** 2)
+        kinetic_energy += 0.5 * params["link_inertias"][idx] * dtheta[idx] ** 2
+
+    _, com_cartesian = _compute_numpy_kinematics(pos, theta, params)
+    for idx in range(n_links):
+        potential_energy += params["link_masses"][idx] * float(params["g"]) * com_cartesian[idx, 1]
+
+    total_energy = kinetic_energy + potential_energy
+    energy_error = total_energy - float(params["upright_potential_energy"])
+
+    return {
+        "kinetic_energy": float(kinetic_energy),
+        "potential_energy": float(potential_energy),
+        "total_energy": float(total_energy),
+        "energy_error": float(energy_error),
+        "upright_angle_cost": float(np.sum(1.0 - np.cos(theta))),
+        "angular_velocity_cost": float(np.dot(dtheta, dtheta)),
+        "cart_position_cost": float(pos ** 2),
+        "cart_velocity_cost": float(dpos ** 2),
+        "force": float(force),
+    }
+
+
+def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
+    """Build the shared CasADi symbolic dynamics and cost expressions."""
+    requested_n_links = int(params.get("n_links", 3)) if params is not None else 3
+    combined_params = get_default_parameters(requested_n_links)
+    if params is not None:
+        combined_params.update(params)
+    params = _finalize_parameters(combined_params)
+
+    n_links = int(params["n_links"])
+
+    pos = ca.SX.sym("pos")
+    theta = ca.SX.sym("theta", n_links, 1)
+    dpos = ca.SX.sym("dpos")
+    dtheta = ca.SX.sym("dtheta", n_links, 1)
+    x = ca.vertcat(pos, theta, dpos, dtheta)
+    xdot = ca.SX.sym("xdot", get_state_size(n_links), 1)
+    force = ca.SX.sym("force", 1, 1)
+    u = ca.vertcat(force)
+
+    q = ca.vertcat(pos, theta)
+    dq = ca.vertcat(dpos, dtheta)
+
+    current_joint = ca.vertcat(pos, 0.0)
+    kinetic_energy = 0.5 * float(params["m_cart"]) * dpos ** 2
+    potential_energy = 0.0
+
+    for idx in range(n_links):
+        direction = ca.vertcat(ca.sin(theta[idx]), ca.cos(theta[idx]))
+        com_position = current_joint + float(params["com_positions"][idx]) * direction
+        current_joint = current_joint + float(params["link_lengths"][idx]) * direction
+
+        velocity = ca.jacobian(com_position, q) @ dq
+        kinetic_energy += 0.5 * float(params["link_masses"][idx]) * ca.dot(velocity, velocity)
+        kinetic_energy += 0.5 * float(params["link_inertias"][idx]) * dtheta[idx] ** 2
+        potential_energy += float(params["link_masses"][idx] * params["g"]) * com_position[1]
+
+    lagrangian = kinetic_energy - potential_energy
+    dL_ddq = ca.gradient(lagrangian, dq)
+    dL_dq = ca.gradient(lagrangian, q)
+
+    mass_matrix = ca.jacobian(dL_ddq, dq)
+    bias_forces = ca.jacobian(dL_ddq, q) @ dq - dL_dq
+
+    damping_forces = ca.diag(ca.DM(params["joint_damping"])) @ dtheta
+    generalized_forces = ca.vertcat(force - float(params["cart_damping"]) * dpos, -damping_forces)
+
+    regularized_mass = mass_matrix + float(params["mass_matrix_regularization"]) * ca.SX.eye(q.shape[0])
+    ddq = ca.solve(regularized_mass, generalized_forces - bias_forces)
+
+    total_energy = kinetic_energy + potential_energy
+    energy_error = total_energy - float(params["upright_potential_energy"])
+    upright_angle_cost = ca.sum1(1.0 - ca.cos(theta))
+    angular_velocity_cost = ca.dot(dtheta, dtheta)
+    cart_position_cost = pos ** 2
+    cart_velocity_cost = dpos ** 2
+
+    stage_cost = (
+        float(params["w_energy_stage"]) * (energy_error / float(params["energy_scale"])) ** 2
+        + float(params["w_upright_stage"]) * upright_angle_cost
+        + float(params["w_angular_velocity_stage"]) * angular_velocity_cost
+        + float(params["w_cart_position_stage"]) * cart_position_cost
+        + float(params["w_cart_velocity_stage"]) * cart_velocity_cost
+        + float(params["input_regularization"]) * force ** 2
+    )
+
+    terminal_cost = (
+        float(params["w_energy_terminal"]) * (energy_error / float(params["energy_scale"])) ** 2
+        + float(params["w_upright_terminal"]) * upright_angle_cost
+        + float(params["w_angular_velocity_terminal"]) * angular_velocity_cost
+        + float(params["w_cart_position_terminal"]) * cart_position_cost
+        + float(params["w_cart_velocity_terminal"]) * cart_velocity_cost
+    )
+
+    # Nonlinear least-squares residuals keep the same qualitative objective while
+    # enabling acados to exploit a Gauss-Newton Hessian approximation.
+    angle_stage_residual = ca.sqrt(2.0 * float(params["w_upright_stage"])) * ca.sin(theta / 2.0)
+    angle_terminal_residual = ca.sqrt(2.0 * float(params["w_upright_terminal"])) * ca.sin(theta / 2.0)
+    stage_residual = ca.vertcat(
+        ca.sqrt(float(params["w_energy_stage"])) * energy_error / float(params["energy_scale"]),
+        angle_stage_residual,
+        ca.sqrt(float(params["w_angular_velocity_stage"])) * dtheta,
+        ca.sqrt(float(params["w_cart_position_stage"])) * pos,
+        ca.sqrt(float(params["w_cart_velocity_stage"])) * dpos,
+        ca.sqrt(float(params["input_regularization"])) * force,
+    )
+    terminal_residual = ca.vertcat(
+        ca.sqrt(float(params["w_energy_terminal"])) * energy_error / float(params["energy_scale"]),
+        angle_terminal_residual,
+        ca.sqrt(float(params["w_angular_velocity_terminal"])) * dtheta,
+        ca.sqrt(float(params["w_cart_position_terminal"])) * pos,
+        ca.sqrt(float(params["w_cart_velocity_terminal"])) * dpos,
+    )
+
+    f_expl = ca.vertcat(dpos, dtheta, ddq[0], ddq[1:])
+    f_impl = xdot - f_expl
+
+    return {
+        "params": params,
+        "x": x,
+        "u": u,
+        "xdot": xdot,
+        "f_expl": f_expl,
+        "f_impl": f_impl,
+        "stage_residual": stage_residual,
+        "terminal_residual": terminal_residual,
+        "stage_cost": stage_cost,
+        "terminal_cost": terminal_cost,
+        "energy_error": energy_error,
+        "upright_angle_cost": upright_angle_cost,
+        "angular_velocity_cost": angular_velocity_cost,
+        "cart_position_cost": cart_position_cost,
+        "cart_velocity_cost": cart_velocity_cost,
+        "kinetic_energy": kinetic_energy,
+        "potential_energy": potential_energy,
+        "total_energy": total_energy,
+    }
+
+
+def template_model(params: Dict[str, Any] = None) -> AcadosModel:
+    """Build an acados-compatible continuous-time model."""
+    if AcadosModel is None:
+        raise ImportError("acados_template is not installed. Install acados and acados_template first.")
+
+    symbolic = build_symbolic_model(params)
+    model = AcadosModel()
+    model.name = f"cart_pendulum_{int(symbolic['params']['n_links'])}link"
+    model.x = symbolic["x"]
+    model.xdot = symbolic["xdot"]
+    model.u = symbolic["u"]
+    model.f_expl_expr = symbolic["f_expl"]
+    model.f_impl_expr = symbolic["f_impl"]
+    model.cost_y_expr = symbolic["stage_residual"]
+    model.cost_y_expr_e = symbolic["terminal_residual"]
+    model.cost_expr_ext_cost = symbolic["stage_cost"]
+    model.cost_expr_ext_cost_e = symbolic["terminal_cost"]
+    return model
