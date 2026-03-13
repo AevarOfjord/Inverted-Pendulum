@@ -25,6 +25,7 @@ data/tests/
 
 # Matplotlib cache
 .mplconfig/
+.cache/
 
 # Claude Code
 .claude/

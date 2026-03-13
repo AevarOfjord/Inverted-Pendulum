@@ -3,6 +3,15 @@ CPP_RUNTIME_BIN := ./cpp_runtime/build/pendulum_runtime
 VENV_PYTHON := ./.venv/bin/python
 BREW := $(shell if [ -x /opt/homebrew/bin/brew ]; then printf '%s' /opt/homebrew/bin/brew; else command -v brew 2>/dev/null; fi)
 LIBOMP_PREFIX := $(shell if [ -n "$(BREW)" ]; then $(BREW) --prefix libomp 2>/dev/null; fi)
+CMAKE_CACHE_RESET = \
+	@if [ -f $(1)/CMakeCache.txt ]; then \
+		current_source="$$(cd $(2) && pwd)"; \
+		cached_source="$$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' $(1)/CMakeCache.txt)"; \
+		if [ -n "$$cached_source" ] && [ "$$cached_source" != "$$current_source" ]; then \
+			printf "Removing stale CMake build directory %s (cached source: %s)\n" "$(1)" "$$cached_source"; \
+			rm -rf $(1); \
+		fi; \
+	fi
 
 .PHONY: install build-acados-openmp build-acados-no-openmp run run-native run-single run-double run-triple run-quadruple run-quintuple run-sextuple run-septuple run-python benchmark benchmark-native prepare-runtime prepare-runtime-all build-native postprocess-native test1 test2 test3 test4 test5 test6 test7
 
@@ -11,13 +20,13 @@ install:
 	@$(VENV_PYTHON) -m pip install --upgrade pip
 	@$(VENV_PYTHON) -m pip install -r requirements.txt
 	@$(MAKE) build-acados-openmp
-	@$(MAKE) build-native
 
 build-acados-openmp:
 	@if [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; then \
 		printf "Homebrew libomp was not found. Install it with: brew install libomp\n"; \
 		exit 1; \
 	fi
+	$(call CMAKE_CACHE_RESET,acados/build,acados)
 	@cmake -S acados -B acados/build \
 		-DACADOS_WITH_QPOASES=ON \
 		-DACADOS_WITH_OPENMP=ON \
@@ -32,6 +41,7 @@ build-acados-openmp:
 	@cmake --build acados/build -j4
 
 build-acados-no-openmp:
+	$(call CMAKE_CACHE_RESET,acados/build,acados)
 	@cmake -S acados -B acados/build \
 		-DACADOS_WITH_QPOASES=ON \
 		-DACADOS_WITH_OPENMP=OFF \
@@ -147,6 +157,7 @@ build-native:
 	@for choice in 1 2 3 4 5 6 7; do \
 		$(PYTHON) main.py --prepare-runtime --links $$choice; \
 	done
+	$(call CMAKE_CACHE_RESET,cpp_runtime/build,cpp_runtime)
 	@cmake -S cpp_runtime -B cpp_runtime/build
 	@cmake --build cpp_runtime/build -j4
 

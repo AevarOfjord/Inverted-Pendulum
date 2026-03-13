@@ -70,6 +70,12 @@ For each link count, a sweep tests horizons from 5 to 75 steps. The best horizon
 - Python 3.9+
 - CMake 3.16+
 - A C compiler (gcc/clang)
+- Git with submodule support
+
+### Platform Notes
+
+- macOS: install OpenMP first with `brew install libomp` before running `make install`.
+- Linux: OpenMP is usually available through the system compiler toolchain; if not, install your distro's OpenMP runtime/development package.
 
 ### Installation
 
@@ -79,15 +85,15 @@ git clone --recurse-submodules https://github.com/AevarOfjord/Inverted-Pendulum.
 cd Inverted-Pendulum
 
 # Set up Python environment
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-
-# Build acados
 make install
 
-# Generate solver code and build the native runtime
-python main.py --prepare-runtime --links 3
+# Activate the virtual environment for direct Python commands
+source .venv/bin/activate
+
+# Generate solver code for the configuration you want to run
+python3 main.py --prepare-runtime --links 3
+
+# Build the native runtime
 make build-native
 ```
 
@@ -98,10 +104,20 @@ make build-native
 ./cpp_runtime/build/pendulum_runtime --links 3
 
 # Post-process results into plots and animation
-python main.py --postprocess-only --links 3
+python3 main.py --postprocess-only --links 3
 
 # Or run everything from Python
-python main.py --links 3
+python3 main.py --links 3
+```
+
+### Troubleshooting
+
+- If CMake reports that `acados/build/CMakeCache.txt` or `cpp_runtime/build/CMakeCache.txt` was created from a different source directory, remove the stale build directory and reconfigure:
+
+```bash
+rm -rf acados/build
+rm -rf cpp_runtime/build
+make install
 ```
 
 ### Run Horizon Sweeps
@@ -111,7 +127,7 @@ python main.py --links 3
 make test3
 
 # Or manually
-python main.py --links 3 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+python3 main.py --links 3 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
 ```
 
 ## Project Structure
