@@ -13,7 +13,7 @@ CMAKE_CACHE_RESET = \
 		fi; \
 	fi
 
-.PHONY: install build-acados-openmp build-acados-no-openmp run run-native run-single run-double run-triple run-quadruple run-quintuple run-sextuple run-septuple run-python benchmark benchmark-native prepare-runtime prepare-runtime-all build-native postprocess-native test1 test2 test3 test4 test5 test6 test7
+.PHONY: install build-acados-openmp build-acados-no-openmp run run-native run-single run-double run-triple run-quadruple run-quintuple run-sextuple run-septuple run-python benchmark benchmark-native prepare-runtime prepare-runtime-all build-native postprocess-native test1 test2 test3 test4 test5 test6 test7 test-results1 test-results2 test-results3 test-results4 test-results5 test-results6 test-results7
 
 install:
 	@if [ ! -x $(VENV_PYTHON) ]; then python3 -m venv .venv; fi
@@ -190,22 +190,43 @@ postprocess-native:
 	esac
 
 test1:
-	@$(PYTHON) main.py --links 1 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+	@$(PYTHON) main.py --links 1 --sweep-control-intervals --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 --sweep-start 5 --sweep-stop 75 --sweep-step 5
 
 test2:
-	@$(PYTHON) main.py --links 2 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+	@$(PYTHON) main.py --links 2 --sweep-control-intervals --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 --sweep-start 5 --sweep-stop 75 --sweep-step 5
 
 test3:
-	@$(PYTHON) main.py --links 3 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+	@$(PYTHON) main.py --links 3 --sweep-control-intervals --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 --sweep-start 5 --sweep-stop 75 --sweep-step 5
 
 test4:
-	@$(PYTHON) main.py --links 4 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+	@$(PYTHON) main.py --links 4 --sweep-control-intervals --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 --sweep-start 5 --sweep-stop 75 --sweep-step 5
 
 test5:
-	@$(PYTHON) main.py --links 5 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+	@$(PYTHON) main.py --links 5 --sweep-control-intervals --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 --sweep-start 5 --sweep-stop 75 --sweep-step 5
 
 test6:
-	@$(PYTHON) main.py --links 6 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+	@$(PYTHON) main.py --links 6 --sweep-control-intervals --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 --sweep-start 5 --sweep-stop 75 --sweep-step 5
 
 test7:
-	@$(PYTHON) main.py --links 7 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+	@$(PYTHON) main.py --links 7 --sweep-control-intervals --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 --sweep-start 5 --sweep-stop 75 --sweep-step 5
+
+test-results1:
+	@$(PYTHON) main.py --links 1 --analyze-sweep-results
+
+test-results2:
+	@$(PYTHON) main.py --links 2 --analyze-sweep-results
+
+test-results3:
+	@$(PYTHON) main.py --links 3 --analyze-sweep-results
+
+test-results4:
+	@$(PYTHON) main.py --links 4 --analyze-sweep-results
+
+test-results5:
+	@$(PYTHON) main.py --links 5 --analyze-sweep-results
+
+test-results6:
+	@$(PYTHON) main.py --links 6 --analyze-sweep-results
+
+test-results7:
+	@$(PYTHON) main.py --links 7 --analyze-sweep-results

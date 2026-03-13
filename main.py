@@ -5,6 +5,7 @@ import csv
 import ctypes
 import os
 import time
+from io import BytesIO
 from pathlib import Path
 from contextlib import contextmanager
 from typing import Any, Dict, List, Tuple
@@ -21,8 +22,9 @@ os.environ.setdefault("MPLBACKEND", "Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import animation
+from matplotlib import animation, colors
 from matplotlib.patches import Circle, Rectangle
+from PIL import Image
 
 from template_model import (
     compute_link_points,
@@ -38,6 +40,7 @@ from template_simulator import template_simulator
 CONVERGENCE_ANGLE_THRESHOLD_RAD = 0.05
 CONVERGENCE_RATE_THRESHOLD_RAD_S = 0.25
 CONVERGENCE_CART_POSITION_THRESHOLD_M = 0.10
+TRACK_HALF_LENGTH_M = 1.0
 
 
 def parse_args() -> argparse.Namespace:
@@ -84,7 +87,7 @@ def parse_args() -> argparse.Namespace:
         "--output-dir",
         type=Path,
         default=None,
-        help="Override the output directory used by --postprocess-only, single runs, or horizon sweeps.",
+        help="Override the output directory used by --postprocess-only, single runs, or sweep modes.",
     )
     parser.add_argument(
         "--prepare-runtime",
@@ -103,22 +106,50 @@ def parse_args() -> argparse.Namespace:
         help="Run a horizon sweep for the selected link count instead of a single closed-loop simulation.",
     )
     parser.add_argument(
+        "--sweep-control-intervals",
+        action="store_true",
+        help="Run a control-interval-by-horizon matrix sweep for the selected link count.",
+    )
+    parser.add_argument(
+        "--analyze-sweep-results",
+        action="store_true",
+        help="Score and report on an existing control-interval sweep without re-running simulations.",
+    )
+    parser.add_argument(
         "--sweep-start",
         type=int,
         default=5,
-        help="Starting horizon for --sweep-horizons (default: 5).",
+        help="Starting horizon stage count for sweep modes (default: 5).",
     )
     parser.add_argument(
         "--sweep-stop",
         type=int,
         default=75,
-        help="Final horizon for --sweep-horizons (default: 75).",
+        help="Final horizon stage count for sweep modes (default: 75).",
     )
     parser.add_argument(
         "--sweep-step",
         type=int,
         default=5,
-        help="Increment for --sweep-horizons (default: 5).",
+        help="Horizon stage increment for sweep modes (default: 5).",
+    )
+    parser.add_argument(
+        "--control-interval-start-ms",
+        type=int,
+        default=10,
+        help="Starting control interval in milliseconds for --sweep-control-intervals (default: 10).",
+    )
+    parser.add_argument(
+        "--control-interval-stop-ms",
+        type=int,
+        default=100,
+        help="Final control interval in milliseconds for --sweep-control-intervals (default: 100).",
+    )
+    parser.add_argument(
+        "--control-interval-step-ms",
+        type=int,
+        default=10,
+        help="Control interval increment in milliseconds for --sweep-control-intervals (default: 10).",
     )
     return parser.parse_args()
 
@@ -279,20 +310,36 @@ def build_initial_state(params: Dict[str, Any]) -> np.ndarray:
     )
 
 
-def build_runtime_parameters(n_links: int, horizon_override: int = None) -> Dict[str, Any]:
-    """Build runtime parameters with an optional horizon override."""
+def build_runtime_parameters(
+    n_links: int,
+    horizon_override: int = None,
+    control_interval_override_s: float = None,
+    code_export_directory_override: str = None,
+) -> Dict[str, Any]:
+    """Build runtime parameters with optional horizon and control-interval overrides."""
     params = get_default_parameters(n_links)
     if horizon_override is not None:
         params["n_horizon"] = int(horizon_override)
+    if control_interval_override_s is not None:
+        params["t_step"] = float(control_interval_override_s)
+    if code_export_directory_override is not None:
+        params["code_export_directory"] = str(code_export_directory_override)
     return params
 
 
 def initialize_closed_loop(
     n_links: int,
     horizon_override: int = None,
+    control_interval_override_s: float = None,
+    code_export_directory_override: str = None,
 ) -> Tuple[Dict[str, Any], Any, Any, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state."""
-    params = build_runtime_parameters(n_links, horizon_override=horizon_override)
+    params = build_runtime_parameters(
+        n_links,
+        horizon_override=horizon_override,
+        control_interval_override_s=control_interval_override_s,
+        code_export_directory_override=code_export_directory_override,
+    )
     mpc = template_mpc(params)
     simulator = template_simulator(params)
 
@@ -699,6 +746,7 @@ def save_visual_outputs(
     aux_history: Dict[str, np.ndarray],
     output_directory: Path,
     params: Dict[str, Any],
+    save_animation: bool = True,
 ) -> None:
     """Save summary plots, timing plots, and GIF animation."""
     summary_figure, _ = plot_closed_loop_results(time_grid, states, inputs, aux_history, params)
@@ -710,6 +758,10 @@ def save_visual_outputs(
     timing_plot_path = output_directory / "solver_timing.png"
     timing_figure.savefig(timing_plot_path, dpi=150)
     print(f"Saved solver timing plot to {timing_plot_path}")
+
+    if not save_animation:
+        plt.close("all")
+        return
 
     print(f"Saving animation to {params['gif_filename']} if PillowWriter is available...")
     animation_object = animate_closed_loop(states, inputs, params)
@@ -730,6 +782,7 @@ def postprocess_saved_csv(
     csv_path: Path = None,
     output_directory: Path = None,
     print_summary: bool = True,
+    save_animation: bool = True,
 ) -> None:
     """Generate plots and animation from a previously saved trajectory CSV."""
     params = get_default_parameters(n_links)
@@ -746,7 +799,7 @@ def postprocess_saved_csv(
             print()
             _print_timing_summary(solve_times, float(params["t_step"]), "All solves")
 
-    save_visual_outputs(states, inputs, time_grid, solve_times, aux_history, output_dir, params)
+    save_visual_outputs(states, inputs, time_grid, solve_times, aux_history, output_dir, params, save_animation=save_animation)
 
 
 def prepare_runtime_assets(n_links: int) -> None:
@@ -795,6 +848,7 @@ def execute_closed_loop(
     params: Dict[str, Any],
     output_directory: Path,
     save_visuals: bool = True,
+    save_animation: bool = True,
     print_steps: bool = True,
     print_summary: bool = True,
 ) -> Dict[str, Any]:
@@ -802,6 +856,8 @@ def execute_closed_loop(
     _, _, mpc, simulator, _, x0 = initialize_closed_loop(
         int(params["n_links"]),
         horizon_override=int(params["n_horizon"]),
+        control_interval_override_s=float(params["t_step"]),
+        code_export_directory_override=str(params["code_export_directory"]),
     )
 
     states_log: List[np.ndarray] = [x0.reshape(-1).copy()]
@@ -902,7 +958,16 @@ def execute_closed_loop(
         _print_timing_summary(solve_times_array, float(params["t_step"]), "All solves")
         print(f"Saved CSV data to {csv_path}")
     if save_visuals:
-        save_visual_outputs(states, inputs, time_grid, solve_times_array, aux_history, output_directory, params)
+        save_visual_outputs(
+            states,
+            inputs,
+            time_grid,
+            solve_times_array,
+            aux_history,
+            output_directory,
+            params,
+            save_animation=save_animation,
+        )
 
     return {
         "params": params,
@@ -932,11 +997,98 @@ def get_sweep_output_directory(n_links: int, output_directory: Path = None) -> P
     return root
 
 
-def save_sweep_summary_csv(rows: List[Dict[str, Any]], output_directory: Path) -> Path:
-    """Persist aggregate horizon sweep results."""
+def get_control_interval_sweep_output_directory(n_links: int, output_directory: Path = None) -> Path:
+    """Return the root directory for control-interval sweep artifacts."""
+    if output_directory is not None:
+        root = output_directory
+    else:
+        root = get_sweep_output_directory(n_links)
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def format_control_interval_directory_name(control_interval_ms: int) -> str:
+    """Format one control-interval directory name."""
+    return f"{int(control_interval_ms):03d}ms"
+
+
+def compute_control_interval_score(rows: List[Dict[str, Any]]) -> None:
+    """Apply hard filters then score feasible rows in-place. Lower is better.
+
+    Hard filters (row kept as nan if it fails either):
+      - max_solve_ms >= control_interval_ms  (solver can't keep up on hardware)
+      - max_cart_excursion_m > TRACK_HALF_LENGTH_M  (cart leaves the track)
+
+    Score = norm(convergence_time_s) + norm(p95_solve_ms)
+    Both metrics are min-max normalized across the feasible subset only.
+    """
+    feasible = []
+    for row in rows:
+        if row.get("status") != "success":
+            continue
+        if not np.isfinite(float(row["convergence_time_s"])):
+            continue
+        if float(row["max_solve_ms"]) >= float(row["control_interval_ms"]):
+            continue
+        if float(row["max_cart_excursion_m"]) > TRACK_HALF_LENGTH_M:
+            continue
+        feasible.append(row)
+
+    if not feasible:
+        return
+
+    conv_vals = np.array([float(r["convergence_time_s"]) for r in feasible])
+    p95_vals = np.array([float(r["p95_solve_ms"]) for r in feasible])
+    conv_range = float(conv_vals.max() - conv_vals.min())
+    p95_range = float(p95_vals.max() - p95_vals.min())
+
+    for row, cv, pv in zip(feasible, conv_vals, p95_vals):
+        norm_conv = (cv - conv_vals.min()) / conv_range if conv_range > 0 else 0.0
+        norm_p95 = (pv - p95_vals.min()) / p95_range if p95_range > 0 else 0.0
+        row["score"] = float(norm_conv + norm_p95)
+
+
+def get_top_control_interval_rows(rows: List[Dict[str, Any]], limit: int = 10) -> List[Dict[str, Any]]:
+    """Return the best scored control-interval sweep rows."""
+    return sorted(
+        (
+            row
+            for row in rows
+            if row["status"] == "success" and np.isfinite(float(row["score"]))
+        ),
+        key=lambda row: float(row["score"]),
+    )[:limit]
+
+
+def save_placeholder_gif(message: str, output_path: Path) -> Path:
+    """Save a single-frame placeholder GIF with a centered message."""
+    figure, axis = plt.subplots(figsize=(10, 4))
+    axis.axis("off")
+    axis.text(
+        0.5,
+        0.5,
+        message,
+        ha="center",
+        va="center",
+        fontsize=12,
+    )
+    figure.tight_layout()
+    buffer = BytesIO()
+    figure.savefig(buffer, format="png", dpi=150)
+    plt.close(figure)
+    buffer.seek(0)
+    image = Image.open(buffer)
+    image.save(output_path, format="GIF")
+    image.close()
+    buffer.close()
+    return output_path
+
+
+def save_sweep_summary_csv(rows: List[Dict[str, Any]], output_directory: Path, filename: str = "horizon_sweep_summary.csv") -> Path:
+    """Persist aggregate sweep results."""
     if not rows:
         raise ValueError("No sweep rows available to save.")
-    csv_path = output_directory / "horizon_sweep_summary.csv"
+    csv_path = output_directory / filename
     fieldnames = list(rows[0].keys())
     with csv_path.open("w", newline="") as csv_file:
         writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
@@ -969,20 +1121,12 @@ def save_sweep_summary_markdown(rows: List[Dict[str, Any]], output_directory: Pa
     successes = [row for row in rows if row["status"] == "success"]
     real_time_safe = [row for row in successes if int(row["real_time_safe"]) == 1]
     converged = [row for row in successes if int(row["converged"]) == 1]
-    converged_real_time = [row for row in real_time_safe if int(row["converged"]) == 1]
     best_success = min(successes, key=lambda row: float(row["max_wrapped_angle_rad"])) if successes else None
     fastest_real_time = min(real_time_safe, key=lambda row: float(row["avg_solve_ms"])) if real_time_safe else None
+    converged_rt = [row for row in real_time_safe if int(row["converged"]) == 1]
     recommended_horizon = (
-        min(
-            converged_real_time,
-            key=lambda row: (
-                float(row["convergence_time_s"]),
-                float(row["avg_solve_ms"]),
-                float(row["max_wrapped_angle_rad"]),
-            ),
-        )
-        if converged_real_time
-        else None
+        min(converged_rt, key=lambda row: float(row["convergence_time_s"]))
+        if converged_rt else None
     )
 
     lines = [
@@ -994,7 +1138,7 @@ def save_sweep_summary_markdown(rows: List[Dict[str, Any]], output_directory: Pa
         f"- Successful runs: {len(successes)} / {len(rows)}",
         f"- Real-time-safe runs: {len(real_time_safe)} / {len(rows)}",
         f"- Converged runs: {len(converged)} / {len(rows)}",
-        f"- Converged and real-time-safe runs: {len(converged_real_time)} / {len(rows)}",
+        f"- Converged and real-time-safe runs: {len(converged_rt)} / {len(rows)}",
         (
             f"- Balance thresholds: |theta| <= {CONVERGENCE_ANGLE_THRESHOLD_RAD:.3f} rad, "
             f"|dtheta| <= {CONVERGENCE_RATE_THRESHOLD_RAD_S:.3f} rad/s, "
@@ -1006,7 +1150,7 @@ def save_sweep_summary_markdown(rows: List[Dict[str, Any]], output_directory: Pa
         lines.append(
             f"- Recommended horizon: {int(recommended_horizon['horizon'])} "
             f"(converges in {_format_markdown_value(recommended_horizon['convergence_time_s'], 3)} s, "
-            f"avg solve {_format_markdown_value(recommended_horizon['avg_solve_ms'], 3)} ms)"
+            f"p95 solve {_format_markdown_value(recommended_horizon['p95_solve_ms'], 3)} ms)"
         )
     if best_success is not None:
         lines.append(
@@ -1056,7 +1200,13 @@ def save_sweep_summary_markdown(rows: List[Dict[str, Any]], output_directory: Pa
     return report_path
 
 
-def plot_horizon_sweep_results(rows: List[Dict[str, Any]], output_directory: Path, n_links: int) -> Path:
+def plot_horizon_sweep_results(
+    rows: List[Dict[str, Any]],
+    output_directory: Path,
+    n_links: int,
+    title: str = None,
+    filename: str = "horizon_sweep_comparison.png",
+) -> Path:
     """Create one comparison plot for all tested horizons."""
     if not rows:
         raise ValueError("No sweep rows available to plot.")
@@ -1102,7 +1252,8 @@ def plot_horizon_sweep_results(rows: List[Dict[str, Any]], output_directory: Pat
             label="failed",
         )
     axes[0].set_ylabel("Convergence time [s]")
-    axes[0].set_title(f"Horizon Sweep Comparison: {n_links} Pendulum{'s' if n_links != 1 else ''}")
+    default_title = f"Horizon Sweep Comparison: {n_links} Pendulum{'s' if n_links != 1 else ''}"
+    axes[0].set_title(title if title is not None else default_title)
     axes[0].grid(True, alpha=0.3)
     if np.any(success_mask & ~converged_mask) or np.any(failed_mask):
         axes[0].legend(loc="upper right")
@@ -1140,10 +1291,792 @@ def plot_horizon_sweep_results(rows: List[Dict[str, Any]], output_directory: Pat
     axes[3].legend(loc="upper left")
 
     figure.tight_layout()
-    plot_path = output_directory / "horizon_sweep_comparison.png"
+    plot_path = output_directory / filename
     figure.savefig(plot_path, dpi=150)
     plt.close(figure)
     return plot_path
+
+
+def save_control_interval_sweep_summary_markdown(
+    rows: List[Dict[str, Any]],
+    output_directory: Path,
+    n_links: int,
+) -> Path:
+    """Write a human-readable markdown report for the control-interval matrix sweep."""
+    if not rows:
+        raise ValueError("No sweep rows available to save.")
+
+    report_path = output_directory / "control_interval_sweep_summary.md"
+    successes = [row for row in rows if row["status"] == "success"]
+    real_time_safe = [row for row in successes if int(row["real_time_safe"]) == 1]
+    converged = [row for row in successes if int(row["converged"]) == 1]
+    top_scored_rows = get_top_control_interval_rows(rows, limit=10)
+    control_intervals_ms = sorted({int(row["control_interval_ms"]) for row in rows})
+    horizons = sorted({int(row["horizon"]) for row in rows})
+    best_success = min(successes, key=lambda row: float(row["max_wrapped_angle_rad"])) if successes else None
+    fastest_real_time = min(real_time_safe, key=lambda row: float(row["avg_solve_ms"])) if real_time_safe else None
+
+    lines = [
+        f"# Control-Interval Sweep Summary for {n_links} Pendulum{'s' if n_links != 1 else ''}",
+        "",
+        "## Overview",
+        "",
+        f"- Control intervals tested [ms]: {', '.join(str(value) for value in control_intervals_ms)}",
+        f"- Horizons tested: {', '.join(str(value) for value in horizons)}",
+        f"- Total combinations: {len(rows)}",
+        f"- Successful runs: {len(successes)} / {len(rows)}",
+        f"- Real-time-safe runs: {len(real_time_safe)} / {len(rows)}",
+        f"- Converged runs: {len(converged)} / {len(rows)}",
+        f"- Converged and real-time-safe runs: {len([r for r in real_time_safe if int(r['converged']) == 1])} / {len(rows)}",
+        (
+            f"- Balance thresholds: |theta| <= {CONVERGENCE_ANGLE_THRESHOLD_RAD:.3f} rad, "
+            f"|dtheta| <= {CONVERGENCE_RATE_THRESHOLD_RAD_S:.3f} rad/s, "
+            f"|cart pos| <= {CONVERGENCE_CART_POSITION_THRESHOLD_M:.3f} m"
+        ),
+    ]
+
+    if top_scored_rows:
+        best = top_scored_rows[0]
+        lines.append(
+            f"- Recommended: {int(best['control_interval_ms'])} ms, horizon {int(best['horizon'])} "
+            f"(score {_format_markdown_value(best['score'], 3)}, "
+            f"converges in {_format_markdown_value(best['convergence_time_s'], 3)} s, "
+            f"p95 solve {_format_markdown_value(best['p95_solve_ms'], 3)} ms)"
+        )
+    if best_success is not None:
+        lines.append(
+            f"- Best final-angle result: {int(best_success['control_interval_ms'])} ms, horizon {int(best_success['horizon'])} "
+            f"with max wrapped angle {_format_markdown_value(best_success['max_wrapped_angle_rad'], 4)} rad"
+        )
+    if fastest_real_time is not None:
+        lines.append(
+            f"- Fastest real-time-safe result: {int(fastest_real_time['control_interval_ms'])} ms, horizon {int(fastest_real_time['horizon'])} "
+            f"with average solve time {_format_markdown_value(fastest_real_time['avg_solve_ms'], 3)} ms"
+        )
+
+    if top_scored_rows:
+        lines.extend(
+            [
+                "",
+                "## Top 10 Lowest-Score Combinations",
+                "",
+                "| Rank | Interval [ms] | Horizon | Score | Convergence Time [s] | Max |cart pos| over run [m] | Max Solve [ms] |",
+                "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+            ]
+        )
+        for rank, row in enumerate(top_scored_rows, start=1):
+            lines.append(
+                "| "
+                + " | ".join(
+                    [
+                        str(rank),
+                        _format_markdown_value(row["control_interval_ms"], 0),
+                        _format_markdown_value(row["horizon"], 0),
+                        _format_markdown_value(row["score"], 3),
+                        _format_markdown_value(row["convergence_time_s"], 3),
+                        _format_markdown_value(row["max_cart_excursion_m"], 4),
+                        _format_markdown_value(row["max_solve_ms"], 3),
+                    ]
+                )
+                + " |"
+            )
+
+    lines.extend(
+        [
+            "",
+            "## Results",
+            "",
+            "| Interval [ms] | Horizon | Horizon Time [s] | Score | Status | Converged | Convergence Time [s] | Max Wrapped Angle [rad] | Max Angular Rate [rad/s] | Max |cart pos| over run [m] | Avg Solve [ms] | P95 [ms] | Max [ms] | Missed Deadlines | Real-Time Safe | Error |",
+            "| ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
+        ]
+    )
+
+    sorted_rows = sorted(rows, key=lambda row: (int(row["control_interval_ms"]), int(row["horizon"])))
+    for row in sorted_rows:
+        lines.append(
+            "| "
+            + " | ".join(
+                [
+                    _format_markdown_value(row["control_interval_ms"], 0),
+                    _format_markdown_value(row["horizon"], 0),
+                    _format_markdown_value(row["horizon_time_s"], 3),
+                    _format_markdown_value(row["score"], 3),
+                    str(row["status"]),
+                    "yes" if int(row["converged"]) == 1 else "no",
+                    _format_markdown_value(row["convergence_time_s"], 3),
+                    _format_markdown_value(row["max_wrapped_angle_rad"], 4),
+                    _format_markdown_value(row["max_angular_rate_rad_s"], 4),
+                    _format_markdown_value(row["max_cart_excursion_m"], 4),
+                    _format_markdown_value(row["avg_solve_ms"], 3),
+                    _format_markdown_value(row["p95_solve_ms"], 3),
+                    _format_markdown_value(row["max_solve_ms"], 3),
+                    _format_markdown_value(row["missed_deadlines"], 0),
+                    "yes" if int(row["real_time_safe"]) == 1 else "no",
+                    str(row["error_message"]) if row["error_message"] else "-",
+                ]
+            )
+            + " |"
+        )
+
+    report_path.write_text("\n".join(lines) + "\n")
+    return report_path
+
+
+def plot_top_control_interval_combinations(
+    rows: List[Dict[str, Any]],
+    output_directory: Path,
+    n_links: int,
+) -> Path:
+    """Overlay the ten best matrix-sweep combinations across the main comparison metrics."""
+    top_rows = get_top_control_interval_rows(rows, limit=10)
+    if not top_rows:
+        figure, axis = plt.subplots(figsize=(10, 4))
+        axis.axis("off")
+        axis.text(
+            0.5,
+            0.5,
+            "No successful converged combinations with a finite score.",
+            ha="center",
+            va="center",
+            fontsize=12,
+        )
+        plot_path = output_directory / "control_interval_sweep_top10_overlay.png"
+        figure.tight_layout()
+        figure.savefig(plot_path, dpi=150)
+        plt.close(figure)
+        return plot_path
+
+    figure, axes = plt.subplots(4, 1, figsize=(12, 13), sharex=False)
+    figure.subplots_adjust(hspace=0.10)
+    interval_values = sorted({int(row["control_interval_ms"]) for row in top_rows})
+    color_map = plt.cm.get_cmap("tab10", max(1, len(interval_values)))
+    color_lookup = {interval: color_map(index) for index, interval in enumerate(interval_values)}
+
+    metric_specs = [
+        ("convergence_time_s", "Convergence time [s]"),
+        ("max_cart_excursion_m", "Max |cart pos| [m]"),
+        ("max_solve_ms", "Max solve time [ms]"),
+        ("avg_solve_ms", "Avg solve time [ms]"),
+    ]
+
+    for axis, (metric_key, ylabel) in zip(axes, metric_specs):
+        for interval_ms in interval_values:
+            interval_rows = sorted(
+                (row for row in top_rows if int(row["control_interval_ms"]) == interval_ms),
+                key=lambda row: int(row["horizon"]),
+            )
+            horizons = np.asarray([int(row["horizon"]) for row in interval_rows], dtype=int)
+            metric_values = np.asarray([float(row[metric_key]) for row in interval_rows], dtype=float)
+            axis.scatter(
+                horizons,
+                metric_values,
+                color=color_lookup[interval_ms],
+                label=f"{interval_ms} ms",
+                s=60,
+            )
+            for row in interval_rows:
+                axis.annotate(
+                    f"{interval_ms}ms",
+                    (int(row["horizon"]), float(row[metric_key])),
+                    textcoords="offset points",
+                    xytext=(5, 4),
+                    fontsize=7,
+                    color=color_lookup[interval_ms],
+                )
+        axis.set_ylabel(ylabel)
+        axis.grid(True, alpha=0.3)
+
+    axes[0].set_title(f"Top 10 Control-Interval Sweep Combinations: {n_links} Pendulum{'s' if n_links != 1 else ''}")
+    axes[-1].set_xlabel("Prediction horizon")
+    plot_path = output_directory / "control_interval_sweep_top10_overlay.png"
+    figure.savefig(plot_path, dpi=150)
+    plt.close(figure)
+    return plot_path
+
+
+def plot_top_control_interval_score_metrics(
+    rows: List[Dict[str, Any]],
+    output_directory: Path,
+    n_links: int,
+) -> Path:
+    """Plot the two score metrics (convergence time + p95 solve) with ranking table for the top-10 combinations."""
+    top_rows = get_top_control_interval_rows(rows, limit=10)
+    plot_path = output_directory / "control_interval_sweep_top10_score.png"
+
+    if not top_rows:
+        return save_placeholder_gif(
+            "No successful converged combinations with a finite score.",
+            plot_path,
+        )
+
+    figure = plt.figure(figsize=(13, 7))
+    grid_spec = figure.add_gridspec(2, 2, width_ratios=[3.5, 1.5], wspace=0.18, hspace=0.25)
+    axes = [figure.add_subplot(grid_spec[row_index, 0]) for row_index in range(2)]
+    table_axis = figure.add_subplot(grid_spec[:, 1])
+    interval_values = sorted({int(row["control_interval_ms"]) for row in top_rows})
+    color_map = plt.cm.get_cmap("tab10", max(1, len(interval_values)))
+    color_lookup = {interval: color_map(index) for index, interval in enumerate(interval_values)}
+
+    metric_specs = [
+        ("convergence_time_s", "Convergence time [s]"),
+        ("p95_solve_ms", "P95 solve time [ms]"),
+    ]
+
+    for axis, (metric_key, ylabel) in zip(axes, metric_specs):
+        for interval_ms in interval_values:
+            interval_rows = sorted(
+                (row for row in top_rows if int(row["control_interval_ms"]) == interval_ms),
+                key=lambda row: int(row["horizon"]),
+            )
+            horizons = np.asarray([int(row["horizon"]) for row in interval_rows], dtype=int)
+            metric_values = np.asarray([float(row[metric_key]) for row in interval_rows], dtype=float)
+            axis.scatter(
+                horizons,
+                metric_values,
+                color=color_lookup[interval_ms],
+                label=f"{interval_ms} ms",
+                s=60,
+            )
+            for row in interval_rows:
+                axis.annotate(
+                    f"{interval_ms}ms",
+                    (int(row["horizon"]), float(row[metric_key])),
+                    textcoords="offset points",
+                    xytext=(5, 4),
+                    fontsize=7,
+                    color=color_lookup[interval_ms],
+                )
+        axis.set_ylabel(ylabel)
+        axis.grid(True, alpha=0.3)
+
+    axes[0].set_title(f"Score Metrics — Top 10: {n_links} Pendulum{'s' if n_links != 1 else ''}")
+    axes[-1].set_xlabel("Prediction horizon")
+
+    table_axis.axis("off")
+    table_axis.set_title("Score Ranking", fontsize=11, pad=10)
+    table_data = [
+        [
+            str(rank),
+            f"{int(row['control_interval_ms'])} ms",
+            str(int(row["horizon"])),
+            f"{float(row['score']):.3f}",
+        ]
+        for rank, row in enumerate(top_rows, start=1)
+    ]
+    ranking_table = table_axis.table(
+        cellText=table_data,
+        colLabels=["Rank", "Interval", "H", "Score"],
+        loc="center",
+        cellLoc="center",
+        colLoc="center",
+    )
+    ranking_table.auto_set_font_size(False)
+    ranking_table.set_fontsize(9)
+    ranking_table.scale(1.0, 1.45)
+    for (row_index, col_index), cell in ranking_table.get_celld().items():
+        if row_index == 0:
+            cell.set_text_props(weight="bold")
+            cell.set_facecolor("#e6e6e6")
+        else:
+            ranked_interval = int(top_rows[row_index - 1]["control_interval_ms"])
+            if col_index == 1:
+                cell.set_text_props(color=color_lookup[ranked_interval], weight="bold")
+            cell.set_facecolor("#f8f8f8" if row_index % 2 == 0 else "white")
+
+    figure.tight_layout()
+    figure.savefig(plot_path, dpi=150)
+    plt.close(figure)
+    return plot_path
+
+
+def _create_pendulum_animation_panel(axis: plt.Axes, params: Dict[str, Any], title: str) -> Dict[str, Any]:
+    """Create one subplot panel for a cart-pendulum animation."""
+    total_length = float(np.sum(params["link_lengths"]))
+    x_limit = float(params["cart_position_limit"]) + total_length + float(params["track_padding"])
+    y_limit = total_length + 0.35
+
+    axis.set_xlim(-x_limit, x_limit)
+    axis.set_ylim(-y_limit, y_limit)
+    axis.set_aspect("equal")
+    axis.grid(True, alpha=0.2)
+    axis.set_title(title, fontsize=9)
+    axis.set_xticks([])
+    axis.set_yticks([])
+    axis.plot([-x_limit, x_limit], [0.0, 0.0], color="black", linewidth=0.8)
+    track_limit = float(params["cart_position_limit"])
+    axis.axvline(-track_limit, color="gray", linestyle="--", linewidth=0.8)
+    axis.axvline(track_limit, color="gray", linestyle="--", linewidth=0.8)
+
+    cart_width = float(params["cart_width"])
+    cart_height = float(params["cart_height"])
+    wheel_radius = float(params["wheel_radius"])
+    wheel_offset_x = 0.35 * cart_width
+    wheel_y = -cart_height / 2.0 - wheel_radius
+
+    cart = Rectangle(
+        (-cart_width / 2.0, -cart_height / 2.0),
+        cart_width,
+        cart_height,
+        facecolor="tab:blue",
+        edgecolor="black",
+        linewidth=1.0,
+    )
+    left_wheel = Circle((0.0, wheel_y), wheel_radius, facecolor="dimgray", edgecolor="black")
+    right_wheel = Circle((0.0, wheel_y), wheel_radius, facecolor="dimgray", edgecolor="black")
+    link_line, = axis.plot([], [], "-o", linewidth=2.0, markersize=4.5, color="tab:red")
+    time_text = axis.text(0.02, 0.95, "", transform=axis.transAxes, va="top", fontsize=8)
+
+    axis.add_patch(cart)
+    axis.add_patch(left_wheel)
+    axis.add_patch(right_wheel)
+
+    return {
+        "axis": axis,
+        "cart": cart,
+        "left_wheel": left_wheel,
+        "right_wheel": right_wheel,
+        "link_line": link_line,
+        "time_text": time_text,
+        "cart_width": cart_width,
+        "cart_height": cart_height,
+        "wheel_offset_x": wheel_offset_x,
+        "wheel_y": wheel_y,
+    }
+
+
+def _update_pendulum_animation_panel(
+    panel: Dict[str, Any],
+    state: np.ndarray,
+    sim_time: float,
+    params: Dict[str, Any],
+) -> None:
+    """Update one subplot panel for a cart-pendulum animation."""
+    pos, theta, _, _ = unpack_state(state, params=params)
+    points = compute_link_points(pos, theta, params)
+
+    panel["cart"].set_x(pos - panel["cart_width"] / 2.0)
+    panel["cart"].set_y(-panel["cart_height"] / 2.0)
+    panel["left_wheel"].center = (pos - panel["wheel_offset_x"], panel["wheel_y"])
+    panel["right_wheel"].center = (pos + panel["wheel_offset_x"], panel["wheel_y"])
+    panel["link_line"].set_data(points[:, 0], points[:, 1])
+    panel["time_text"].set_text(f"t = {sim_time:5.2f} s")
+
+
+def save_top_control_interval_gif(
+    rows: List[Dict[str, Any]],
+    output_directory: Path,
+    n_links: int,
+) -> Path:
+    """Render a 5x2 GIF of the ten best control-interval sweep runs."""
+    top_rows = get_top_control_interval_rows(rows, limit=10)
+    gif_path = output_directory / "control_interval_sweep_top10.gif"
+
+    if not top_rows:
+        return save_placeholder_gif(
+            "No successful converged combinations with a finite score.",
+            gif_path,
+        )
+
+    clip_data: List[Dict[str, Any]] = []
+    max_sim_time = 0.0
+    for row in top_rows:
+        params = build_runtime_parameters(
+            n_links,
+            horizon_override=int(row["horizon"]),
+            control_interval_override_s=float(row["control_interval_s"]),
+        )
+        csv_path = Path(str(row["csv_path"]))
+        states, inputs, time_grid, _, _, _ = load_time_series_csv(csv_path, params)
+        clip_data.append(
+            {
+                "row": row,
+                "params": params,
+                "states": states,
+                "inputs": inputs,
+                "time_grid": time_grid,
+            }
+        )
+        max_sim_time = max(max_sim_time, float(time_grid[-1]))
+
+    fps = 20
+    total_frames = max(1, int(np.ceil(max_sim_time * fps)) + 1)
+    common_times = np.linspace(0.0, max_sim_time, total_frames)
+
+    figure, axes = plt.subplots(5, 2, figsize=(12, 24))
+    flat_axes = list(axes.reshape(-1))
+    panels: List[Dict[str, Any]] = []
+    for index, axis in enumerate(flat_axes):
+        if index >= len(clip_data):
+            axis.axis("off")
+            continue
+        row = clip_data[index]["row"]
+        title = (
+            f"#{index + 1}  {int(row['control_interval_ms'])} ms, "
+            f"H={int(row['horizon'])}, score={float(row['score']):.2f}"
+        )
+        panels.append(_create_pendulum_animation_panel(axis, clip_data[index]["params"], title))
+
+    figure.suptitle(
+        f"Top 10 Control-Interval Sweep Animations: {n_links} Pendulum{'s' if n_links != 1 else ''}",
+        fontsize=16,
+    )
+    figure.tight_layout(rect=(0.0, 0.0, 1.0, 0.985))
+
+    def initialize() -> List[Any]:
+        artists: List[Any] = []
+        for panel, clip in zip(panels, clip_data):
+            _update_pendulum_animation_panel(panel, clip["states"][0], 0.0, clip["params"])
+            artists.extend(
+                [
+                    panel["cart"],
+                    panel["left_wheel"],
+                    panel["right_wheel"],
+                    panel["link_line"],
+                    panel["time_text"],
+                ]
+            )
+        return artists
+
+    def update(frame_index: int) -> List[Any]:
+        artists: List[Any] = []
+        current_time = float(common_times[frame_index])
+        for panel, clip in zip(panels, clip_data):
+            time_grid = clip["time_grid"]
+            state_index = int(np.searchsorted(time_grid, current_time, side="right") - 1)
+            state_index = max(0, min(state_index, clip["states"].shape[0] - 1))
+            state_time = float(time_grid[state_index])
+            _update_pendulum_animation_panel(panel, clip["states"][state_index], state_time, clip["params"])
+            artists.extend(
+                [
+                    panel["cart"],
+                    panel["left_wheel"],
+                    panel["right_wheel"],
+                    panel["link_line"],
+                    panel["time_text"],
+                ]
+            )
+        return artists
+
+    animation_object = animation.FuncAnimation(
+        figure,
+        update,
+        init_func=initialize,
+        frames=total_frames,
+        interval=1000.0 / fps,
+        blit=False,
+        repeat=False,
+    )
+
+    writer = animation.PillowWriter(fps=fps)
+    animation_object.save(str(gif_path), writer=writer)
+    plt.close(figure)
+    return gif_path
+
+
+def _build_metric_matrix(
+    rows: List[Dict[str, Any]],
+    horizons: np.ndarray,
+    control_intervals_ms: np.ndarray,
+    value_getter,
+    default_value: float = np.nan,
+) -> np.ndarray:
+    """Convert sweep rows into a dense 2-D matrix for plotting."""
+    horizon_index = {int(value): idx for idx, value in enumerate(horizons)}
+    interval_index = {int(value): idx for idx, value in enumerate(control_intervals_ms)}
+    matrix = np.full((control_intervals_ms.size, horizons.size), default_value, dtype=float)
+    for row in rows:
+        matrix[interval_index[int(row["control_interval_ms"])], horizon_index[int(row["horizon"])]] = float(value_getter(row))
+    return matrix
+
+
+def _plot_matrix_heatmap(
+    axis: plt.Axes,
+    matrix: np.ndarray,
+    horizons: np.ndarray,
+    control_intervals_ms: np.ndarray,
+    title: str,
+    colorbar_label: str,
+    cmap,
+    norm=None,
+) -> Any:
+    """Render a heatmap for control-interval matrix results."""
+    image = axis.imshow(matrix, origin="lower", aspect="auto", cmap=cmap, norm=norm)
+    axis.set_title(title)
+    axis.set_xlabel("Prediction horizon")
+    axis.set_ylabel("Control interval [ms]")
+    axis.set_xticks(np.arange(horizons.size))
+    axis.set_xticklabels([str(int(value)) for value in horizons])
+    axis.set_yticks(np.arange(control_intervals_ms.size))
+    axis.set_yticklabels([str(int(value)) for value in control_intervals_ms])
+    axis.grid(False)
+    return plt.colorbar(image, ax=axis, label=colorbar_label)
+
+
+def plot_control_interval_sweep_results(rows: List[Dict[str, Any]], output_directory: Path, n_links: int) -> Path:
+    """Create a 2-D heatmap summary for the control-interval matrix sweep."""
+    if not rows:
+        raise ValueError("No sweep rows available to plot.")
+
+    horizons = np.asarray(sorted({int(row["horizon"]) for row in rows}), dtype=int)
+    control_intervals_ms = np.asarray(sorted({int(row["control_interval_ms"]) for row in rows}), dtype=int)
+    status_matrix = _build_metric_matrix(
+        rows,
+        horizons,
+        control_intervals_ms,
+        lambda row: (
+            -1.0
+            if row["status"] != "success"
+            else 2.0
+            if int(row["converged"]) == 1 and int(row["real_time_safe"]) == 1
+            else 1.0
+            if int(row["converged"]) == 1
+            else 0.0
+        ),
+        default_value=-1.0,
+    )
+    avg_solve_matrix = _build_metric_matrix(rows, horizons, control_intervals_ms, lambda row: row["avg_solve_ms"])
+    max_solve_matrix = _build_metric_matrix(rows, horizons, control_intervals_ms, lambda row: row["max_solve_ms"])
+    score_matrix = _build_metric_matrix(rows, horizons, control_intervals_ms, lambda row: row["score"])
+
+    figure, axes = plt.subplots(2, 2, figsize=(15, 12))
+    status_cmap = colors.ListedColormap(["tab:red", "tab:orange", "tab:blue", "tab:green"])
+    status_norm = colors.BoundaryNorm([-1.5, -0.5, 0.5, 1.5, 2.5], status_cmap.N)
+    status_colorbar = _plot_matrix_heatmap(
+        axes[0, 0],
+        status_matrix,
+        horizons,
+        control_intervals_ms,
+        "Run status",
+        "status",
+        status_cmap,
+        norm=status_norm,
+    )
+    status_colorbar.set_ticks([-1.0, 0.0, 1.0, 2.0])
+    status_colorbar.set_ticklabels(["failed", "ran", "converged", "conv+RT"])
+
+    viridis_cmap = plt.cm.viridis.copy()
+    viridis_cmap.set_bad("lightgray")
+    magma_cmap = plt.cm.magma.copy()
+    magma_cmap.set_bad("lightgray")
+    score_cmap = plt.cm.RdYlGn_r.copy()
+    score_cmap.set_bad("lightgray")
+
+    _plot_matrix_heatmap(
+        axes[0, 1],
+        np.ma.masked_invalid(avg_solve_matrix),
+        horizons,
+        control_intervals_ms,
+        "Average solve time",
+        "ms",
+        viridis_cmap,
+    )
+    _plot_matrix_heatmap(
+        axes[1, 0],
+        np.ma.masked_invalid(max_solve_matrix),
+        horizons,
+        control_intervals_ms,
+        "Max solve time",
+        "ms",
+        magma_cmap,
+    )
+    _plot_matrix_heatmap(
+        axes[1, 1],
+        np.ma.masked_invalid(score_matrix),
+        horizons,
+        control_intervals_ms,
+        "Score (lower is better)",
+        "score",
+        score_cmap,
+    )
+
+    figure.suptitle(f"Control-Interval Sweep: {n_links} Pendulum{'s' if n_links != 1 else ''}")
+    figure.tight_layout()
+    plot_path = output_directory / "control_interval_sweep_heatmaps.png"
+    figure.savefig(plot_path, dpi=150)
+    plt.close(figure)
+    return plot_path
+
+
+def sweep_control_intervals(
+    n_links: int,
+    horizon_start: int,
+    horizon_stop: int,
+    horizon_step: int,
+    interval_start_ms: int,
+    interval_stop_ms: int,
+    interval_step_ms: int,
+    output_directory: Path = None,
+) -> None:
+    """Run a matrix sweep over control intervals and horizon stage counts."""
+    if horizon_step <= 0:
+        raise ValueError("--sweep-step must be positive.")
+    if horizon_stop < horizon_start:
+        raise ValueError("--sweep-stop must be greater than or equal to --sweep-start.")
+    if interval_step_ms <= 0:
+        raise ValueError("--control-interval-step-ms must be positive.")
+    if interval_stop_ms < interval_start_ms:
+        raise ValueError("--control-interval-stop-ms must be greater than or equal to --control-interval-start-ms.")
+
+    sweep_root = get_control_interval_sweep_output_directory(n_links, output_directory=output_directory)
+    horizons = list(range(int(horizon_start), int(horizon_stop) + 1, int(horizon_step)))
+    control_intervals_ms = list(range(int(interval_start_ms), int(interval_stop_ms) + 1, int(interval_step_ms)))
+    summary_rows: List[Dict[str, Any]] = []
+
+    print(f"Control-interval sweep for {n_links} link(s)")
+    print(f"Control intervals [ms]: {control_intervals_ms}")
+    print(f"Horizons: {horizons}")
+    print(f"Saving sweep outputs under: {sweep_root}")
+
+    for control_interval_ms in control_intervals_ms:
+        interval_root = sweep_root / format_control_interval_directory_name(control_interval_ms)
+        for horizon in horizons:
+            params = build_runtime_parameters(
+                n_links,
+                horizon_override=horizon,
+                control_interval_override_s=0.001 * float(control_interval_ms),
+                code_export_directory_override=(
+                    f"c_generated_code/pendulum_{n_links}link_ocp_ci{control_interval_ms:03d}ms_h{horizon:03d}"
+                ),
+            )
+            run_output_dir = interval_root / f"horizon_{horizon:03d}"
+            horizon_time_s = float(params["t_step"]) * int(params["n_horizon"])
+            print(f"\n=== {control_interval_ms:03d} ms / Horizon {horizon:03d} ===")
+            try:
+                result = execute_closed_loop(
+                    params=params,
+                    output_directory=run_output_dir,
+                    save_visuals=True,
+                    save_animation=False,
+                    print_steps=False,
+                    print_summary=True,
+                )
+                summary_rows.append(
+                    {
+                        "control_interval_ms": control_interval_ms,
+                        "control_interval_s": float(params["t_step"]),
+                        "horizon": horizon,
+                        "horizon_time_s": horizon_time_s,
+                        "score": float("nan"),
+                        "status": "success",
+                        "csv_path": str(result["csv_path"]),
+                        "converged": result["convergence_metrics"]["converged"],
+                        "convergence_time_s": result["convergence_metrics"]["convergence_time_s"],
+                        "max_wrapped_angle_rad": result["final_metrics"]["max_wrapped_angle_rad"],
+                        "max_angular_rate_rad_s": result["final_metrics"]["max_angular_rate_rad_s"],
+                        "max_cart_position_m": result["final_metrics"]["max_cart_position_m"],
+                        "max_cart_excursion_m": result["trajectory_metrics"]["max_cart_excursion_m"],
+                        "avg_solve_ms": result["timing_metrics"]["avg_ms"],
+                        "median_solve_ms": result["timing_metrics"]["median_ms"],
+                        "p95_solve_ms": result["timing_metrics"]["p95_ms"],
+                        "p99_solve_ms": result["timing_metrics"]["p99_ms"],
+                        "max_solve_ms": result["timing_metrics"]["max_ms"],
+                        "deadline_ms": result["timing_metrics"]["deadline_ms"],
+                        "missed_deadlines": result["timing_metrics"]["missed_deadlines"],
+                        "real_time_safe": int(result["timing_metrics"]["real_time_safe"]),
+                        "error_message": "",
+                    }
+                )
+            except Exception as exc:
+                print(f"{control_interval_ms} ms / horizon {horizon} failed: {exc}")
+                summary_rows.append(
+                    {
+                        "control_interval_ms": control_interval_ms,
+                        "control_interval_s": float(params["t_step"]),
+                        "horizon": horizon,
+                        "horizon_time_s": horizon_time_s,
+                        "score": float("nan"),
+                        "status": "failed",
+                        "csv_path": "",
+                        "converged": 0,
+                        "convergence_time_s": float("nan"),
+                        "max_wrapped_angle_rad": float("nan"),
+                        "max_angular_rate_rad_s": float("nan"),
+                        "max_cart_position_m": float("nan"),
+                        "max_cart_excursion_m": float("nan"),
+                        "avg_solve_ms": float("nan"),
+                        "median_solve_ms": float("nan"),
+                        "p95_solve_ms": float("nan"),
+                        "p99_solve_ms": float("nan"),
+                        "max_solve_ms": float("nan"),
+                        "deadline_ms": 1000.0 * float(params["t_step"]),
+                        "missed_deadlines": -1,
+                        "real_time_safe": 0,
+                        "error_message": str(exc),
+                    }
+                )
+
+    for control_interval_ms in control_intervals_ms:
+        interval_root = sweep_root / format_control_interval_directory_name(control_interval_ms)
+        interval_root.mkdir(parents=True, exist_ok=True)
+        interval_rows = sorted(
+            [row for row in summary_rows if int(row["control_interval_ms"]) == int(control_interval_ms)],
+            key=lambda row: int(row["horizon"]),
+        )
+        if not interval_rows:
+            continue
+        interval_summary_csv = save_sweep_summary_csv(interval_rows, interval_root, filename="summary.csv")
+        interval_plot = plot_horizon_sweep_results(
+            interval_rows,
+            interval_root,
+            n_links,
+            title=f"Horizon Sweep Comparison: {n_links} Pendulum{'s' if n_links != 1 else ''} at {control_interval_ms} ms",
+        )
+        print(f"Saved {control_interval_ms:03d} ms summary to {interval_summary_csv}")
+        print(f"Saved {control_interval_ms:03d} ms comparison plot to {interval_plot}")
+
+    summary_csv = save_sweep_summary_csv(summary_rows, sweep_root, filename="control_interval_sweep_summary.csv")
+    print(f"\nSaved control-interval sweep summary to {summary_csv}")
+    print("Run 'make test-results<N>' to score and generate top-10 outputs.")
+
+
+def analyze_control_interval_sweep(
+    n_links: int,
+    output_directory: Path = None,
+) -> None:
+    """Score an existing control-interval sweep and generate top-10 outputs.
+
+    Reads control_interval_sweep_summary.csv written by sweep_control_intervals(),
+    applies hard filters, scores feasible rows, then saves the updated CSV plus all
+    reporting outputs (markdown, heatmaps, top-10 overlay, top-10 GIF).
+    """
+    sweep_root = get_control_interval_sweep_output_directory(n_links, output_directory=output_directory)
+    summary_csv = sweep_root / "control_interval_sweep_summary.csv"
+    if not summary_csv.exists():
+        raise FileNotFoundError(
+            f"No sweep summary found at {summary_csv}. Run 'make test{n_links}' first."
+        )
+
+    rows: List[Dict[str, Any]] = []
+    with summary_csv.open(newline="") as csv_file:
+        for raw in csv.DictReader(csv_file):
+            row: Dict[str, Any] = dict(raw)
+            row["score"] = float("nan")
+            rows.append(row)
+
+    compute_control_interval_score(rows)
+
+    control_intervals_ms = sorted({int(row["control_interval_ms"]) for row in rows})
+    for ci_ms in control_intervals_ms:
+        interval_root = sweep_root / format_control_interval_directory_name(ci_ms)
+        interval_rows = sorted(
+            [row for row in rows if int(row["control_interval_ms"]) == ci_ms],
+            key=lambda row: int(row["horizon"]),
+        )
+        if interval_rows:
+            save_sweep_summary_csv(interval_rows, interval_root, filename="summary.csv")
+
+    updated_csv = save_sweep_summary_csv(rows, sweep_root, filename="control_interval_sweep_summary.csv")
+    summary_md = save_control_interval_sweep_summary_markdown(rows, sweep_root, n_links)
+    comparison_plot = plot_control_interval_sweep_results(rows, sweep_root, n_links)
+    top10_plot = plot_top_control_interval_combinations(rows, sweep_root, n_links)
+    top10_score_plot = plot_top_control_interval_score_metrics(rows, sweep_root, n_links)
+    top10_gif = save_top_control_interval_gif(rows, sweep_root, n_links)
+    print(f"Saved scored summary to {updated_csv}")
+    print(f"Saved sweep report to {summary_md}")
+    print(f"Saved heatmaps to {comparison_plot}")
+    print(f"Saved top-10 overlay to {top10_plot}")
+    print(f"Saved top-10 score metrics to {top10_score_plot}")
+    print(f"Saved top-10 animation to {top10_gif}")
 
 
 def sweep_horizons(
@@ -1268,6 +2201,22 @@ if __name__ == "__main__":
         prepare_runtime_assets(arguments.links)
     elif arguments.postprocess_only:
         postprocess_saved_csv(arguments.links, csv_path=arguments.csv, output_directory=arguments.output_dir)
+    elif arguments.analyze_sweep_results:
+        analyze_control_interval_sweep(
+            n_links=arguments.links,
+            output_directory=arguments.output_dir,
+        )
+    elif arguments.sweep_control_intervals:
+        sweep_control_intervals(
+            n_links=arguments.links,
+            horizon_start=arguments.sweep_start,
+            horizon_stop=arguments.sweep_stop,
+            horizon_step=arguments.sweep_step,
+            interval_start_ms=arguments.control_interval_start_ms,
+            interval_stop_ms=arguments.control_interval_stop_ms,
+            interval_step_ms=arguments.control_interval_step_ms,
+            output_directory=arguments.output_dir,
+        )
     elif arguments.sweep_horizons:
         sweep_horizons(
             n_links=arguments.links,

@@ -24,7 +24,7 @@ Every configuration (1–7 links) was systematically tested across **15 differen
 | 6 | SQP | 30 | 3.15 s | 112 ms | No |
 | 7 | SQP | 40 | 3.65 s | 343 ms | No |
 
-*\*Real-time safe = all MPC solves completed within the 50 ms control deadline.*
+*\*Real-time safe = all MPC solves completed within the control interval deadline.*
 
 ## How It Works
 
@@ -33,13 +33,14 @@ Every configuration (1–7 links) was systematically tested across **15 differen
 - **1–3 links** use **SQP_RTI** (Real-Time Iteration) — a single QP iteration per control step. Fast enough for real-time at sub-millisecond solve times.
 - **4–7 links** use **full SQP** with merit-function backtracking and up to 4 iterations per step. The swing-up dynamics become too nonlinear for a single iteration to handle reliably.
 
-### Horizon Sweep Methodology
+### Sweep Methodology
 
-For each link count, a sweep tests horizons from 5 to 75 steps. The best horizon is selected by:
-1. **Feasibility** — must converge to balance and (if possible) meet the real-time deadline
-2. **Convergence speed** — fastest swing-up time
-3. **Solve efficiency** — lowest average computation time
-4. **Stability** — smallest residual angle at steady state
+For each link count, a matrix sweep tests all combinations of control interval (10–100 ms) and prediction horizon (N = 5–75). Configs are first hard-filtered:
+
+1. **Hardware feasibility** — max solver time must be less than the control interval
+2. **Track bounds** — max cart excursion must stay within ±1 m (2 m track)
+
+Feasible configs are then scored as `norm(convergence_time) + norm(p95_solve_time)` (lower is better).
 
 ### Architecture
 
@@ -120,15 +121,23 @@ rm -rf cpp_runtime/build
 make install
 ```
 
-### Run Horizon Sweeps
+### Run Control-Interval Matrix Sweeps
 
 ```bash
-# Test all horizons for a specific link count
+# Step 1: run all simulations (saves raw data and per-interval plots)
 make test3
 
-# Or manually
-python3 main.py --links 3 --sweep-horizons --sweep-start 5 --sweep-stop 75 --sweep-step 5
+# Step 2: score results and generate top-10 outputs
+make test-results3
+
+# Or run both steps manually with custom ranges
+python3 main.py --links 3 --sweep-control-intervals \
+  --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 \
+  --sweep-start 5 --sweep-stop 75 --sweep-step 5
+python3 main.py --links 3 --analyze-sweep-results
 ```
+
+Matrix sweep outputs are written under `data/tests/<N Pendulum(s)>/` with interval folders such as `010ms/`, `020ms/`, ..., each containing `horizon_005/`, `horizon_010/`, ... plus an interval-level `horizon_sweep_comparison.png`. Root-level matrix artifacts include the overall CSV/Markdown summaries, heatmaps, and `control_interval_sweep_top10_overlay.png`.
 
 ## Project Structure
 
