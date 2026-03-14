@@ -151,6 +151,18 @@ def parse_args() -> argparse.Namespace:
         default=10,
         help="Control interval increment in milliseconds for --sweep-control-intervals (default: 10).",
     )
+    parser.add_argument(
+        "--progress-total",
+        type=int,
+        default=None,
+        help="Override the displayed total number of sweep runs.",
+    )
+    parser.add_argument(
+        "--progress-offset",
+        type=int,
+        default=0,
+        help="Zero-based offset added to the displayed sweep run index.",
+    )
     return parser.parse_args()
 
 
@@ -1906,6 +1918,8 @@ def sweep_control_intervals(
     interval_stop_ms: int,
     interval_step_ms: int,
     output_directory: Path = None,
+    progress_total: int = None,
+    progress_offset: int = 0,
 ) -> None:
     """Run a matrix sweep over control intervals and horizon stage counts."""
     if horizon_step <= 0:
@@ -1920,16 +1934,23 @@ def sweep_control_intervals(
     sweep_root = get_control_interval_sweep_output_directory(n_links, output_directory=output_directory)
     horizons = list(range(int(horizon_start), int(horizon_stop) + 1, int(horizon_step)))
     control_intervals_ms = list(range(int(interval_start_ms), int(interval_stop_ms) + 1, int(interval_step_ms)))
+    local_total = len(control_intervals_ms) * len(horizons)
+    displayed_total = int(progress_total) if progress_total is not None else local_total
+    progress_offset = int(progress_offset)
     summary_rows: List[Dict[str, Any]] = []
 
     print(f"Control-interval sweep for {n_links} link(s)")
     print(f"Control intervals [ms]: {control_intervals_ms}")
     print(f"Horizons: {horizons}")
+    print(f"Simulation runs in this sweep: {local_total}")
     print(f"Saving sweep outputs under: {sweep_root}")
 
+    run_index = 0
     for control_interval_ms in control_intervals_ms:
         interval_root = sweep_root / format_control_interval_directory_name(control_interval_ms)
         for horizon in horizons:
+            run_index += 1
+            displayed_index = progress_offset + run_index
             params = build_runtime_parameters(
                 n_links,
                 horizon_override=horizon,
@@ -1940,7 +1961,10 @@ def sweep_control_intervals(
             )
             run_output_dir = interval_root / f"horizon_{horizon:03d}"
             horizon_time_s = float(params["t_step"]) * int(params["n_horizon"])
-            print(f"\n=== {control_interval_ms:03d} ms / Horizon {horizon:03d} ===")
+            print(
+                f"\n[{displayed_index}/{displayed_total}] "
+                f"links={n_links} interval={control_interval_ms}ms horizon={horizon}"
+            )
             try:
                 result = execute_closed_loop(
                     params=params,
@@ -2216,6 +2240,8 @@ if __name__ == "__main__":
             interval_stop_ms=arguments.control_interval_stop_ms,
             interval_step_ms=arguments.control_interval_step_ms,
             output_directory=arguments.output_dir,
+            progress_total=arguments.progress_total,
+            progress_offset=arguments.progress_offset,
         )
     elif arguments.sweep_horizons:
         sweep_horizons(
