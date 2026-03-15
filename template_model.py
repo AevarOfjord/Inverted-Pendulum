@@ -5,6 +5,8 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
+from params_schema import SimulationParams
+
 import casadi as ca
 import numpy as np
 
@@ -326,7 +328,7 @@ def _finalize_parameters(user_params: Dict[str, Any]) -> Dict[str, Any]:
     return params
 
 
-def get_default_parameters(n_links: int = 3) -> Dict[str, Any]:
+def get_default_parameters(n_links: int = 3) -> SimulationParams:
     """Return a shared parameter dictionary for the selected pendulum configuration."""
     n_links = int(n_links)
     common_params: Dict[str, Any] = {
