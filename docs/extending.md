@@ -97,25 +97,15 @@ parser.add_argument(
 
 ### 4. Makefile targets
 
-Add the new run and test targets by following the existing pattern:
+The `run-N`, `testN`, and `test-resultsN` targets are all generated automatically via `foreach` loops. To include link count 8, update the `LINK_COUNTS` variable at the top of the Makefile:
 
 ```makefile
-run-octuple:
-    @$(PYTHON) main.py --prepare-runtime --links 8
-    @$(MAKE) build-native
-    @$(CPP_RUNTIME_BIN) --links 8
-    @$(PYTHON) main.py --postprocess-only --links 8
-
-test8:
-    @$(PYTHON) main.py --links 8 --sweep-control-intervals \
-        --control-interval-start-ms 10 --control-interval-stop-ms 100 \
-        --control-interval-step-ms 10 --sweep-start 5 --sweep-stop 75 --sweep-step 5
-
-test-results8:
-    @$(PYTHON) main.py --links 8 --analyze-sweep-results
+LINK_COUNTS := 1 2 3 4 5 6 7 8
 ```
 
-Also add `run-octuple test8 test-results8` to the `.PHONY` line.
+This automatically generates `run-8`, `test8`, `test-results8`, adds them to `.PHONY`, and includes them in `run-all`, `test-all`, and `test-results-all`. No further Makefile changes are needed.
+
+Also update `TEST_SWEEP_TOTAL_ALL` if you rely on the total count display — it currently hardcodes `* 7`; change to `* 8`.
 
 ---
 
