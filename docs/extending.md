@@ -170,6 +170,8 @@ The scoring function in `main.py` computes:
 score = norm(convergence_time_s) + norm(p95_solve_ms)
 ```
 
+By default, `compute_control_interval_score()` scores only strict-feasible rows. If that set is empty, it first falls back to successful in-track rows with the max-solve hard filter relaxed. If that still produces no candidates, it falls back once more to successful rows with finite convergence even if they exceed the track-excursion limit.
+
 To add a third metric, extend `compute_control_interval_score()`:
 
 ```python

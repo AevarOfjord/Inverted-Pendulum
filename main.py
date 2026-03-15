@@ -1024,30 +1024,162 @@ def format_control_interval_directory_name(control_interval_ms: int) -> str:
     return f"{int(control_interval_ms):03d}ms"
 
 
-def compute_control_interval_score(rows: List[Dict[str, Any]]) -> None:
-    """Apply hard filters then score feasible rows in-place. Lower is better.
+def _is_finite_number(value: Any) -> bool:
+    """Return True when value can be interpreted as a finite float."""
+    try:
+        return bool(np.isfinite(float(value)))
+    except (TypeError, ValueError):
+        return False
 
-    Hard filters (row kept as nan if it fails either):
+
+def _compute_control_interval_row_analysis(row: Dict[str, Any]) -> Dict[str, Any]:
+    """Return row-level feasibility and exclusion metadata for sweep analysis."""
+    status_success = row.get("status") == "success"
+    convergence_finite = _is_finite_number(row.get("convergence_time_s"))
+    max_cart_finite = _is_finite_number(row.get("max_cart_excursion_m"))
+    max_solve_finite = _is_finite_number(row.get("max_solve_ms"))
+    control_interval_finite = _is_finite_number(row.get("control_interval_ms"))
+
+    track_ok = max_cart_finite and float(row["max_cart_excursion_m"]) <= TRACK_HALF_LENGTH_M
+    relaxed_feasible = status_success and convergence_finite and track_ok
+    strict_feasible = (
+        relaxed_feasible
+        and max_solve_finite
+        and control_interval_finite
+        and float(row["max_solve_ms"]) < float(row["control_interval_ms"])
+    )
+
+    if strict_feasible:
+        exclusion_reason = "strict_feasible"
+    elif not status_success:
+        exclusion_reason = "failed_run"
+    elif not convergence_finite:
+        exclusion_reason = "nonfinite_convergence"
+    elif not track_ok:
+        exclusion_reason = "track_limit_exceeded"
+    else:
+        exclusion_reason = "max_solve_exceeds_interval"
+
+    return {
+        "strict_feasible": strict_feasible,
+        "relaxed_feasible": relaxed_feasible,
+        "exclusion_reason": exclusion_reason,
+        "success_and_finite_convergence": status_success and convergence_finite,
+    }
+
+
+def _get_sorted_scored_rows(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Return all finite-score rows in ranking order."""
+    return sorted(
+        (
+            row
+            for row in rows
+            if row["status"] == "success" and np.isfinite(float(row["score"]))
+        ),
+        key=lambda row: (
+            float(row["score"]),
+            float(row["convergence_time_s"]),
+            float(row["p95_solve_ms"]),
+            int(row["control_interval_ms"]),
+            int(row["horizon"]),
+        ),
+    )
+
+
+def _get_no_scored_rows_message(scoring_metadata: Dict[str, Any]) -> str:
+    """Return the shared no-ranked-rows message used by reports and placeholders."""
+    if int(scoring_metadata.get("strict_candidate_count", 0)) == 0:
+        return (
+            "No scoreable rows: strict filtering removed all candidates, "
+            "relaxing max-solve still found none, and relaxing track excursion still found none."
+        )
+    return "No scoreable rows with a finite score."
+
+
+def _get_control_interval_plot_title_suffix(scoring_metadata: Dict[str, Any]) -> str:
+    """Return an optional plot title suffix for fallback-ranked outputs."""
+    if scoring_metadata.get("scoring_mode") == "relaxed_max_solve":
+        return " (relaxed max-solve scoring)"
+    if scoring_metadata.get("scoring_mode") == "relaxed_max_solve_and_track":
+        return " (relaxed max-solve + track scoring)"
+    return ""
+
+
+def compute_control_interval_score(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Apply strict scoring first, then relax max-solve filtering if needed.
+
+    Strict candidate filters:
       - max_solve_ms >= control_interval_ms  (solver can't keep up on hardware)
       - max_cart_excursion_m > TRACK_HALF_LENGTH_M  (cart leaves the track)
 
+    If strict filtering yields no scoreable rows, the max-solve filter is dropped
+    and scoring is recomputed across successful in-track rows only. If that still
+    yields no scoreable rows, the track-excursion filter is also dropped and
+    scoring is recomputed across all successful rows with finite convergence.
+
     Score = norm(convergence_time_s) + norm(p95_solve_ms)
-    Both metrics are min-max normalized across the feasible subset only.
+    Both metrics are min-max normalized across the final scored subset only.
     """
-    feasible = []
+    exclusion_counts = {
+        "failed_run": 0,
+        "nonfinite_convergence": 0,
+        "max_solve_exceeds_interval": 0,
+        "track_limit_exceeded": 0,
+        "strict_feasible": 0,
+    }
+    strict_candidates: List[Dict[str, Any]] = []
+    relaxed_candidates: List[Dict[str, Any]] = []
+    fully_relaxed_candidates: List[Dict[str, Any]] = []
+
     for row in rows:
-        if row.get("status") != "success":
-            continue
-        if not np.isfinite(float(row["convergence_time_s"])):
-            continue
-        if float(row["max_solve_ms"]) >= float(row["control_interval_ms"]):
-            continue
-        if float(row["max_cart_excursion_m"]) > TRACK_HALF_LENGTH_M:
-            continue
-        feasible.append(row)
+        row["score"] = float("nan")
+        row["strict_feasible"] = 0
+        row["relaxed_feasible"] = 0
+        row["exclusion_reason"] = ""
+        row["ranking_mode"] = "unranked"
+        row["rank"] = ""
+        row["is_recommended"] = 0
+
+        analysis = _compute_control_interval_row_analysis(row)
+        row["strict_feasible"] = int(analysis["strict_feasible"])
+        row["relaxed_feasible"] = int(analysis["relaxed_feasible"])
+        row["exclusion_reason"] = analysis["exclusion_reason"]
+        exclusion_counts[analysis["exclusion_reason"]] += 1
+
+        if analysis["success_and_finite_convergence"]:
+            fully_relaxed_candidates.append(row)
+        if analysis["relaxed_feasible"]:
+            relaxed_candidates.append(row)
+        if analysis["strict_feasible"]:
+            strict_candidates.append(row)
+
+    if strict_candidates:
+        feasible = strict_candidates
+        scoring_mode = "strict"
+    elif relaxed_candidates:
+        feasible = relaxed_candidates
+        scoring_mode = "relaxed_max_solve"
+    elif fully_relaxed_candidates:
+        feasible = fully_relaxed_candidates
+        scoring_mode = "relaxed_max_solve_and_track"
+    else:
+        feasible = []
+        scoring_mode = "unranked"
+    used_relaxed_max_solve_filter = scoring_mode in ("relaxed_max_solve", "relaxed_max_solve_and_track")
+
+    metadata: Dict[str, Any] = {
+        "scoring_mode": scoring_mode,
+        "used_relaxed_max_solve_filter": used_relaxed_max_solve_filter,
+        "scored_row_count": len(feasible),
+        "strict_candidate_count": len(strict_candidates),
+        "relaxed_candidate_count": len(relaxed_candidates),
+        "fully_relaxed_candidate_count": len(fully_relaxed_candidates),
+        "exclusion_counts": exclusion_counts,
+        "recommended_row": None,
+    }
 
     if not feasible:
-        return
+        return metadata
 
     conv_vals = np.array([float(r["convergence_time_s"]) for r in feasible])
     p95_vals = np.array([float(r["p95_solve_ms"]) for r in feasible])
@@ -1059,17 +1191,21 @@ def compute_control_interval_score(rows: List[Dict[str, Any]]) -> None:
         norm_p95 = (pv - p95_vals.min()) / p95_range if p95_range > 0 else 0.0
         row["score"] = float(norm_conv + norm_p95)
 
+    scored_rows = _get_sorted_scored_rows(rows)
+    for rank, row in enumerate(scored_rows, start=1):
+        row["ranking_mode"] = scoring_mode
+        row["rank"] = rank
+        row["is_recommended"] = int(rank == 1)
+
+    if scored_rows:
+        metadata["recommended_row"] = scored_rows[0]
+
+    return metadata
+
 
 def get_top_control_interval_rows(rows: List[Dict[str, Any]], limit: int = 10) -> List[Dict[str, Any]]:
     """Return the best scored control-interval sweep rows."""
-    return sorted(
-        (
-            row
-            for row in rows
-            if row["status"] == "success" and np.isfinite(float(row["score"]))
-        ),
-        key=lambda row: float(row["score"]),
-    )[:limit]
+    return _get_sorted_scored_rows(rows)[:limit]
 
 
 def save_placeholder_gif(message: str, output_path: Path) -> Path:
@@ -1313,6 +1449,7 @@ def save_control_interval_sweep_summary_markdown(
     rows: List[Dict[str, Any]],
     output_directory: Path,
     n_links: int,
+    scoring_metadata: Dict[str, Any],
 ) -> Path:
     """Write a human-readable markdown report for the control-interval matrix sweep."""
     if not rows:
@@ -1327,6 +1464,21 @@ def save_control_interval_sweep_summary_markdown(
     horizons = sorted({int(row["horizon"]) for row in rows})
     best_success = min(successes, key=lambda row: float(row["max_wrapped_angle_rad"])) if successes else None
     fastest_real_time = min(real_time_safe, key=lambda row: float(row["avg_solve_ms"])) if real_time_safe else None
+    recommended_row = scoring_metadata.get("recommended_row")
+    scoring_mode = str(scoring_metadata.get("scoring_mode", "unranked"))
+    scored_row_count = int(scoring_metadata.get("scored_row_count", 0))
+    strict_candidate_count = int(scoring_metadata.get("strict_candidate_count", 0))
+    relaxed_candidate_count = int(scoring_metadata.get("relaxed_candidate_count", 0))
+    fully_relaxed_candidate_count = int(scoring_metadata.get("fully_relaxed_candidate_count", 0))
+    exclusion_counts = dict(scoring_metadata.get("exclusion_counts", {}))
+    best_convergence_row = (
+        min(top_scored_rows, key=lambda row: float(row["convergence_time_s"]))
+        if top_scored_rows else None
+    )
+    best_p95_row = (
+        min(top_scored_rows, key=lambda row: float(row["p95_solve_ms"]))
+        if top_scored_rows else None
+    )
 
     lines = [
         f"# Control-Interval Sweep Summary for {n_links} Pendulum{'s' if n_links != 1 else ''}",
@@ -1339,7 +1491,8 @@ def save_control_interval_sweep_summary_markdown(
         f"- Successful runs: {len(successes)} / {len(rows)}",
         f"- Real-time-safe runs: {len(real_time_safe)} / {len(rows)}",
         f"- Converged runs: {len(converged)} / {len(rows)}",
-        f"- Converged and real-time-safe runs: {len([r for r in real_time_safe if int(r['converged']) == 1])} / {len(rows)}",
+        f"- Strict-feasible runs: {strict_candidate_count} / {len(rows)}",
+        f"- Relaxed-feasible runs: {relaxed_candidate_count} / {len(rows)}",
         (
             f"- Balance thresholds: |theta| <= {CONVERGENCE_ANGLE_THRESHOLD_RAD:.3f} rad, "
             f"|dtheta| <= {CONVERGENCE_RATE_THRESHOLD_RAD_S:.3f} rad/s, "
@@ -1347,14 +1500,92 @@ def save_control_interval_sweep_summary_markdown(
         ),
     ]
 
-    if top_scored_rows:
-        best = top_scored_rows[0]
-        lines.append(
-            f"- Recommended: {int(best['control_interval_ms'])} ms, horizon {int(best['horizon'])} "
-            f"(score {_format_markdown_value(best['score'], 3)}, "
-            f"converges in {_format_markdown_value(best['convergence_time_s'], 3)} s, "
-            f"p95 solve {_format_markdown_value(best['p95_solve_ms'], 3)} ms)"
+    lines.extend(["", "## Recommendation", ""])
+    if recommended_row is not None:
+        heading = "Recommended" if scoring_mode == "strict" else "Fallback recommendation"
+        lines.extend(
+            [
+                f"- {heading}:",
+                f"  interval = {_format_markdown_value(recommended_row['control_interval_ms'], 0)} ms",
+                f"  horizon = {_format_markdown_value(recommended_row['horizon'], 0)}",
+                f"  horizon time = {_format_markdown_value(recommended_row['horizon_time_s'], 3)} s",
+                f"  score = {_format_markdown_value(recommended_row['score'], 3)}",
+                f"  convergence time = {_format_markdown_value(recommended_row['convergence_time_s'], 3)} s",
+                f"  p95 solve = {_format_markdown_value(recommended_row['p95_solve_ms'], 3)} ms",
+                f"  max solve = {_format_markdown_value(recommended_row['max_solve_ms'], 3)} ms",
+                f"  max cart excursion = {_format_markdown_value(recommended_row['max_cart_excursion_m'], 4)} m",
+            ]
         )
+    else:
+        lines.append(f"- {_get_no_scored_rows_message(scoring_metadata)}")
+
+    lines.extend(["", "## Why This Won", ""])
+    if recommended_row is not None:
+        lines.append(
+            f"- Ranked in `{scoring_mode}` mode from {scored_row_count} scored candidate"
+            f"{'' if scored_row_count == 1 else 's'}."
+        )
+        if recommended_row is best_convergence_row and recommended_row is best_p95_row:
+            lines.append("- It is simultaneously the best row on convergence time and p95 solve time within the scored set.")
+        elif recommended_row is best_convergence_row:
+            lines.append("- It is the fastest-converging scored row and still maintains a competitive p95 solve time.")
+        elif recommended_row is best_p95_row:
+            lines.append("- It has the lowest p95 solve time among scored rows while still converging competitively.")
+        else:
+            lines.append("- It is the best overall tradeoff between convergence time and p95 solve time after normalization.")
+        if scoring_mode == "relaxed_max_solve":
+            lines.append("- Strict real-time feasibility eliminated all candidates, so ranking fell back to successful in-track rows only.")
+        elif scoring_mode == "relaxed_max_solve_and_track":
+            lines.append(
+                "- Strict real-time feasibility and then the in-track fallback both eliminated all candidates, "
+                "so ranking fell back to all successful runs with finite convergence."
+            )
+    else:
+        lines.append("- No row remained scoreable after applying the configured ranking rules.")
+
+    lines.extend(
+        [
+            "",
+            "## Failure / Exclusion Breakdown",
+            "",
+            f"- `failed_run`: {int(exclusion_counts.get('failed_run', 0))}",
+            f"- `nonfinite_convergence`: {int(exclusion_counts.get('nonfinite_convergence', 0))}",
+            f"- `max_solve_exceeds_interval`: {int(exclusion_counts.get('max_solve_exceeds_interval', 0))}",
+            f"- `track_limit_exceeded`: {int(exclusion_counts.get('track_limit_exceeded', 0))}",
+            f"- `strict_feasible`: {int(exclusion_counts.get('strict_feasible', 0))}",
+            f"- fully relaxed candidates (success + finite convergence): {fully_relaxed_candidate_count}",
+        ]
+    )
+
+    if top_scored_rows:
+        lines.extend(
+            [
+                "",
+                "## Top Ranked Alternatives",
+                "",
+                "| Rank | Interval [ms] | Horizon | Score | Mode | Convergence Time [s] | Max |cart pos| [m] | Max Solve [ms] |",
+                "| ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |",
+            ]
+        )
+        for row in top_scored_rows[:5]:
+            lines.append(
+                "| "
+                + " | ".join(
+                    [
+                        _format_markdown_value(row["rank"], 0),
+                        _format_markdown_value(row["control_interval_ms"], 0),
+                        _format_markdown_value(row["horizon"], 0),
+                        _format_markdown_value(row["score"], 3),
+                        str(row["ranking_mode"]),
+                        _format_markdown_value(row["convergence_time_s"], 3),
+                        _format_markdown_value(row["max_cart_excursion_m"], 4),
+                        _format_markdown_value(row["max_solve_ms"], 3),
+                    ]
+                )
+                + " |"
+            )
+
+    lines.extend(["", "## Best Special Cases", ""])
     if best_success is not None:
         lines.append(
             f"- Best final-angle result: {int(best_success['control_interval_ms'])} ms, horizon {int(best_success['horizon'])} "
@@ -1366,40 +1597,13 @@ def save_control_interval_sweep_summary_markdown(
             f"with average solve time {_format_markdown_value(fastest_real_time['avg_solve_ms'], 3)} ms"
         )
 
-    if top_scored_rows:
-        lines.extend(
-            [
-                "",
-                "## Top 10 Lowest-Score Combinations",
-                "",
-                "| Rank | Interval [ms] | Horizon | Score | Convergence Time [s] | Max |cart pos| over run [m] | Max Solve [ms] |",
-                "| ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
-            ]
-        )
-        for rank, row in enumerate(top_scored_rows, start=1):
-            lines.append(
-                "| "
-                + " | ".join(
-                    [
-                        str(rank),
-                        _format_markdown_value(row["control_interval_ms"], 0),
-                        _format_markdown_value(row["horizon"], 0),
-                        _format_markdown_value(row["score"], 3),
-                        _format_markdown_value(row["convergence_time_s"], 3),
-                        _format_markdown_value(row["max_cart_excursion_m"], 4),
-                        _format_markdown_value(row["max_solve_ms"], 3),
-                    ]
-                )
-                + " |"
-            )
-
     lines.extend(
         [
             "",
-            "## Results",
+            "## Full Results",
             "",
-            "| Interval [ms] | Horizon | Horizon Time [s] | Score | Status | Converged | Convergence Time [s] | Max Wrapped Angle [rad] | Max Angular Rate [rad/s] | Max |cart pos| over run [m] | Avg Solve [ms] | P95 [ms] | Max [ms] | Missed Deadlines | Real-Time Safe | Error |",
-            "| ---: | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
+            "| Interval [ms] | Horizon | Horizon Time [s] | Score | Status | Converged | Convergence Time [s] | Strict Feasible | Relaxed Feasible | Exclusion | Ranking Mode | Rank | Max Wrapped Angle [rad] | Max Angular Rate [rad/s] | Max |cart pos| [m] | Avg Solve [ms] | P95 [ms] | Max [ms] | Missed Deadlines | Real-Time Safe | Error |",
+            "| ---: | ---: | ---: | ---: | --- | --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
         ]
     )
 
@@ -1416,6 +1620,11 @@ def save_control_interval_sweep_summary_markdown(
                     str(row["status"]),
                     "yes" if int(row["converged"]) == 1 else "no",
                     _format_markdown_value(row["convergence_time_s"], 3),
+                    "yes" if int(row["strict_feasible"]) == 1 else "no",
+                    "yes" if int(row["relaxed_feasible"]) == 1 else "no",
+                    str(row["exclusion_reason"]),
+                    str(row["ranking_mode"]),
+                    _format_markdown_value(row["rank"], 0),
                     _format_markdown_value(row["max_wrapped_angle_rad"], 4),
                     _format_markdown_value(row["max_angular_rate_rad_s"], 4),
                     _format_markdown_value(row["max_cart_excursion_m"], 4),
@@ -1438,6 +1647,7 @@ def plot_top_control_interval_combinations(
     rows: List[Dict[str, Any]],
     output_directory: Path,
     n_links: int,
+    scoring_metadata: Dict[str, Any],
 ) -> Path:
     """Overlay the ten best matrix-sweep combinations across the main comparison metrics."""
     top_rows = get_top_control_interval_rows(rows, limit=10)
@@ -1447,7 +1657,7 @@ def plot_top_control_interval_combinations(
         axis.text(
             0.5,
             0.5,
-            "No successful converged combinations with a finite score.",
+            _get_no_scored_rows_message(scoring_metadata),
             ha="center",
             va="center",
             fontsize=12,
@@ -1498,7 +1708,10 @@ def plot_top_control_interval_combinations(
         axis.set_ylabel(ylabel)
         axis.grid(True, alpha=0.3)
 
-    axes[0].set_title(f"Top 10 Control-Interval Sweep Combinations: {n_links} Pendulum{'s' if n_links != 1 else ''}")
+    axes[0].set_title(
+        f"Top 10 Control-Interval Sweep Combinations: {n_links} Pendulum{'s' if n_links != 1 else ''}"
+        f"{_get_control_interval_plot_title_suffix(scoring_metadata)}"
+    )
     axes[-1].set_xlabel("Prediction horizon")
     plot_path = output_directory / "control_interval_sweep_top10_overlay.png"
     figure.savefig(plot_path, dpi=150)
@@ -1510,6 +1723,7 @@ def plot_top_control_interval_score_metrics(
     rows: List[Dict[str, Any]],
     output_directory: Path,
     n_links: int,
+    scoring_metadata: Dict[str, Any],
 ) -> Path:
     """Plot the two score metrics (convergence time + p95 solve) with ranking table for the top-10 combinations."""
     top_rows = get_top_control_interval_rows(rows, limit=10)
@@ -1517,7 +1731,7 @@ def plot_top_control_interval_score_metrics(
 
     if not top_rows:
         return save_placeholder_gif(
-            "No successful converged combinations with a finite score.",
+            _get_no_scored_rows_message(scoring_metadata),
             plot_path,
         )
 
@@ -1561,7 +1775,10 @@ def plot_top_control_interval_score_metrics(
         axis.set_ylabel(ylabel)
         axis.grid(True, alpha=0.3)
 
-    axes[0].set_title(f"Score Metrics — Top 10: {n_links} Pendulum{'s' if n_links != 1 else ''}")
+    axes[0].set_title(
+        f"Score Metrics — Top 10: {n_links} Pendulum{'s' if n_links != 1 else ''}"
+        f"{_get_control_interval_plot_title_suffix(scoring_metadata)}"
+    )
     axes[-1].set_xlabel("Prediction horizon")
 
     table_axis.axis("off")
@@ -1678,6 +1895,7 @@ def save_top_control_interval_gif(
     rows: List[Dict[str, Any]],
     output_directory: Path,
     n_links: int,
+    scoring_metadata: Dict[str, Any],
 ) -> Path:
     """Render a 5x2 GIF of the ten best control-interval sweep runs."""
     top_rows = get_top_control_interval_rows(rows, limit=10)
@@ -1685,7 +1903,7 @@ def save_top_control_interval_gif(
 
     if not top_rows:
         return save_placeholder_gif(
-            "No successful converged combinations with a finite score.",
+            _get_no_scored_rows_message(scoring_metadata),
             gif_path,
         )
 
@@ -1729,7 +1947,8 @@ def save_top_control_interval_gif(
         panels.append(_create_pendulum_animation_panel(axis, clip_data[index]["params"], title))
 
     figure.suptitle(
-        f"Top 10 Control-Interval Sweep Animations: {n_links} Pendulum{'s' if n_links != 1 else ''}",
+        f"Top 10 Control-Interval Sweep Animations: {n_links} Pendulum{'s' if n_links != 1 else ''}"
+        f"{_get_control_interval_plot_title_suffix(scoring_metadata)}",
         fontsize=16,
     )
     figure.tight_layout(rect=(0.0, 0.0, 1.0, 0.985))
@@ -2060,8 +2279,9 @@ def analyze_control_interval_sweep(
     """Score an existing control-interval sweep and generate top-10 outputs.
 
     Reads control_interval_sweep_summary.csv written by sweep_control_intervals(),
-    applies hard filters, scores feasible rows, then saves the updated CSV plus all
-    reporting outputs (markdown, heatmaps, top-10 overlay, top-10 GIF).
+    applies strict scoring with an automatic relaxed fallback if needed, then saves
+    the updated CSV plus all reporting outputs (markdown, heatmaps, top-10 overlay,
+    top-10 GIF).
     """
     sweep_root = get_control_interval_sweep_output_directory(n_links, output_directory=output_directory)
     summary_csv = sweep_root / "control_interval_sweep_summary.csv"
@@ -2077,7 +2297,7 @@ def analyze_control_interval_sweep(
             row["score"] = float("nan")
             rows.append(row)
 
-    compute_control_interval_score(rows)
+    scoring_metadata = compute_control_interval_score(rows)
 
     control_intervals_ms = sorted({int(row["control_interval_ms"]) for row in rows})
     for ci_ms in control_intervals_ms:
@@ -2090,11 +2310,11 @@ def analyze_control_interval_sweep(
             save_sweep_summary_csv(interval_rows, interval_root, filename="summary.csv")
 
     updated_csv = save_sweep_summary_csv(rows, sweep_root, filename="control_interval_sweep_summary.csv")
-    summary_md = save_control_interval_sweep_summary_markdown(rows, sweep_root, n_links)
+    summary_md = save_control_interval_sweep_summary_markdown(rows, sweep_root, n_links, scoring_metadata)
     comparison_plot = plot_control_interval_sweep_results(rows, sweep_root, n_links)
-    top10_plot = plot_top_control_interval_combinations(rows, sweep_root, n_links)
-    top10_score_plot = plot_top_control_interval_score_metrics(rows, sweep_root, n_links)
-    top10_gif = save_top_control_interval_gif(rows, sweep_root, n_links)
+    top10_plot = plot_top_control_interval_combinations(rows, sweep_root, n_links, scoring_metadata)
+    top10_score_plot = plot_top_control_interval_score_metrics(rows, sweep_root, n_links, scoring_metadata)
+    top10_gif = save_top_control_interval_gif(rows, sweep_root, n_links, scoring_metadata)
     print(f"Saved scored summary to {updated_csv}")
     print(f"Saved sweep report to {summary_md}")
     print(f"Saved heatmaps to {comparison_plot}")

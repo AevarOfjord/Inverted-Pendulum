@@ -76,17 +76,31 @@ max_cart_excursion_m > 1.0 m  →  excluded
 
 The simulated track is 2 metres total (±1 m from centre). Any run where the cart exceeds this limit is physically invalid — the cart would hit the end stop. The threshold is 1.0 m, stored as `TRACK_HALF_LENGTH_M` in `main.py`.
 
+### Fallback when strict filtering removes everything
+
+If the hardware-feasibility filter would leave **zero** scoreable rows for a given link count, the analysis re-runs candidate selection in two fallback stages:
+
+1. Relax only the max-solve hard filter:
+   - keep `status == success`
+   - keep finite `convergence_time_s`
+   - keep `max_cart_excursion_m <= 1.0 m`
+2. If that still yields zero rows, also relax the track-excursion hard filter:
+   - keep `status == success`
+   - keep finite `convergence_time_s`
+
+This lets high-link cases such as 7 links produce a ranked comparison set even when no run satisfies the original hardware and track assumptions.
+
 ---
 
 ## Scoring
 
-After hard filtering, feasible configurations are scored. Lower score = better.
+After candidate filtering, the remaining configurations are scored. Lower score = better.
 
 ```
 score = norm(convergence_time_s) + norm(p95_solve_ms)
 ```
 
-Both metrics are **min-max normalised** across the feasible subset only:
+Both metrics are **min-max normalised** across the final scored subset only:
 
 ```
 norm(x) = (x − min) / (max − min)
@@ -98,7 +112,7 @@ This gives both terms a range of [0, 1] and equal implicit weight in the final s
 
 **Convergence time** — the primary goal. How quickly does the system swing up and stabilise? This is the most direct measure of controller quality.
 
-**P95 solve time** — a practical safety margin beyond the hard filter. Max solve time is used for the binary hardware filter, but a configuration where 95% of solves are already close to the deadline is fragile. P95 in the score rewards configurations that have comfortable solve time headroom.
+**P95 solve time** — a practical safety margin beyond the hard filter. Max solve time is used for the binary hardware filter when strict-feasible rows exist, but a configuration where 95% of solves are already close to the deadline is fragile. P95 in the score rewards configurations that have comfortable solve time headroom.
 
 ### Why not include cart excursion in the score?
 
