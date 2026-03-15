@@ -1,0 +1,16 @@
+control_interval_ms,control_interval_s,horizon,horizon_time_s,score,status,csv_path,converged,convergence_time_s,max_wrapped_angle_rad,max_angular_rate_rad_s,max_cart_position_m,max_cart_excursion_m,avg_solve_ms,median_solve_ms,p95_solve_ms,p99_solve_ms,max_solve_ms,deadline_ms,missed_deadlines,real_time_safe,error_message,strict_feasible,relaxed_feasible,exclusion_reason,ranking_mode,rank,is_recommended
+10,0.01,5,0.05,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,10,0.1,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,15,0.15,nan,success,/Users/aevar/Desktop/InvertedPendulum/data/tests/3 Pendulums/010ms/horizon_015/time_series.csv,0,nan,3.1300255939669706,19.313853869048977,1.008054304150869,1.1395392938795048,1.380597310000007,1.3607915000000137,1.5609604000000221,1.6017545800000677,1.6627080000000127,10.0,0,1,,0,0,nonfinite_convergence,unranked,,0
+10,0.01,20,0.2,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,25,0.25,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,30,0.3,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,35,0.35000000000000003,nan,success,/Users/aevar/Desktop/InvertedPendulum/data/tests/3 Pendulums/010ms/horizon_035/time_series.csv,0,nan,3.1349767312452923,19.997247451481517,1.1999999989090553,1.2000000000387672,3.2126494500000025,3.156625000000135,3.632608949999794,3.763911489999747,6.454708000000586,10.0,0,1,,0,0,nonfinite_convergence,unranked,,0
+10,0.01,40,0.4,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,45,0.45,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,50,0.5,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,55,0.55,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,60,0.6,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,65,0.65,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+10,0.01,70,0.7000000000000001,nan,success,/Users/aevar/Desktop/InvertedPendulum/data/tests/3 Pendulums/010ms/horizon_070/time_series.csv,0,nan,0.038824370196612196,0.06187635011487796,0.14898991684035112,0.5019123386098533,5.94873279333331,5.847249999999526,6.698537800000315,6.8286284200003236,7.032042000000516,10.0,0,1,,0,0,nonfinite_convergence,unranked,,0
+10,0.01,75,0.75,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,10.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0

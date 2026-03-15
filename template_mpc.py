@@ -7,6 +7,11 @@ from typing import Any, Dict
 
 import numpy as np
 
+from constants import (
+    CONVERGENCE_ANGLE_THRESHOLD_RAD,
+    CONVERGENCE_CART_POSITION_THRESHOLD_M,
+    CONVERGENCE_RATE_THRESHOLD_RAD_S,
+)
 from template_model import get_state_size, template_model
 
 try:
@@ -181,6 +186,9 @@ def _build_runtime_config(params: Dict[str, Any], profile: Dict[str, Any]) -> Di
         "initial_state": initial_state.tolist(),
         "reset_state_guess_each_step": bool(profile.get("reset_state_guess_each_step", False)),
         "reset_full_guess_on_failure": bool(profile.get("reset_full_guess_on_failure", False)),
+        "convergence_angle_threshold_rad": float(CONVERGENCE_ANGLE_THRESHOLD_RAD),
+        "convergence_rate_threshold_rad_s": float(CONVERGENCE_RATE_THRESHOLD_RAD_S),
+        "convergence_cart_position_threshold_m": float(CONVERGENCE_CART_POSITION_THRESHOLD_M),
     }
 
 

@@ -1,0 +1,16 @@
+control_interval_ms,control_interval_s,horizon,horizon_time_s,score,status,csv_path,converged,convergence_time_s,max_wrapped_angle_rad,max_angular_rate_rad_s,max_cart_position_m,max_cart_excursion_m,avg_solve_ms,median_solve_ms,p95_solve_ms,p99_solve_ms,max_solve_ms,deadline_ms,missed_deadlines,real_time_safe,error_message,strict_feasible,relaxed_feasible,exclusion_reason,ranking_mode,rank,is_recommended
+90,0.09,5,0.44999999999999996,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,10,0.8999999999999999,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,15,1.3499999999999999,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,20,1.7999999999999998,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,25,2.25,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,30,2.6999999999999997,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,35,3.15,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,40,3.5999999999999996,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,45,4.05,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,50,4.5,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,55,4.95,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,60,5.3999999999999995,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,65,5.85,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,70,6.3,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0
+90,0.09,75,6.75,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,90.0,-1,0,acados solver failed with status 4.,0,0,failed_run,unranked,,0

@@ -56,6 +56,7 @@ target_include_directories(
         "${ACADOS_INCLUDE}/acados"
         "${ACADOS_INCLUDE}/blasfeo/include"
         "${ACADOS_INCLUDE}/hpipm/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
 foreach(link_count RANGE 1 7)

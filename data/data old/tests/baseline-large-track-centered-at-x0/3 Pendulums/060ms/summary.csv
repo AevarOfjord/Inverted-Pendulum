@@ -1,0 +1,16 @@
+control_interval_ms,control_interval_s,horizon,horizon_time_s,score,status,csv_path,converged,convergence_time_s,max_wrapped_angle_rad,max_angular_rate_rad_s,max_cart_position_m,max_cart_excursion_m,avg_solve_ms,median_solve_ms,p95_solve_ms,p99_solve_ms,max_solve_ms,deadline_ms,missed_deadlines,real_time_safe,error_message
+60,0.06,5,0.3,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,10,0.6,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,15,0.8999999999999999,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,20,1.2,nan,success,/Users/aevar/Desktop/InvertedPendulum/data/tests/3 Pendulums/060ms/horizon_020/time_series.csv,0,nan,2.973978173227819e-11,3.145764532125055e-09,0.7815601364415229,1.1355760068904357,1.6117796033337346,1.5994374999976912,1.6922333499980624,1.7759779199998604,1.8855829999964158,60.0,0,1,
+60,0.06,25,1.5,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,30,1.7999999999999998,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,35,2.1,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,40,2.4,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,45,2.6999999999999997,nan,success,/Users/aevar/Desktop/InvertedPendulum/data/tests/3 Pendulums/060ms/horizon_045/time_series.csv,1,3.6599999999999997,0.00019910523702134118,0.00047670237821311904,0.0003523554583521959,1.1490880531755308,3.3381448181819433,3.274625000003084,3.6366877999988394,3.86999435999556,3.957666999994558,60.0,0,1,
+60,0.06,50,3.0,nan,success,/Users/aevar/Desktop/InvertedPendulum/data/tests/3 Pendulums/060ms/horizon_050/time_series.csv,1,4.9799999999999995,8.348463874259585e-05,6.750999600632324e-05,0.00029317779832015346,1.1999999996783743,3.689359157576005,3.632875000000979,4.030699400001936,4.271921639999048,4.573082999996814,60.0,0,1,
+60,0.06,55,3.3,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,60,3.5999999999999996,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,65,3.9,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.
+60,0.06,70,4.2,nan,success,/Users/aevar/Desktop/InvertedPendulum/data/tests/3 Pendulums/060ms/horizon_070/time_series.csv,1,7.199999999999999,0.00012067350708704179,0.00012932342445232215,0.00023990136566043484,1.1999999987078003,5.198490935643399,5.071541999999596,5.7170565499998105,5.885902590000356,6.032124999997279,60.0,0,1,
+60,0.06,75,4.5,nan,failed,,0,nan,nan,nan,nan,nan,nan,nan,nan,nan,nan,60.0,-1,0,acados solver failed with status 4.

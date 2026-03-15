@@ -8,11 +8,12 @@
 #include <limits>
 #include <memory>
 #include <numeric>
-#include <regex>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
+
+#include "nlohmann/json.hpp"
 
 #include "acados/utils/types.h"
 #include "acados_c/ocp_nlp_interface.h"
@@ -53,6 +54,9 @@ struct RuntimeConfig {
     std::vector<double> initial_state;
     bool reset_state_guess_each_step = false;
     bool reset_full_guess_on_failure = false;
+    double convergence_angle_threshold_rad = 0.05;
+    double convergence_rate_threshold_rad_s = 0.25;
+    double convergence_cart_position_threshold_m = 0.10;
 };
 
 struct RuntimeOptions {
@@ -71,85 +75,40 @@ struct StepRecord {
     std::vector<double> state;
 };
 
-std::string read_text(const std::filesystem::path& path) {
-    std::ifstream input(path);
-    if (!input) {
-        throw std::runtime_error("Unable to open file: " + path.string());
-    }
-    std::ostringstream buffer;
-    buffer << input.rdbuf();
-    return buffer.str();
-}
-
-double extract_number(const std::string& text, const std::string& key) {
-    const std::regex pattern("\"" + key + "\"\\s*:\\s*([-+0-9.eE]+)");
-    std::smatch match;
-    if (!std::regex_search(text, match, pattern)) {
-        throw std::runtime_error("Missing numeric key in runtime config: " + key);
-    }
-    return std::stod(match[1].str());
-}
-
-bool extract_bool(const std::string& text, const std::string& key) {
-    const std::regex pattern("\"" + key + "\"\\s*:\\s*(true|false)");
-    std::smatch match;
-    if (!std::regex_search(text, match, pattern)) {
-        throw std::runtime_error("Missing boolean key in runtime config: " + key);
-    }
-    return match[1].str() == "true";
-}
-
-std::string extract_string(const std::string& text, const std::string& key) {
-    const std::regex pattern("\"" + key + "\"\\s*:\\s*\"([^\"]*)\"");
-    std::smatch match;
-    if (!std::regex_search(text, match, pattern)) {
-        throw std::runtime_error("Missing string key in runtime config: " + key);
-    }
-    return match[1].str();
-}
-
-std::vector<double> extract_number_array(const std::string& text, const std::string& key) {
-    const std::regex pattern("\"" + key + "\"\\s*:\\s*\\[([^\\]]*)\\]");
-    std::smatch match;
-    if (!std::regex_search(text, match, pattern)) {
-        throw std::runtime_error("Missing array key in runtime config: " + key);
-    }
-
-    std::vector<double> values;
-    std::stringstream stream(match[1].str());
-    std::string token;
-    while (std::getline(stream, token, ',')) {
-        const auto first = token.find_first_not_of(" \t\n\r");
-        if (first == std::string::npos) {
-            continue;
-        }
-        const auto last = token.find_last_not_of(" \t\n\r");
-        values.push_back(std::stod(token.substr(first, last - first + 1)));
-    }
-    return values;
-}
-
 RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
-    const std::string text = read_text(config_path);
+    std::ifstream input(config_path);
+    if (!input) {
+        throw std::runtime_error("Unable to open runtime config: " + config_path.string());
+    }
+    nlohmann::json j;
+    try {
+        input >> j;
+    } catch (const nlohmann::json::parse_error& e) {
+        throw std::runtime_error(
+            "Failed to parse runtime config " + config_path.string() + ": " + e.what());
+    }
 
     RuntimeConfig config;
-    config.n_links = static_cast<int>(extract_number(text, "n_links"));
-    config.state_size = static_cast<int>(extract_number(text, "state_size"));
-    config.input_size = static_cast<int>(extract_number(text, "input_size"));
-    config.n_horizon = static_cast<int>(extract_number(text, "n_horizon"));
-    config.max_simulation_steps = static_cast<int>(extract_number(text, "max_simulation_steps"));
-    config.t_step = extract_number(text, "t_step");
-    config.balance_hold_time_s = extract_number(text, "balance_hold_time_s");
-    config.force_limit = extract_number(text, "force_limit");
-    config.cart_position_limit = extract_number(text, "cart_position_limit");
-    config.cart_velocity_limit = extract_number(text, "cart_velocity_limit");
-    config.angular_velocity_limit = extract_number(text, "angular_velocity_limit");
-    config.system_label = extract_string(text, "system_label");
-    config.gif_filename = extract_string(text, "gif_filename");
-    config.output_folder_name = extract_string(text, "output_folder_name");
-    config.initial_state = extract_number_array(text, "initial_state");
-    config.reset_state_guess_each_step = extract_bool(text, "reset_state_guess_each_step");
-    config.reset_full_guess_on_failure = extract_bool(text, "reset_full_guess_on_failure");
+    config.n_links                             = j.at("n_links").get<int>();
+    config.state_size                          = j.at("state_size").get<int>();
+    config.input_size                          = j.at("input_size").get<int>();
+    config.n_horizon                           = j.at("n_horizon").get<int>();
+    config.max_simulation_steps                = j.at("max_simulation_steps").get<int>();
+    config.t_step                              = j.at("t_step").get<double>();
+    config.balance_hold_time_s                 = j.at("balance_hold_time_s").get<double>();
+    config.force_limit                         = j.at("force_limit").get<double>();
+    config.cart_position_limit                 = j.at("cart_position_limit").get<double>();
+    config.cart_velocity_limit                 = j.at("cart_velocity_limit").get<double>();
+    config.angular_velocity_limit              = j.at("angular_velocity_limit").get<double>();
+    config.system_label                        = j.at("system_label").get<std::string>();
+    config.gif_filename                        = j.at("gif_filename").get<std::string>();
+    config.output_folder_name                  = j.at("output_folder_name").get<std::string>();
+    config.initial_state                       = j.at("initial_state").get<std::vector<double>>();
+    config.reset_state_guess_each_step         = j.at("reset_state_guess_each_step").get<bool>();
+    config.reset_full_guess_on_failure         = j.at("reset_full_guess_on_failure").get<bool>();
+    config.convergence_angle_threshold_rad     = j.at("convergence_angle_threshold_rad").get<double>();
+    config.convergence_rate_threshold_rad_s    = j.at("convergence_rate_threshold_rad_s").get<double>();
+    config.convergence_cart_position_threshold_m = j.at("convergence_cart_position_threshold_m").get<double>();
     return config;
 }
 
@@ -340,11 +299,13 @@ void summarize_final_behavior(const std::vector<StepRecord>& records, int n_link
     std::cout << "  max |cart pos|    = " << std::setw(8) << max_pos << " m\n";
 }
 
-bool state_within_balance_thresholds(const std::vector<double>& state, int n_links) {
-    constexpr double angle_threshold = 0.05;
-    constexpr double rate_threshold = 0.25;
-    constexpr double cart_position_threshold = 0.10;
-
+bool state_within_balance_thresholds(
+    const std::vector<double>& state,
+    int n_links,
+    double angle_threshold,
+    double rate_threshold,
+    double cart_position_threshold
+) {
     const auto angles = wrapped_angles(state, n_links);
     for (double value : angles) {
         if (std::abs(value) > angle_threshold) {
@@ -637,7 +598,10 @@ int main(int argc, char** argv) {
             records.push_back(StepRecord{step + 1, static_cast<double>(step + 1) * config.t_step, wall_elapsed_after_sim, solve_time, force,
                                          x_current});
 
-            if (state_within_balance_thresholds(x_current, config.n_links)) {
+            if (state_within_balance_thresholds(x_current, config.n_links,
+                    config.convergence_angle_threshold_rad,
+                    config.convergence_rate_threshold_rad_s,
+                    config.convergence_cart_position_threshold_m)) {
                 balanced_steps += 1;
             } else {
                 balanced_steps = 0;
