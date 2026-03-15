@@ -96,14 +96,15 @@ run:
 	read n; \
 	$(MAKE) run-$$n
 
-run-%:
-	@$(CPP_RUNTIME_BIN) --links $*
-	@$(PYTHON) main.py --postprocess-only --links $*
+define make-run-target
+run-$(1):
+	@$(CPP_RUNTIME_BIN) --links $(1)
+	@$(PYTHON) main.py --postprocess-only --links $(1)
+endef
+$(foreach n,$(LINK_COUNTS),$(eval $(call make-run-target,$(n))))
 
-run-all:
-	@for n in $(LINK_COUNTS); do \
-		$(MAKE) run-$$n; \
-	done
+run-all: run-1 run-2 run-3 run-4 run-5 run-6 run-7
+	@:
 
 # ── Benchmark ────────────────────────────────────────────────────────────────
 
@@ -140,11 +141,8 @@ test-all:
 	@printf "Sweep simulations complete. Starting result analysis...\n"
 	@$(MAKE) test-results-all
 
-test-results-all:
-	@for n in $(LINK_COUNTS); do \
-		printf "Analyzing sweep results links=$$n\n"; \
-		$(MAKE) test-results$$n; \
-	done
+test-results-all: test-results1 test-results2 test-results3 test-results4 test-results5 test-results6 test-results7
+	@:
 
 # ── Utility ──────────────────────────────────────────────────────────────────
 

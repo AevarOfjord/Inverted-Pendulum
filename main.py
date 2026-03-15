@@ -8,7 +8,7 @@ import time
 from io import BytesIO
 from pathlib import Path
 from contextlib import contextmanager
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -214,6 +214,7 @@ def animate_closed_loop(
     states: np.ndarray,
     inputs: np.ndarray,
     params: Dict[str, Any],
+    solve_times: Optional[np.ndarray] = None,
 ) -> animation.FuncAnimation:
     """Animate the cart and pendulum links using Matplotlib only."""
     total_length = float(np.sum(params["link_lengths"]))
@@ -258,12 +259,16 @@ def animate_closed_loop(
     link_line, = axis.plot([], [], "-o", linewidth=3.0, markersize=6.0, color="tab:red")
     time_text = axis.text(0.02, 0.95, "", transform=axis.transAxes, va="top")
     force_text = axis.text(0.02, 0.88, "", transform=axis.transAxes, va="top")
+    pos_text = axis.text(0.02, 0.81, "", transform=axis.transAxes, va="top")
+    solver_text = axis.text(0.02, 0.74, "", transform=axis.transAxes, va="top")
 
     def initialize() -> Tuple[Any, ...]:
         link_line.set_data([], [])
         time_text.set_text("")
         force_text.set_text("")
-        return cart, left_wheel, right_wheel, link_line, time_text, force_text
+        pos_text.set_text("")
+        solver_text.set_text("")
+        return cart, left_wheel, right_wheel, link_line, time_text, force_text, pos_text, solver_text
 
     def update(frame: int) -> Tuple[Any, ...]:
         state = states[frame]
@@ -280,7 +285,12 @@ def animate_closed_loop(
         current_force = inputs[min(frame, inputs.size - 1)] if inputs.size else 0.0
         time_text.set_text(f"t = {current_time:5.2f} s")
         force_text.set_text(f"u = {current_force:6.2f} N")
-        return cart, left_wheel, right_wheel, link_line, time_text, force_text
+        pos_text.set_text(f"x = {pos:+6.2f} m")
+        if solve_times is not None and frame < len(solve_times):
+            solver_text.set_text(f"solver = {1000.0 * solve_times[frame]:5.1f} ms")
+        else:
+            solver_text.set_text("")
+        return cart, left_wheel, right_wheel, link_line, time_text, force_text, pos_text, solver_text
 
     return animation.FuncAnimation(
         figure,
@@ -776,7 +786,7 @@ def save_visual_outputs(
         return
 
     print(f"Saving animation to {params['gif_filename']} if PillowWriter is available...")
-    animation_object = animate_closed_loop(states, inputs, params)
+    animation_object = animate_closed_loop(states, inputs, params, solve_times=solve_times)
     try:
         writer = animation.PillowWriter(fps=int(round(1.0 / float(params["t_step"]))))
         gif_path = output_directory / str(params["gif_filename"])

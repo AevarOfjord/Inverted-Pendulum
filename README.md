@@ -54,12 +54,19 @@ Feasible configs are then scored as `norm(convergence_time) + norm(p95_solve_tim
 <p align="center">
   <table>
     <tr>
-      <td align="center"><img src="data/1 Pendulum/single_inverted_pendulum.gif" width="280"><br><b>1 Link</b></td>
-      <td align="center"><img src="data/3 Pendulums/triple_inverted_pendulum.gif" width="280"><br><b>3 Links</b></td>
+      <td align="center"><img src="data/1 Pendulum/single_inverted_pendulum.gif" width="240"><br><b>1 Link</b></td>
+      <td align="center"><img src="data/2 Pendulums/double_inverted_pendulum.gif" width="240"><br><b>2 Links</b></td>
     </tr>
     <tr>
-      <td align="center"><img src="data/5 Pendulums/quintuple_inverted_pendulum.gif" width="280"><br><b>5 Links</b></td>
-      <td align="center"><img src="data/7 Pendulums/septuple_inverted_pendulum.gif" width="280"><br><b>7 Links</b></td>
+      <td align="center"><img src="data/3 Pendulums/triple_inverted_pendulum.gif" width="240"><br><b>3 Links</b></td>
+      <td align="center"><img src="data/4 Pendulums/quadruple_inverted_pendulum.gif" width="240"><br><b>4 Links</b></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="data/5 Pendulums/quintuple_inverted_pendulum.gif" width="240"><br><b>5 Links</b></td>
+      <td align="center"><img src="data/6 Pendulums/sextuple_inverted_pendulum.gif" width="240"><br><b>6 Links</b></td>
+    </tr>
+    <tr>
+      <td align="center" colspan="2"><img src="data/7 Pendulums/septuple_inverted_pendulum.gif" width="240"><br><b>7 Links</b></td>
     </tr>
   </table>
 </p>
