@@ -14,17 +14,17 @@ Every configuration (1–7 links) was systematically tested across **15 differen
 
 ## Results
 
-| Links | Solver | Best Horizon | Swing-Up Time | Avg Solve Time | Real-Time Safe* |
-|:-----:|:------:|:-----------:|:-------------:|:--------------:|:---------------:|
-| 1 | SQP_RTI | 30 | 3.30 s | 0.66 ms | Yes |
-| 2 | SQP_RTI | 30 | 2.55 s | 1.18 ms | Yes |
-| 3 | SQP_RTI | 30 | 2.35 s | 2.27 ms | Yes |
-| 4 | SQP | 20 | 2.20 s | 16.6 ms | Yes |
-| 5 | SQP | 25 | 2.60 s | 48.3 ms | No |
-| 6 | SQP | 30 | 3.15 s | 112 ms | No |
-| 7 | SQP | 40 | 3.65 s | 343 ms | No |
+| Links | Solver | Best Interval | Best Horizon | Score Mode | Swing-Up Time | Avg Solve Time |
+|:-----:|:------:|:-------------:|:------------:|:----------:|:-------------:|:--------------:|
+| 1 | SQP_RTI | 100 ms | 5 | strict | 3.30 s | 0.18 ms |
+| 2 | SQP_RTI | 80 ms | 10 | strict | 2.88 s | 0.48 ms |
+| 3 | SQP_RTI | 50 ms | 30 | strict | 2.35 s | 2.53 ms |
+| 4 | SQP | 80 ms | 20 | strict | 2.88 s | 23.54 ms |
+| 5 | SQP | 70 ms | 25 | relaxed_max_solve | 3.15 s | 48.56 ms |
+| 6 | SQP | 100 ms | 20 | relaxed_max_solve | 2.90 s | 84.52 ms |
+| 7 | SQP | 50 ms | 40 | relaxed_max_solve_and_track | 3.65 s | 344.32 ms |
 
-*\*Real-time safe = all MPC solves completed within the control interval deadline.*
+`strict` means the winner satisfied both hard filters. `relaxed_max_solve` means ranking only dropped the real-time hard filter. `relaxed_max_solve_and_track` means ranking had to drop both the real-time and track-excursion hard filters to produce a comparison set.
 
 ## How It Works
 
@@ -40,7 +40,7 @@ For each link count, a matrix sweep tests all combinations of control interval (
 1. **Hardware feasibility** — max solver time must be less than the control interval
 2. **Track bounds** — max cart excursion must stay within ±1 m (2 m track)
 
-Feasible configs are then scored as `norm(convergence_time) + norm(p95_solve_time)` (lower is better).
+Feasible configs are then scored as `norm(convergence_time) + norm(p95_solve_time)` (lower is better). If the hardware-feasibility filter would eliminate every successful in-track run for a given link count, the ranking first falls back to the successful in-track set with the max-solve filter relaxed. If that still yields no candidates, it falls back once more to successful runs with finite convergence even if they exceed the track-excursion limit, and the report labels the result accordingly.
 
 ### Architecture
 

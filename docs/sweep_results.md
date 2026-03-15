@@ -1,135 +1,120 @@
-# Sweep Results: How the Best Parameters Were Selected
+# Sweep Results: Current Best Parameters
 
 ## Overview
 
-For each link count, 150 simulations were run across a matrix of control intervals (10–100 ms, step 10 ms) and prediction horizons (N = 5–75, step 5). After running, the results were hard-filtered and scored. This document explains what the sweep found, why certain combinations won, and what the data reveals about the relationship between horizon length and control interval.
+Each link count was evaluated across a 10 x 15 matrix of control intervals (10-100 ms) and prediction horizons (N=5-75). The ranking flow now has three stages:
 
-See [sweep_methodology.md](sweep_methodology.md) for a detailed explanation of the scoring formula and hard filters.
+1. `strict`:
+   keep only successful runs with finite convergence, `max_solve_ms < control_interval_ms`, and `max_cart_excursion_m <= 1.0 m`
+2. `relaxed_max_solve`:
+   if `strict` yields no candidates, drop only the max-solve hard filter
+3. `relaxed_max_solve_and_track`:
+   if `relaxed_max_solve` still yields no candidates, also drop the track-excursion hard filter and rank all successful runs with finite convergence
 
----
+Scores are still computed as:
+
+```text
+score = norm(convergence_time_s) + norm(p95_solve_ms)
+```
+
+Lower score is better.
+
+See [sweep_methodology.md](sweep_methodology.md) for the scoring details and [README.md](../README.md) for the high-level project summary.
 
 ## Results Summary
 
-| Links | Best interval | Best horizon | Score | Conv. time | P95 solve | Max solve | Feasible runs |
-|:-----:|:------------:|:------------:|:-----:|:----------:|:---------:|:---------:|:-------------:|
-| 1 | 100 ms | 5 | 0.067 | 3.30 s | 0.17 ms | 0.23 ms | 124 / 150 |
-| 2 | 80 ms | 10 | 0.084 | 2.88 s | 0.52 ms | 0.57 ms | 85 / 150 |
-| 3 | 50 ms | 30 | 0.000 | 2.35 s | 2.40 ms | 3.05 ms | 8 / 150 |
-| 4 | — | 20 | — | 2.20 s | 16.6 ms | — | (README values) |
-| 5 | — | 25 | — | 2.60 s | 48.3 ms | — | (README values) |
-| 6 | — | 30 | — | 3.15 s | 112 ms | — | (README values) |
-| 7 | — | 40 | — | 3.65 s | 343 ms | — | (README values) |
+| Links | Best interval | Best horizon | Score | Ranking mode | Conv. time | Avg solve | P95 solve | Max solve | Strict-feasible runs | Relaxed-feasible runs |
+|:-----:|:-------------:|:------------:|:-----:|:------------:|:----------:|:---------:|:---------:|:---------:|:--------------------:|:---------------------:|
+| 1 | 100 ms | 5 | 0.059 | strict | 3.30 s | 0.18 ms | 0.21 ms | 0.29 ms | 123 | 124 |
+| 2 | 80 ms | 10 | 0.090 | strict | 2.88 s | 0.48 ms | 0.59 ms | 0.96 ms | 85 | 85 |
+| 3 | 50 ms | 30 | 0.000 | strict | 2.35 s | 2.53 ms | 2.67 ms | 3.14 ms | 7 | 8 |
+| 4 | 80 ms | 20 | 0.554 | strict | 2.88 s | 23.54 ms | 29.95 ms | 55.88 ms | 4 | 10 |
+| 5 | 70 ms | 25 | 0.093 | relaxed_max_solve | 3.15 s | 48.56 ms | 65.09 ms | 89.89 ms | 0 | 6 |
+| 6 | 100 ms | 20 | 0.000 | relaxed_max_solve | 2.90 s | 84.52 ms | 170.90 ms | 173.15 ms | 0 | 2 |
+| 7 | 50 ms | 40 | 0.781 | relaxed_max_solve_and_track | 3.65 s | 344.32 ms | 508.48 ms | 520.11 ms | 0 | 0 |
 
----
+## What Changed In Practice
 
-## 1 Link — 124/150 configs feasible
+### 1-4 links still win under strict scoring
 
-With SQP_RTI, the single-link solver is fast enough that virtually all control intervals pass the hardware filter. The score is dominated by the solver time term — longer intervals have slower P95 solve times simply because fewer solves are required per second and each solve is more expensive at larger horizons. The 100 ms / N=5 winner has the shortest horizon (fastest solve) combined with the longest interval (most headroom). Convergence time of 3.30 s is acceptable.
+The lower-link cases still have at least some runs that satisfy both hard filters, so the ranking result is a conventional recommendation:
 
-### Why N=5 wins here but not for other link counts
+- 1 link: `100 ms`, `N=5`
+- 2 links: `80 ms`, `N=10`
+- 3 links: `50 ms`, `N=30`
+- 4 links: `80 ms`, `N=20`
 
-A horizon of N=5 covers only 500 ms of future trajectory (5 steps × 100 ms). For a single link, the dynamics are simple enough that 500 ms of look-ahead is sufficient for the energy pump to work correctly. For multi-link systems, a short horizon causes the planner to take myopic actions that do not account for the chain's complex future behaviour.
+These winners remain the most useful defaults for normal closed-loop runs because they satisfy the original hardware and track assumptions.
 
-### Trade-off in the top-5
+### 5-6 links now rank under `relaxed_max_solve`
 
-The top-5 for 1 link are all at the 100 ms interval or close to it. Going to 60 ms / N=10 (rank 4) gives faster convergence in absolute terms (3.60 s vs 3.30 s is actually worse here — the longer interval takes fewer steps) but the solve time fraction of the interval is less favourable. The scoring correctly identifies this.
+For 5 and 6 links, no runs satisfy the real-time hard filter, but some successful in-track runs remain once the max-solve threshold is relaxed:
 
----
+- 5 links: `70 ms`, `N=25`
+- 6 links: `100 ms`, `N=20`
 
-## 2 Links — 85/150 configs feasible
+These winners are not real-time safe under the original deadline test, but they are still the best in-track tradeoff between convergence and p95 solve time among successful runs.
 
-65 configurations are eliminated by the hard filters. The hardware filter removes short-interval / long-horizon combinations (high solve time at 10 ms intervals with N=40+ can exceed the deadline). The cart excursion filter removes some aggressive short-horizon configurations that swing the cart further than 1.0 m.
+### 7 links now requires the third fallback
 
-### Winner: 80 ms / N=10
+For 7 links, relaxing the max-solve filter alone is still not enough because the successful converged runs also exceed the 1.0 m track-excursion limit. The current best-ranked comparison therefore comes from `relaxed_max_solve_and_track`:
 
-The 80 ms / N=10 combination wins because it balances:
-- **Convergence time** (2.88 s) — competitive but not the fastest in isolation
-- **P95 solve time** (0.52 ms) — very comfortable relative to the 80 ms interval
+- 7 links: `50 ms`, `N=40`
 
-The score (0.084) is the lowest across feasible configs because neither metric is the worst possible normalised value — it sits in the best position on both axes simultaneously.
+This gives the 7-link case a real ranked top-10 list, plots, and GIF, but it should be interpreted as a best available comparison among successful runs rather than a configuration that satisfies the original physical constraints.
 
-### Runner-up: 40 ms / N=15
+## General Patterns
 
-The 40 ms / N=15 combination (score 0.102) achieves slightly faster convergence (2.72 s vs 2.88 s) but the shorter control interval makes the solve time fraction less comfortable. For hardware use, 40 ms / N=15 would be a strong choice if faster swing-up matters more than margin.
+### Horizon length still grows with problem complexity
 
----
+The winning horizon increases with link count overall:
 
-## 3 Links — Only 8/150 configs feasible
+- 1: `5`
+- 2: `10`
+- 3: `30`
+- 4: `20`
+- 5: `25`
+- 6: `20`
+- 7: `40`
 
-This is the most constrained result in the sweep. Only 8 of 150 configurations pass both hard filters. This is not because the solver is too slow — SQP_RTI solve times are comfortably below all control intervals. The bottleneck is the **cart excursion filter**.
+The exact winners now depend not only on dynamics complexity, but also on which fallback stage is needed to produce a scoreable set.
 
-### Why the cart filter eliminates so many 3-link configs
+### Control interval is now partly a scoring-mode story
 
-The triple pendulum is heavier and longer than the single or double. To swing up all three links, the cart must travel significantly along the track. Many horizon/interval combinations generate trajectories where the cart reaches the 1.0 m limit. The MPC controller has a soft constraint on cart position, but the constraint can be violated during aggressive swing-up if the horizon is too short or the cart position weight is not high enough.
+For 1-4 links, the best interval remains a direct strict recommendation. For 5-7 links, the winning interval is now partly influenced by which runs remain after each fallback stage:
 
-The 8 feasible configurations are all in a narrow band: 20–50 ms control intervals, horizons 30–65. Shorter horizons produce more aggressive trajectories (larger excursions), and longer control intervals also tend to produce larger single-step displacements.
+- 5 links prefers `70 ms` once max-solve is relaxed
+- 6 links prefers `100 ms` once max-solve is relaxed
+- 7 links prefers `50 ms` only after both max-solve and track-excursion filters are relaxed
 
-### Winner: 50 ms / N=30 (score = 0.000)
+That means the interval should be read together with the ranking mode, not in isolation.
 
-A score of 0.000 means this configuration is simultaneously best on both normalised metrics within the feasible set of 8. It achieves:
-- The fastest convergence (2.35 s) of any feasible config
-- The lowest P95 solve time (2.40 ms) of any feasible config
-
-When a single config is best on both dimensions, min-max normalisation assigns it a score of 0.0 + 0.0 = 0.0.
-
-### What N=30 means physically
-
-At 50 ms per step, N=30 covers a 1.5 s prediction window. This is long enough for the MPC to "see" the energy requirements of the full swing-up arc and plan a smooth trajectory that brings the cart back toward centre before the balance phase. Shorter horizons (N=5–20) cannot plan far enough ahead, leading to cart overshoot.
-
----
-
-## General Patterns Across Link Counts
-
-### Horizon length scales with complexity
-
-| Links | Winning horizon | Horizon time |
-|:-----:|:--------------:|:------------:|
-| 1 | 5 | 500 ms |
-| 2 | 10 | 800 ms |
-| 3 | 30 | 1500 ms |
-| 4 | 20 | — |
-| 5 | 25 | — |
-| 6 | 30 | — |
-| 7 | 40 | — |
-
-The horizon needs to cover enough future time for the planner to account for the full swing-up dynamics. More links = more complex dynamics = longer look-ahead needed.
-
-The 1-link outlier (N=5) is explained by the score formula: at 100 ms interval, N=5 is fast enough and the convergence time is acceptable. If convergence time were weighted more heavily, a longer horizon would win.
-
-### Control interval: shorter is not always better
-
-A shorter control interval gives the controller more opportunities to correct errors — but it also shrinks the safety margin between solve time and deadline, and increases the number of solver calls per second. The sweep correctly identifies that medium-length intervals (40–100 ms) offer the best trade-off for 1–3 links with SQP_RTI.
-
-For 4–7 links with full SQP, longer intervals are required because the solver itself is slower. The winning intervals for those configurations are in the 50–100 ms range.
-
-### The feasibility cliff at 3 links
-
-The drop from 85 feasible configs (2 links) to 8 feasible configs (3 links) is the most striking feature of the sweep data. It reflects the combination of:
-1. Heavier, longer chain → more cart travel during swing-up
-2. The track half-length hard filter at 1.0 m
-
-This cliff is why careful tuning of the cart position weight matters more for 3+ links than for 1–2 links.
-
----
-
-## How to Re-Run the Sweep
+## How to Rebuild These Results
 
 ```bash
-# Run all 150 simulations (takes time)
-make test3
-
-# Re-score and regenerate reports without re-running simulations
-make test-results3
+# Re-score and regenerate all reports from existing sweep CSVs
+make test-results-all
 ```
 
-Output files are written to `data/tests/3 Pendulums/`. The heatmap (`control_interval_sweep_heatmaps.png`) provides the best visual overview of the full matrix — showing which regions of the control interval × horizon space are feasible and how score varies across them.
+Or for a single link count:
 
----
+```bash
+./.venv/bin/python main.py --links 7 --analyze-sweep-results
+```
+
+Generated outputs live under `data/tests/<N Pendulum(s)>/` and include:
+
+- `control_interval_sweep_summary.csv`
+- `control_interval_sweep_summary.md`
+- `control_interval_sweep_heatmaps.png`
+- `control_interval_sweep_top10_overlay.png`
+- `control_interval_sweep_top10_score.png`
+- `control_interval_sweep_top10.gif`
 
 ## Source
 
-Sweep execution and scoring: [`main.py`](../main.py) — `sweep_control_intervals()`, `compute_control_interval_score()`, `analyze_control_interval_sweep()`
+Scoring and ranking: [`main.py`](../main.py) — `compute_control_interval_score()`, `analyze_control_interval_sweep()`
 
-Raw results: `data/tests/<N> Pendulum(s)/control_interval_sweep_summary.csv`
+Generated summaries: `data/tests/<N> Pendulum(s)/control_interval_sweep_summary.csv`
 
 Methodology: [sweep_methodology.md](sweep_methodology.md)

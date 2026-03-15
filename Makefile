@@ -35,7 +35,7 @@ CMAKE_CACHE_RESET = \
 		fi; \
 	fi
 
-.PHONY: install build-acados-openmp build-acados-no-openmp run run-native run-single run-double run-triple run-quadruple run-quintuple run-sextuple run-septuple run-python benchmark benchmark-native prepare-runtime prepare-runtime-all build-native postprocess-native test1 test2 test3 test4 test5 test6 test7 test-results1 test-results2 test-results3 test-results4 test-results5 test-results6 test-results7 test-all
+.PHONY: install build-acados-openmp build-acados-no-openmp run run-native run-single run-double run-triple run-quadruple run-quintuple run-sextuple run-septuple run-python benchmark benchmark-native prepare-runtime prepare-runtime-all build-native postprocess-native test1 test2 test3 test4 test5 test6 test7 test-results1 test-results2 test-results3 test-results4 test-results5 test-results6 test-results7 test-all test-results-all run-all
 
 install:
 	@if [ ! -x $(VENV_PYTHON) ]; then python3 -m venv .venv; fi
@@ -252,6 +252,31 @@ test-results6:
 
 test-results7:
 	@$(PYTHON) main.py --links 7 --analyze-sweep-results
+
+run-all:
+	@$(MAKE) run-single
+	@$(MAKE) run-double
+	@$(MAKE) run-triple
+	@$(MAKE) run-quadruple
+	@$(MAKE) run-quintuple
+	@$(MAKE) run-sextuple
+	@$(MAKE) run-septuple
+
+test-results-all:
+	@printf "Analyzing sweep results [1/7] links=1\n"
+	@$(MAKE) test-results1
+	@printf "Analyzing sweep results [2/7] links=2\n"
+	@$(MAKE) test-results2
+	@printf "Analyzing sweep results [3/7] links=3\n"
+	@$(MAKE) test-results3
+	@printf "Analyzing sweep results [4/7] links=4\n"
+	@$(MAKE) test-results4
+	@printf "Analyzing sweep results [5/7] links=5\n"
+	@$(MAKE) test-results5
+	@printf "Analyzing sweep results [6/7] links=6\n"
+	@$(MAKE) test-results6
+	@printf "Analyzing sweep results [7/7] links=7\n"
+	@$(MAKE) test-results7
 
 test-all:
 	@printf "Running sweep simulations across all pendulum counts: %s total runs\n" "$(TEST_SWEEP_TOTAL_ALL)"
