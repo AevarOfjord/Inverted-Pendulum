@@ -10,7 +10,7 @@ Swing-up and balance control for 1 to 7 linked inverted pendulums on a cart, usi
 
 A cart on a track applies horizontal force to swing up and balance a chain of linked pendulums — from a single rod all the way to seven links. The controller uses **nonlinear MPC** to plan optimal force trajectories in real time, handling the full nonlinear dynamics (no linearization).
 
-Every configuration (1–7 links) was systematically tested across **15 different prediction horizons** (N = 5 to 75) to find the best trade-off between convergence speed, solve time, and stability.
+Every configuration (1–7 links) was systematically tested across a **150-point matrix** — 15 prediction horizons (N = 5 to 75) × 10 control intervals (10 to 100 ms) — to find the best trade-off between convergence speed, solve time, and stability.
 
 ## Results
 
