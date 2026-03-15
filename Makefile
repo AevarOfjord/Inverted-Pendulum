@@ -3,7 +3,7 @@ CPP_RUNTIME_BIN := ./cpp_runtime/build/pendulum_runtime
 VENV_PYTHON := ./.venv/bin/python
 BREW := $(shell if [ -x /opt/homebrew/bin/brew ]; then printf '%s' /opt/homebrew/bin/brew; else command -v brew 2>/dev/null; fi)
 LIBOMP_PREFIX := $(shell if [ -n "$(BREW)" ]; then $(BREW) --prefix libomp 2>/dev/null; fi)
-TEST_LINKS := 1 2 3 4 5 6 7
+LINK_COUNTS := 1 2 3 4 5 6 7
 TEST_CONTROL_INTERVAL_START_MS := 10
 TEST_CONTROL_INTERVAL_STOP_MS := 100
 TEST_CONTROL_INTERVAL_STEP_MS := 10
@@ -35,7 +35,14 @@ CMAKE_CACHE_RESET = \
 		fi; \
 	fi
 
-.PHONY: install build-acados-openmp build-acados-no-openmp run run-native run-single run-double run-triple run-quadruple run-quintuple run-sextuple run-septuple run-python benchmark benchmark-native prepare-runtime prepare-runtime-all build-native postprocess-native test1 test2 test3 test4 test5 test6 test7 test-results1 test-results2 test-results3 test-results4 test-results5 test-results6 test-results7 test-all test-results-all run-all
+.PHONY: install build-acados-openmp build-acados-no-openmp \
+	build-native prepare-runtime-all \
+	run run-all benchmark-native postprocess-native \
+	test-all test-results-all \
+	clean help \
+	$(foreach n,$(LINK_COUNTS),run-$(n) test$(n) test-results$(n))
+
+# ── Setup ────────────────────────────────────────────────────────────────────
 
 install:
 	@if [ ! -x $(VENV_PYTHON) ]; then python3 -m venv .venv; fi
@@ -70,213 +77,56 @@ build-acados-no-openmp:
 		-DBUILD_SHARED_LIBS=ON
 	@cmake --build acados/build -j4
 
-run:
-	@printf "Choose pendulum count [1/2/3/4/5/6/7]: "; \
-	read choice; \
-	case "$$choice" in \
-		1|one|single) $(PYTHON) main.py --prepare-runtime --links 1 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 1 && $(PYTHON) main.py --postprocess-only --links 1 ;; \
-		2|two|double) $(PYTHON) main.py --prepare-runtime --links 2 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 2 && $(PYTHON) main.py --postprocess-only --links 2 ;; \
-		3|three|triple|"") $(PYTHON) main.py --prepare-runtime --links 3 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 3 && $(PYTHON) main.py --postprocess-only --links 3 ;; \
-		4|four|quad|quadruple) $(PYTHON) main.py --prepare-runtime --links 4 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 4 && $(PYTHON) main.py --postprocess-only --links 4 ;; \
-		5|five|quint|quintuple) $(PYTHON) main.py --prepare-runtime --links 5 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 5 && $(PYTHON) main.py --postprocess-only --links 5 ;; \
-		6|six|sext|sextuple) $(PYTHON) main.py --prepare-runtime --links 6 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 6 && $(PYTHON) main.py --postprocess-only --links 6 ;; \
-		7|seven|sept|septuple) $(PYTHON) main.py --prepare-runtime --links 7 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 7 && $(PYTHON) main.py --postprocess-only --links 7 ;; \
-		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
-	esac
-
-run-native: run
-
-run-single:
-	@$(PYTHON) main.py --prepare-runtime --links 1
-	@$(MAKE) build-native
-	@$(CPP_RUNTIME_BIN) --links 1
-	@$(PYTHON) main.py --postprocess-only --links 1
-
-run-double:
-	@$(PYTHON) main.py --prepare-runtime --links 2
-	@$(MAKE) build-native
-	@$(CPP_RUNTIME_BIN) --links 2
-	@$(PYTHON) main.py --postprocess-only --links 2
-
-run-triple:
-	@$(PYTHON) main.py --prepare-runtime --links 3
-	@$(MAKE) build-native
-	@$(CPP_RUNTIME_BIN) --links 3
-	@$(PYTHON) main.py --postprocess-only --links 3
-
-run-quadruple:
-	@$(PYTHON) main.py --prepare-runtime --links 4
-	@$(MAKE) build-native
-	@$(CPP_RUNTIME_BIN) --links 4
-	@$(PYTHON) main.py --postprocess-only --links 4
-
-run-quintuple:
-	@$(PYTHON) main.py --prepare-runtime --links 5
-	@$(MAKE) build-native
-	@$(CPP_RUNTIME_BIN) --links 5
-	@$(PYTHON) main.py --postprocess-only --links 5
-
-run-sextuple:
-	@$(PYTHON) main.py --prepare-runtime --links 6
-	@$(MAKE) build-native
-	@$(CPP_RUNTIME_BIN) --links 6
-	@$(PYTHON) main.py --postprocess-only --links 6
-
-run-septuple:
-	@$(PYTHON) main.py --prepare-runtime --links 7
-	@$(MAKE) build-native
-	@$(CPP_RUNTIME_BIN) --links 7
-	@$(PYTHON) main.py --postprocess-only --links 7
-
-run-python:
-	@printf "Choose pendulum count [1/2/3/4/5/6/7]: "; \
-	read choice; \
-	case "$$choice" in \
-		1|one|single) $(PYTHON) main.py --links 1 ;; \
-		2|two|double) $(PYTHON) main.py --links 2 ;; \
-		3|three|triple|"") $(PYTHON) main.py --links 3 ;; \
-		4|four|quad|quadruple) $(PYTHON) main.py --links 4 ;; \
-		5|five|quint|quintuple) $(PYTHON) main.py --links 5 ;; \
-		6|six|sext|sextuple) $(PYTHON) main.py --links 6 ;; \
-		7|seven|sept|septuple) $(PYTHON) main.py --links 7 ;; \
-		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
-	esac
-
-benchmark:
-	@printf "Choose pendulum count for benchmark [1/2/3/4/5/6/7]: "; \
-	read choice; \
-	case "$$choice" in \
-		1|one|single) $(PYTHON) main.py --links 1 --benchmark-timing ;; \
-		2|two|double) $(PYTHON) main.py --links 2 --benchmark-timing ;; \
-		3|three|triple|"") $(PYTHON) main.py --links 3 --benchmark-timing ;; \
-		4|four|quad|quadruple) $(PYTHON) main.py --links 4 --benchmark-timing ;; \
-		5|five|quint|quintuple) $(PYTHON) main.py --links 5 --benchmark-timing ;; \
-		6|six|sext|sextuple) $(PYTHON) main.py --links 6 --benchmark-timing ;; \
-		7|seven|sept|septuple) $(PYTHON) main.py --links 7 --benchmark-timing ;; \
-		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
-	esac
-
-prepare-runtime:
-	@printf "Choose pendulum count to prepare [1/2/3/4/5/6/7]: "; \
-	read choice; \
-	case "$$choice" in \
-		1|one|single) $(PYTHON) main.py --prepare-runtime --links 1 ;; \
-		2|two|double) $(PYTHON) main.py --prepare-runtime --links 2 ;; \
-		3|three|triple|"") $(PYTHON) main.py --prepare-runtime --links 3 ;; \
-		4|four|quad|quadruple) $(PYTHON) main.py --prepare-runtime --links 4 ;; \
-		5|five|quint|quintuple) $(PYTHON) main.py --prepare-runtime --links 5 ;; \
-		6|six|sext|sextuple) $(PYTHON) main.py --prepare-runtime --links 6 ;; \
-		7|seven|sept|septuple) $(PYTHON) main.py --prepare-runtime --links 7 ;; \
-		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
-	esac
+# ── Build ────────────────────────────────────────────────────────────────────
 
 prepare-runtime-all:
-	@for choice in $(TEST_LINKS); do \
-		$(PYTHON) main.py --prepare-runtime --links $$choice; \
+	@for n in $(LINK_COUNTS); do \
+		$(PYTHON) main.py --prepare-runtime --links $$n; \
 	done
 
-build-native:
-	@for choice in $(TEST_LINKS); do \
-		$(PYTHON) main.py --prepare-runtime --links $$choice; \
-	done
+build-native: prepare-runtime-all
 	$(call CMAKE_CACHE_RESET,cpp_runtime/build,cpp_runtime)
 	@cmake -S cpp_runtime -B cpp_runtime/build
 	@cmake --build cpp_runtime/build -j4
 
-benchmark-native:
-	@printf "Choose pendulum count for native benchmark [1/2/3/4/5/6/7]: "; \
-	read choice; \
-	case "$$choice" in \
-		1|one|single) $(PYTHON) main.py --prepare-runtime --links 1 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 1 --steps 20 --warmup 3 ;; \
-		2|two|double) $(PYTHON) main.py --prepare-runtime --links 2 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 2 --steps 20 --warmup 3 ;; \
-		3|three|triple|"") $(PYTHON) main.py --prepare-runtime --links 3 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 3 --steps 20 --warmup 3 ;; \
-		4|four|quad|quadruple) $(PYTHON) main.py --prepare-runtime --links 4 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 4 --steps 20 --warmup 3 ;; \
-		5|five|quint|quintuple) $(PYTHON) main.py --prepare-runtime --links 5 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 5 --steps 20 --warmup 3 ;; \
-		6|six|sext|sextuple) $(PYTHON) main.py --prepare-runtime --links 6 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 6 --steps 20 --warmup 3 ;; \
-		7|seven|sept|septuple) $(PYTHON) main.py --prepare-runtime --links 7 && $(MAKE) build-native && $(CPP_RUNTIME_BIN) --links 7 --steps 20 --warmup 3 ;; \
-		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
-	esac
+# ── Run ──────────────────────────────────────────────────────────────────────
 
-postprocess-native:
-	@printf "Choose pendulum count to postprocess [1/2/3/4/5/6/7]: "; \
-	read choice; \
-	case "$$choice" in \
-		1|one|single) $(PYTHON) main.py --postprocess-only --links 1 ;; \
-		2|two|double) $(PYTHON) main.py --postprocess-only --links 2 ;; \
-		3|three|triple|"") $(PYTHON) main.py --postprocess-only --links 3 ;; \
-		4|four|quad|quadruple) $(PYTHON) main.py --postprocess-only --links 4 ;; \
-		5|five|quint|quintuple) $(PYTHON) main.py --postprocess-only --links 5 ;; \
-		6|six|sext|sextuple) $(PYTHON) main.py --postprocess-only --links 6 ;; \
-		7|seven|sept|septuple) $(PYTHON) main.py --postprocess-only --links 7 ;; \
-		*) printf "Invalid choice: %s\n" "$$choice"; exit 1 ;; \
-	esac
+run:
+	@printf "Choose pendulum count [1-7]: "; \
+	read n; \
+	$(MAKE) run-$$n
 
-test1:
-	@$(PYTHON) main.py --links 1 $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
-
-test2:
-	@$(PYTHON) main.py --links 2 $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
-
-test3:
-	@$(PYTHON) main.py --links 3 $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
-
-test4:
-	@$(PYTHON) main.py --links 4 $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
-
-test5:
-	@$(PYTHON) main.py --links 5 $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
-
-test6:
-	@$(PYTHON) main.py --links 6 $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
-
-test7:
-	@$(PYTHON) main.py --links 7 $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
-
-test-results1:
-	@$(PYTHON) main.py --links 1 --analyze-sweep-results
-
-test-results2:
-	@$(PYTHON) main.py --links 2 --analyze-sweep-results
-
-test-results3:
-	@$(PYTHON) main.py --links 3 --analyze-sweep-results
-
-test-results4:
-	@$(PYTHON) main.py --links 4 --analyze-sweep-results
-
-test-results5:
-	@$(PYTHON) main.py --links 5 --analyze-sweep-results
-
-test-results6:
-	@$(PYTHON) main.py --links 6 --analyze-sweep-results
-
-test-results7:
-	@$(PYTHON) main.py --links 7 --analyze-sweep-results
+run-%:
+	@$(CPP_RUNTIME_BIN) --links $*
+	@$(PYTHON) main.py --postprocess-only --links $*
 
 run-all:
-	@$(MAKE) run-single
-	@$(MAKE) run-double
-	@$(MAKE) run-triple
-	@$(MAKE) run-quadruple
-	@$(MAKE) run-quintuple
-	@$(MAKE) run-sextuple
-	@$(MAKE) run-septuple
+	@for n in $(LINK_COUNTS); do \
+		$(MAKE) run-$$n; \
+	done
 
-test-results-all:
-	@printf "Analyzing sweep results [1/7] links=1\n"
-	@$(MAKE) test-results1
-	@printf "Analyzing sweep results [2/7] links=2\n"
-	@$(MAKE) test-results2
-	@printf "Analyzing sweep results [3/7] links=3\n"
-	@$(MAKE) test-results3
-	@printf "Analyzing sweep results [4/7] links=4\n"
-	@$(MAKE) test-results4
-	@printf "Analyzing sweep results [5/7] links=5\n"
-	@$(MAKE) test-results5
-	@printf "Analyzing sweep results [6/7] links=6\n"
-	@$(MAKE) test-results6
-	@printf "Analyzing sweep results [7/7] links=7\n"
-	@$(MAKE) test-results7
+# ── Benchmark ────────────────────────────────────────────────────────────────
+
+benchmark-native:
+	@printf "Choose pendulum count for benchmark [1-7]: "; \
+	read n; \
+	$(CPP_RUNTIME_BIN) --links $$n --steps 20 --warmup 3
+
+postprocess-native:
+	@printf "Choose pendulum count to postprocess [1-7]: "; \
+	read n; \
+	$(PYTHON) main.py --postprocess-only --links $$n
+
+# ── Sweep tests ──────────────────────────────────────────────────────────────
+
+define make-test-targets
+test$(1):
+	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
+
+test-results$(1):
+	@$(PYTHON) main.py --links $(1) --analyze-sweep-results
+endef
+$(foreach n,$(LINK_COUNTS),$(eval $(call make-test-targets,$(n))))
 
 test-all:
 	@printf "Running sweep simulations across all pendulum counts: %s total runs\n" "$(TEST_SWEEP_TOTAL_ALL)"
@@ -288,17 +138,42 @@ test-all:
 	@$(MAKE) test6 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 5)
 	@$(MAKE) test7 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 6)
 	@printf "Sweep simulations complete. Starting result analysis...\n"
-	@printf "Analyzing sweep results [1/7] links=1\n"
-	@$(MAKE) test-results1
-	@printf "Analyzing sweep results [2/7] links=2\n"
-	@$(MAKE) test-results2
-	@printf "Analyzing sweep results [3/7] links=3\n"
-	@$(MAKE) test-results3
-	@printf "Analyzing sweep results [4/7] links=4\n"
-	@$(MAKE) test-results4
-	@printf "Analyzing sweep results [5/7] links=5\n"
-	@$(MAKE) test-results5
-	@printf "Analyzing sweep results [6/7] links=6\n"
-	@$(MAKE) test-results6
-	@printf "Analyzing sweep results [7/7] links=7\n"
-	@$(MAKE) test-results7
+	@$(MAKE) test-results-all
+
+test-results-all:
+	@for n in $(LINK_COUNTS); do \
+		printf "Analyzing sweep results links=$$n\n"; \
+		$(MAKE) test-results$$n; \
+	done
+
+# ── Utility ──────────────────────────────────────────────────────────────────
+
+clean:
+	rm -rf acados/build cpp_runtime/build
+
+help:
+	@printf "Setup:\n"
+	@printf "  install                  Set up venv and build acados\n"
+	@printf "  build-acados-openmp      Build acados with OpenMP\n"
+	@printf "  build-acados-no-openmp   Build acados without OpenMP\n"
+	@printf "  prepare-runtime-all      Generate C++ code for all link counts\n"
+	@printf "  build-native             Build C++ runtime (runs prepare-runtime-all)\n"
+	@printf "\n"
+	@printf "Run:\n"
+	@printf "  run                      Interactive: pick link count and run\n"
+	@printf "  run-1 .. run-7           Run specific link count\n"
+	@printf "  run-all                  Run all link counts sequentially\n"
+	@printf "\n"
+	@printf "Benchmark:\n"
+	@printf "  benchmark-native         Time the C++ runtime (interactive)\n"
+	@printf "  postprocess-native       Re-run postprocessing only (interactive)\n"
+	@printf "\n"
+	@printf "Sweep tests:\n"
+	@printf "  test1 .. test7           Run parameter sweep for specific link count\n"
+	@printf "  test-all                 Run sweep for all link counts\n"
+	@printf "  test-results1 .. 7       Analyze sweep results for specific link count\n"
+	@printf "  test-results-all         Analyze sweep results for all link counts\n"
+	@printf "\n"
+	@printf "Utility:\n"
+	@printf "  clean                    Remove build artifacts\n"
+	@printf "  help                     Show this message\n"

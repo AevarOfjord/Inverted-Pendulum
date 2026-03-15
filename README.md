@@ -91,24 +91,21 @@ make install
 # Activate the virtual environment for direct Python commands
 source .venv/bin/activate
 
-# Generate solver code for the configuration you want to run
-python3 main.py --prepare-runtime --links 3
-
-# Build the native runtime
+# Build the native runtime (generates solver code for all link counts automatically)
 make build-native
 ```
 
 ### Run a Simulation
 
 ```bash
-# Run the C++ runtime for 3 links (fast)
-./cpp_runtime/build/pendulum_runtime --links 3
+# Run the C++ runtime for 3 links and post-process results
+make run-3
 
-# Post-process results into plots and animation
-python3 main.py --postprocess-only --links 3
+# Or pick the link count interactively
+make run
 
-# Or run everything from Python
-python3 main.py --links 3
+# Run all link counts sequentially
+make run-all
 ```
 
 ### Troubleshooting
@@ -116,8 +113,7 @@ python3 main.py --links 3
 - If CMake reports that `acados/build/CMakeCache.txt` or `cpp_runtime/build/CMakeCache.txt` was created from a different source directory, remove the stale build directory and reconfigure:
 
 ```bash
-rm -rf acados/build
-rm -rf cpp_runtime/build
+make clean
 make install
 ```
 
@@ -130,7 +126,13 @@ make test3
 # Step 2: score results and generate top-10 outputs
 make test-results3
 
-# Or run both steps manually with custom ranges
+# Run sweep + analysis for all link counts at once
+make test-all
+
+# Or just re-analyze already-completed sweeps
+make test-results-all
+
+# Or run with custom ranges
 python3 main.py --links 3 --sweep-control-intervals \
   --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 \
   --sweep-start 5 --sweep-stop 75 --sweep-step 5
@@ -138,6 +140,27 @@ python3 main.py --links 3 --analyze-sweep-results
 ```
 
 Matrix sweep outputs are written under `data/tests/<N Pendulum(s)>/` with interval folders such as `010ms/`, `020ms/`, ..., each containing `horizon_005/`, `horizon_010/`, ... plus an interval-level `horizon_sweep_comparison.png`. Root-level matrix artifacts include the overall CSV/Markdown summaries, heatmaps, and `control_interval_sweep_top10_overlay.png`.
+
+## Make Targets
+
+| Target | Description |
+| ------ | ----------- |
+| `install` | Set up venv and build acados |
+| `build-acados-openmp` | Build acados with OpenMP (default) |
+| `build-acados-no-openmp` | Build acados without OpenMP |
+| `prepare-runtime-all` | Generate C++ solver code for all link counts |
+| `build-native` | Build C++ runtime (runs `prepare-runtime-all` first) |
+| `run` | Interactive: pick link count and run |
+| `run-1` … `run-7` | Run specific link count |
+| `run-all` | Run all link counts sequentially |
+| `benchmark-native` | Time the C++ runtime (interactive) |
+| `postprocess-native` | Re-run postprocessing only (interactive) |
+| `test1` … `test7` | Run parameter sweep for specific link count |
+| `test-all` | Run sweep for all link counts, then analyze |
+| `test-results1` … `test-results7` | Analyze sweep results for specific link count |
+| `test-results-all` | Analyze sweep results for all link counts |
+| `clean` | Remove build artifacts |
+| `help` | Print this target list in the terminal |
 
 ## Project Structure
 
