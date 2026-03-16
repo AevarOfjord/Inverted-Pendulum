@@ -1,23 +1,20 @@
-"""Sweep visualization: heatmaps, horizon sweep comparisons, top-10 overlays, GIF."""
+"""Sweep visualization: top-10 metrics plots, summary table, and GIF."""
 from __future__ import annotations
 
 import logging
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib import animation, colors
+from matplotlib import animation
 from matplotlib.patches import Circle, Rectangle
 from PIL import Image
 
 from constants import (
     FIG_SIZE_ANIMATION,
-    FIG_SIZE_HEATMAP,
     FIG_SIZE_HORIZON_SWEEP,
-    FIG_SIZE_SCORE,
-    FIG_SIZE_TOP10,
     FIG_SIZE_TOP10_GIF,
     GRID_ALPHA,
     PLOT_DPI,
@@ -149,240 +146,6 @@ def plot_horizon_sweep_results(
     return plot_path
 
 
-def _build_metric_matrix(
-    rows: List[Dict[str, Any]],
-    horizons: np.ndarray,
-    control_intervals_ms: np.ndarray,
-    value_getter,
-    default_value: float = np.nan,
-) -> np.ndarray:
-    """Convert sweep rows into a dense 2-D matrix for plotting."""
-    horizon_index = {int(value): idx for idx, value in enumerate(horizons)}
-    interval_index = {int(value): idx for idx, value in enumerate(control_intervals_ms)}
-    matrix = np.full((control_intervals_ms.size, horizons.size), default_value, dtype=float)
-    for row in rows:
-        matrix[interval_index[int(row["control_interval_ms"])], horizon_index[int(row["horizon"])]] = float(value_getter(row))
-    return matrix
-
-
-def _plot_matrix_heatmap(
-    axis: plt.Axes,
-    matrix: np.ndarray,
-    horizons: np.ndarray,
-    control_intervals_ms: np.ndarray,
-    title: str,
-    colorbar_label: str,
-    cmap,
-    norm=None,
-) -> Any:
-    """Render a heatmap for control-interval matrix results."""
-    image = axis.imshow(matrix, origin="lower", aspect="auto", cmap=cmap, norm=norm)
-    axis.set_title(title)
-    axis.set_xlabel("Prediction horizon")
-    axis.set_ylabel("Control interval [ms]")
-    axis.set_xticks(np.arange(horizons.size))
-    axis.set_xticklabels([str(int(value)) for value in horizons])
-    axis.set_yticks(np.arange(control_intervals_ms.size))
-    axis.set_yticklabels([str(int(value)) for value in control_intervals_ms])
-    axis.grid(False)
-    return plt.colorbar(image, ax=axis, label=colorbar_label)
-
-
-def plot_control_interval_sweep_results(
-    rows: List[Dict[str, Any]],
-    output_directory: Path,
-    n_links: int,
-) -> Path:
-    """Create a 2-D heatmap summary for the control-interval matrix sweep."""
-    if not rows:
-        raise ValueError("No sweep rows available to plot.")
-
-    horizons = np.asarray(sorted({int(row["horizon"]) for row in rows}), dtype=int)
-    control_intervals_ms = np.asarray(sorted({int(row["control_interval_ms"]) for row in rows}), dtype=int)
-    status_matrix = _build_metric_matrix(
-        rows, horizons, control_intervals_ms,
-        lambda row: (
-            -1.0 if row["status"] != "success"
-            else 2.0 if int(row["converged"]) == 1 and int(row["real_time_safe"]) == 1
-            else 1.0 if int(row["converged"]) == 1
-            else 0.0
-        ),
-        default_value=-1.0,
-    )
-    avg_solve_matrix = _build_metric_matrix(rows, horizons, control_intervals_ms, lambda row: row["avg_solve_ms"])
-    max_solve_matrix = _build_metric_matrix(rows, horizons, control_intervals_ms, lambda row: row["max_solve_ms"])
-    score_matrix = _build_metric_matrix(rows, horizons, control_intervals_ms, lambda row: row["score"])
-
-    figure, axes = plt.subplots(2, 2, figsize=FIG_SIZE_HEATMAP)
-    status_cmap = colors.ListedColormap(["tab:red", "tab:orange", "tab:blue", "tab:green"])
-    status_norm = colors.BoundaryNorm([-1.5, -0.5, 0.5, 1.5, 2.5], status_cmap.N)
-    status_colorbar = _plot_matrix_heatmap(
-        axes[0, 0], status_matrix, horizons, control_intervals_ms,
-        "Run status", "status", status_cmap, norm=status_norm,
-    )
-    status_colorbar.set_ticks([-1.0, 0.0, 1.0, 2.0])
-    status_colorbar.set_ticklabels(["failed", "ran", "converged", "conv+RT"])
-
-    viridis_cmap = plt.cm.viridis.copy()
-    viridis_cmap.set_bad("lightgray")
-    magma_cmap = plt.cm.magma.copy()
-    magma_cmap.set_bad("lightgray")
-    score_cmap = plt.cm.RdYlGn_r.copy()
-    score_cmap.set_bad("lightgray")
-
-    _plot_matrix_heatmap(axes[0, 1], np.ma.masked_invalid(avg_solve_matrix), horizons, control_intervals_ms, "Average solve time", "ms", viridis_cmap)
-    _plot_matrix_heatmap(axes[1, 0], np.ma.masked_invalid(max_solve_matrix), horizons, control_intervals_ms, "Max solve time", "ms", magma_cmap)
-    _plot_matrix_heatmap(axes[1, 1], np.ma.masked_invalid(score_matrix), horizons, control_intervals_ms, "Score (lower is better)", "score", score_cmap)
-
-    figure.suptitle(f"Control-Interval Sweep: {_pendulum_label(n_links)}")
-    figure.tight_layout()
-    plot_path = output_directory / "control_interval_sweep_heatmaps.png"
-    figure.savefig(plot_path, dpi=PLOT_DPI)
-    plt.close(figure)
-    return plot_path
-
-
-def plot_top_control_interval_combinations(
-    rows: List[Dict[str, Any]],
-    output_directory: Path,
-    n_links: int,
-    scoring_metadata: Dict[str, Any],
-) -> Path:
-    """Overlay the ten best matrix-sweep combinations across the main comparison metrics."""
-    top_rows = get_top_rows(rows, limit=10)
-    plot_path = output_directory / "control_interval_sweep_top10_overlay.png"
-    if not top_rows:
-        figure, axis = plt.subplots(figsize=FIG_SIZE_ANIMATION)
-        axis.axis("off")
-        axis.text(0.5, 0.5, get_no_scored_rows_message(scoring_metadata), ha="center", va="center", fontsize=12)
-        figure.tight_layout()
-        figure.savefig(plot_path, dpi=PLOT_DPI)
-        plt.close(figure)
-        return plot_path
-
-    figure, axes = plt.subplots(4, 1, figsize=FIG_SIZE_TOP10, sharex=False)
-    figure.subplots_adjust(hspace=0.10)
-    interval_values = sorted({int(row["control_interval_ms"]) for row in top_rows})
-    color_map = plt.cm.get_cmap("tab10", max(1, len(interval_values)))
-    color_lookup = {interval: color_map(index) for index, interval in enumerate(interval_values)}
-
-    metric_specs = [
-        ("convergence_time_s", "Convergence time [s]"),
-        ("max_cart_excursion_m", "Max |cart pos| [m]"),
-        ("max_solve_ms", "Max solve time [ms]"),
-        ("avg_solve_ms", "Avg solve time [ms]"),
-    ]
-
-    for axis, (metric_key, ylabel) in zip(axes, metric_specs):
-        for interval_ms in interval_values:
-            interval_rows = sorted(
-                (row for row in top_rows if int(row["control_interval_ms"]) == interval_ms),
-                key=lambda row: int(row["horizon"]),
-            )
-            horizons = np.asarray([int(row["horizon"]) for row in interval_rows], dtype=int)
-            metric_values = np.asarray([float(row[metric_key]) for row in interval_rows], dtype=float)
-            axis.scatter(horizons, metric_values, color=color_lookup[interval_ms], label=f"{interval_ms} ms", s=60)
-            for row in interval_rows:
-                axis.annotate(
-                    f"{interval_ms}ms",
-                    (int(row["horizon"]), float(row[metric_key])),
-                    textcoords="offset points", xytext=(5, 4), fontsize=7,
-                    color=color_lookup[interval_ms],
-                )
-        axis.set_ylabel(ylabel)
-        axis.grid(True, alpha=GRID_ALPHA)
-
-    axes[0].set_title(
-        f"Top 10 Control-Interval Sweep Combinations: {_pendulum_label(n_links)}"
-        f"{get_plot_title_suffix(scoring_metadata)}"
-    )
-    axes[-1].set_xlabel("Prediction horizon")
-    figure.savefig(plot_path, dpi=PLOT_DPI)
-    plt.close(figure)
-    return plot_path
-
-
-def plot_top_control_interval_score_metrics(
-    rows: List[Dict[str, Any]],
-    output_directory: Path,
-    n_links: int,
-    scoring_metadata: Dict[str, Any],
-) -> Path:
-    """Plot the two score metrics with ranking table for the top-10 combinations."""
-    top_rows = get_top_rows(rows, limit=10)
-    plot_path = output_directory / "control_interval_sweep_top10_score.png"
-
-    if not top_rows:
-        return save_placeholder_gif(get_no_scored_rows_message(scoring_metadata), plot_path)
-
-    figure = plt.figure(figsize=FIG_SIZE_SCORE)
-    grid_spec = figure.add_gridspec(2, 2, width_ratios=[3.5, 1.5], wspace=0.18, hspace=0.25)
-    axes = [figure.add_subplot(grid_spec[row_index, 0]) for row_index in range(2)]
-    table_axis = figure.add_subplot(grid_spec[:, 1])
-    interval_values = sorted({int(row["control_interval_ms"]) for row in top_rows})
-    color_map = plt.cm.get_cmap("tab10", max(1, len(interval_values)))
-    color_lookup = {interval: color_map(index) for index, interval in enumerate(interval_values)}
-
-    metric_specs = [
-        ("convergence_time_s", "Convergence time [s]"),
-        ("p95_solve_ms", "P95 solve time [ms]"),
-    ]
-
-    for axis, (metric_key, ylabel) in zip(axes, metric_specs):
-        for interval_ms in interval_values:
-            interval_rows = sorted(
-                (row for row in top_rows if int(row["control_interval_ms"]) == interval_ms),
-                key=lambda row: int(row["horizon"]),
-            )
-            horizons = np.asarray([int(row["horizon"]) for row in interval_rows], dtype=int)
-            metric_values = np.asarray([float(row[metric_key]) for row in interval_rows], dtype=float)
-            axis.scatter(horizons, metric_values, color=color_lookup[interval_ms], label=f"{interval_ms} ms", s=60)
-            for row in interval_rows:
-                axis.annotate(
-                    f"{interval_ms}ms",
-                    (int(row["horizon"]), float(row[metric_key])),
-                    textcoords="offset points", xytext=(5, 4), fontsize=7,
-                    color=color_lookup[interval_ms],
-                )
-        axis.set_ylabel(ylabel)
-        axis.grid(True, alpha=GRID_ALPHA)
-
-    axes[0].set_title(
-        f"Score Metrics — Top 10: {_pendulum_label(n_links)}"
-        f"{get_plot_title_suffix(scoring_metadata)}"
-    )
-    axes[-1].set_xlabel("Prediction horizon")
-
-    table_axis.axis("off")
-    table_axis.set_title("Score Ranking", fontsize=11, pad=10)
-    table_data = [
-        [str(rank), f"{int(row['control_interval_ms'])} ms", str(int(row["horizon"])), f"{float(row['score']):.3f}"]
-        for rank, row in enumerate(top_rows, start=1)
-    ]
-    ranking_table = table_axis.table(
-        cellText=table_data,
-        colLabels=["Rank", "Interval", "H", "Score"],
-        loc="center", cellLoc="center", colLoc="center",
-    )
-    ranking_table.auto_set_font_size(False)
-    ranking_table.set_fontsize(9)
-    ranking_table.scale(1.0, 1.45)
-    for (row_index, col_index), cell in ranking_table.get_celld().items():
-        if row_index == 0:
-            cell.set_text_props(weight="bold")
-            cell.set_facecolor("#e6e6e6")
-        else:
-            ranked_interval = int(top_rows[row_index - 1]["control_interval_ms"])
-            if col_index == 1:
-                cell.set_text_props(color=color_lookup[ranked_interval], weight="bold")
-            cell.set_facecolor("#f8f8f8" if row_index % 2 == 0 else "white")
-
-    figure.tight_layout()
-    figure.savefig(plot_path, dpi=PLOT_DPI)
-    plt.close(figure)
-    return plot_path
-
-
 def _create_pendulum_animation_panel(axis: plt.Axes, params: Dict[str, Any], title: str) -> Dict[str, Any]:
     """Create one subplot panel for a cart-pendulum animation."""
     total_length = float(np.sum(params["link_lengths"]))
@@ -452,6 +215,146 @@ def _update_pendulum_animation_panel(
     panel["right_wheel"].center = (pos + panel["wheel_offset_x"], panel["wheel_y"])
     panel["link_line"].set_data(points[:, 0], points[:, 1])
     panel["time_text"].set_text(f"t = {sim_time:5.2f} s")
+
+
+def plot_top10_metrics_vs_horizon(
+    rows: List[Dict[str, Any]],
+    output_directory: Path,
+    n_links: int,
+    scoring_metadata: Dict[str, Any],
+) -> Path:
+    """4-panel scatter: convergence, max cart pos, max solve, avg solve vs horizon."""
+    top_rows = get_top_rows(rows, limit=10)
+    plot_path = output_directory / "control_interval_sweep_top10_metrics.png"
+
+    if not top_rows:
+        return save_placeholder_gif(get_no_scored_rows_message(scoring_metadata), plot_path)
+
+    figure, axes = plt.subplots(2, 2, figsize=(12, 9))
+    axes = axes.flatten()
+
+    metric_specs = [
+        ("convergence_time_s", "Convergence time [s]"),
+        ("max_cart_position_m", "Max cart position [m]"),
+        ("max_solve_ms", "Max solve time [ms]"),
+        ("avg_solve_ms", "Avg solve time [ms]"),
+    ]
+
+    rank_colors = plt.cm.get_cmap("tab10", 10)
+
+    for axis, (metric_key, ylabel) in zip(axes, metric_specs):
+        for rank_index, row in enumerate(top_rows):
+            horizon = int(row["horizon"])
+            value = float(row[metric_key])
+            ci_ms = int(row["control_interval_ms"])
+            color = rank_colors(rank_index)
+            label = f"{ci_ms}ms"
+            axis.scatter(horizon, value, color=color, s=70, zorder=3)
+            axis.annotate(
+                label,
+                (horizon, value),
+                textcoords="offset points", xytext=(5, 4), fontsize=7,
+                color=color,
+            )
+        axis.set_ylabel(ylabel)
+        axis.set_xlabel("Prediction horizon")
+        axis.grid(True, alpha=GRID_ALPHA)
+
+    axes[0].set_title(
+        f"Top 10 Metrics vs Horizon — {_pendulum_label(n_links)}"
+        f"{get_plot_title_suffix(scoring_metadata)}"
+    )
+
+    figure.tight_layout()
+    figure.savefig(plot_path, dpi=PLOT_DPI)
+    plt.close(figure)
+    return plot_path
+
+
+def plot_top10_summary(
+    rows: List[Dict[str, Any]],
+    output_directory: Path,
+    n_links: int,
+    scoring_metadata: Dict[str, Any],
+) -> Path:
+    """2 scatter panels (convergence, p95 solve vs horizon) + ranking table."""
+    top_rows = get_top_rows(rows, limit=10)
+    plot_path = output_directory / "control_interval_sweep_top10_summary.png"
+
+    if not top_rows:
+        return save_placeholder_gif(get_no_scored_rows_message(scoring_metadata), plot_path)
+
+    figure = plt.figure(figsize=(13, 8))
+    grid_spec = figure.add_gridspec(2, 2, width_ratios=[2.5, 1.5], wspace=0.25, hspace=0.30)
+    axes = [figure.add_subplot(grid_spec[i, 0]) for i in range(2)]
+    table_axis = figure.add_subplot(grid_spec[:, 1])
+
+    rank_colors = plt.cm.get_cmap("tab10", 10)
+
+    metric_specs = [
+        ("convergence_time_s", "Convergence time [s]"),
+        ("p95_solve_ms", "P95 solve time [ms]"),
+    ]
+
+    for axis, (metric_key, ylabel) in zip(axes, metric_specs):
+        for rank_index, row in enumerate(top_rows):
+            horizon = int(row["horizon"])
+            value = float(row[metric_key])
+            ci_ms = int(row["control_interval_ms"])
+            label = f"{ci_ms}ms"
+            color = rank_colors(rank_index)
+            axis.scatter(horizon, value, color=color, s=70, zorder=3)
+            axis.annotate(
+                label,
+                (horizon, value),
+                textcoords="offset points", xytext=(5, 4), fontsize=7,
+                color=color,
+            )
+        axis.set_ylabel(ylabel)
+        axis.grid(True, alpha=GRID_ALPHA)
+
+    axes[0].set_title(
+        f"Top 10 Summary — {_pendulum_label(n_links)}"
+        f"{get_plot_title_suffix(scoring_metadata)}"
+    )
+    axes[-1].set_xlabel("Prediction horizon")
+
+    # Ranking table.
+    table_axis.axis("off")
+    table_axis.set_title("Top 10 Ranked", fontsize=11, pad=10)
+    table_data = []
+    for rank, row in enumerate(top_rows, start=1):
+        table_data.append([
+            str(rank),
+            str(int(row["control_interval_ms"])),
+            str(int(row["horizon"])),
+            f"{float(row['score']):.3f}",
+        ])
+
+    col_labels = ["Rank", "CI (ms)", "Horizon", "Score"]
+
+    ranking_table = table_axis.table(
+        cellText=table_data,
+        colLabels=col_labels,
+        loc="center", cellLoc="center", colLoc="center",
+    )
+    ranking_table.auto_set_font_size(False)
+    ranking_table.set_fontsize(9)
+    ranking_table.scale(1.0, 1.45)
+    for (row_index, col_index), cell in ranking_table.get_celld().items():
+        if row_index == 0:
+            cell.set_text_props(weight="bold")
+            cell.set_facecolor("#e6e6e6")
+        else:
+            color = rank_colors(row_index - 1)
+            if col_index == 0:
+                cell.set_text_props(color=color, weight="bold")
+            cell.set_facecolor("#f8f8f8" if row_index % 2 == 0 else "white")
+
+    figure.tight_layout()
+    figure.savefig(plot_path, dpi=PLOT_DPI)
+    plt.close(figure)
+    return plot_path
 
 
 def save_top_control_interval_gif(

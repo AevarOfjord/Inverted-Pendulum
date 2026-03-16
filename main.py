@@ -5,14 +5,18 @@ import concurrent.futures
 import csv
 import ctypes
 import os
+import re
 import time
 try:
     import tomllib  # Python 3.11+
 except ImportError:
-    tomllib = None  # type: ignore[assignment]
+    try:
+        import tomli as tomllib  # type: ignore[no-redef]  # backport for <3.11
+    except ImportError:
+        tomllib = None  # type: ignore[assignment]
 from pathlib import Path
 from contextlib import contextmanager
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -81,12 +85,8 @@ from visualization.plots import (
     save_visual_outputs,
 )
 from visualization.sweep_plots import (
-    _create_pendulum_animation_panel,
-    _update_pendulum_animation_panel,
-    plot_control_interval_sweep_results,
-    plot_horizon_sweep_results,
-    plot_top_control_interval_combinations,
-    plot_top_control_interval_score_metrics,
+    plot_top10_metrics_vs_horizon,
+    plot_top10_summary,
     save_placeholder_gif,
     save_top_control_interval_gif,
 )
@@ -199,6 +199,11 @@ def parse_args() -> argparse.Namespace:
         help="Score and report on an existing control-interval sweep without re-running simulations.",
     )
     parser.add_argument(
+        "--update-defaults-from-sweep",
+        action="store_true",
+        help="Update template_model.py profile defaults (n_horizon, t_step, simulation_steps) with the best sweep result.",
+    )
+    parser.add_argument(
         "--sweep-start",
         type=int,
         default=int(sweep_cfg.get("horizon_start", 5)),
@@ -253,6 +258,7 @@ def parse_args() -> argparse.Namespace:
         metavar="N",
         help="Number of worker processes for --sweep-control-intervals (default: 1 = serial).",
     )
+
     return parser.parse_args()
 
 
@@ -306,6 +312,7 @@ def initialize_closed_loop(
     horizon_override: int = None,
     control_interval_override_s: float = None,
     code_export_directory_override: str = None,
+    verbose: bool = True,
 ) -> Tuple[Dict[str, Any], Any, Any, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state."""
     params = build_runtime_parameters(
@@ -314,7 +321,7 @@ def initialize_closed_loop(
         control_interval_override_s=control_interval_override_s,
         code_export_directory_override=code_export_directory_override,
     )
-    mpc = template_mpc(params)
+    mpc = template_mpc(params, verbose=verbose)
     simulator = template_simulator(params)
 
     x0 = build_initial_state(params)
@@ -575,6 +582,7 @@ def execute_closed_loop(
     save_animation: bool = True,
     print_steps: bool = True,
     print_summary: bool = True,
+    quiet: bool = False,
 ) -> Dict[str, Any]:
     """Run one closed-loop simulation and return arrays plus summary metrics."""
     _, _, mpc, simulator, _, x0 = initialize_closed_loop(
@@ -582,6 +590,7 @@ def execute_closed_loop(
         horizon_override=int(params["n_horizon"]),
         control_interval_override_s=float(params["t_step"]),
         code_export_directory_override=str(params["code_export_directory"]),
+        verbose=not quiet,
     )
 
     states_log: List[np.ndarray] = [x0.reshape(-1).copy()]
@@ -691,6 +700,7 @@ def execute_closed_loop(
             output_directory,
             params,
             save_animation=save_animation,
+            quiet=quiet,
         )
 
     return {
@@ -741,7 +751,11 @@ def _run_sweep_job(
     horizon: int,
     sweep_root: Path,
 ) -> Dict[str, Any]:
-    """Run one (control_interval, horizon) sweep job.
+    """Run one fully independent sweep job.
+
+    Each call builds a fresh solver and simulator — no state reuse between
+    runs.  The solver cache in ``template_mpc`` avoids recompilation when
+    the (ci, h, links) triple has already been compiled.
 
     Must be a top-level function so that ProcessPoolExecutor can serialize it
     on platforms that use the spawn multiprocessing start method (macOS/Python 3.9+).
@@ -754,6 +768,7 @@ def _run_sweep_job(
             f"c_generated_code/pendulum_{n_links}link_ocp_ci{control_interval_ms:03d}ms_h{horizon:03d}"
         ),
     )
+
     interval_root = sweep_root / format_control_interval_directory_name(control_interval_ms)
     run_output_dir = interval_root / f"horizon_{horizon:03d}"
     horizon_time_s = float(params["t_step"]) * int(params["n_horizon"])
@@ -762,12 +777,13 @@ def _run_sweep_job(
         result = execute_closed_loop(
             params=params,
             output_directory=run_output_dir,
-            save_visuals=True,
+            save_visuals=False,
             save_animation=False,
             print_steps=False,
             print_summary=False,
+            quiet=True,
         )
-        return {
+        row = {
             "control_interval_ms": control_interval_ms,
             "control_interval_s": float(params["t_step"]),
             "horizon": horizon,
@@ -792,30 +808,47 @@ def _run_sweep_job(
             "error_message": "",
         }
     except Exception as exc:
-        return {
-            "control_interval_ms": control_interval_ms,
-            "control_interval_s": float(params["t_step"]),
-            "horizon": horizon,
-            "horizon_time_s": horizon_time_s,
-            "score": float("nan"),
-            "status": "failed",
-            "csv_path": "",
-            "converged": 0,
-            "convergence_time_s": float("nan"),
-            "max_wrapped_angle_rad": float("nan"),
-            "max_angular_rate_rad_s": float("nan"),
-            "max_cart_position_m": float("nan"),
-            "max_cart_excursion_m": float("nan"),
-            "avg_solve_ms": float("nan"),
-            "median_solve_ms": float("nan"),
-            "p95_solve_ms": float("nan"),
-            "p99_solve_ms": float("nan"),
-            "max_solve_ms": float("nan"),
-            "deadline_ms": _s_to_ms(float(params["t_step"])),
-            "missed_deadlines": -1,
-            "real_time_safe": 0,
-            "error_message": str(exc),
-        }
+        row = _make_failed_row(control_interval_ms, params, horizon, horizon_time_s, exc)
+
+    return row
+
+
+
+
+
+def _make_failed_row(
+    control_interval_ms: int,
+    params: Dict[str, Any],
+    horizon: int,
+    horizon_time_s: float,
+    exc: Exception,
+) -> Dict[str, Any]:
+    """Build a standard failure row for a sweep job."""
+    return {
+        "control_interval_ms": control_interval_ms,
+        "control_interval_s": float(params["t_step"]),
+        "horizon": horizon,
+        "horizon_time_s": horizon_time_s,
+        "score": float("nan"),
+        "status": "failed",
+        "csv_path": "",
+        "converged": 0,
+        "convergence_time_s": float("nan"),
+        "max_wrapped_angle_rad": float("nan"),
+        "max_angular_rate_rad_s": float("nan"),
+        "max_cart_position_m": float("nan"),
+        "max_cart_excursion_m": float("nan"),
+        "avg_solve_ms": float("nan"),
+        "median_solve_ms": float("nan"),
+        "p95_solve_ms": float("nan"),
+        "p99_solve_ms": float("nan"),
+        "max_solve_ms": float("nan"),
+        "deadline_ms": _s_to_ms(float(params["t_step"])),
+        "missed_deadlines": -1,
+        "real_time_safe": 0,
+        "error_message": str(exc),
+    }
+
 
 
 def sweep_control_intervals(
@@ -831,7 +864,12 @@ def sweep_control_intervals(
     progress_offset: int = 0,
     parallel_workers: int = 1,
 ) -> None:
-    """Run a matrix sweep over control intervals and horizon stage counts."""
+    """Run a matrix sweep over control intervals and horizons.
+
+    Every (ci, h) pair is a fully independent job with its own fresh solver
+    and simulator.  The solver cache in ``template_mpc`` avoids recompilation
+    when the same (ci, h, links) triple has already been built.
+    """
     if horizon_step <= 0:
         raise ValueError("--sweep-step must be positive.")
     if horizon_stop < horizon_start:
@@ -852,10 +890,9 @@ def sweep_control_intervals(
     print(f"Control-interval sweep for {n_links} link(s)")
     print(f"Control intervals [ms]: {control_intervals_ms}")
     print(f"Horizons: {horizons}")
-    print(f"Simulation runs in this sweep: {local_total}")
+    print(f"Total simulation runs: {local_total}")
     print(f"Saving sweep outputs under: {sweep_root}")
 
-    # Build the flat list of all (control_interval_ms, horizon) jobs.
     jobs = [
         (ci_ms, h)
         for ci_ms in control_intervals_ms
@@ -868,23 +905,19 @@ def sweep_control_intervals(
     completed = 0
 
     if workers == 1:
-        # Serial path — preserve the original progress prints.
-        for run_index, (control_interval_ms, horizon) in enumerate(jobs, start=1):
-            displayed_index = progress_offset + run_index
-            print(
-                f"\n[{displayed_index}/{displayed_total}] "
-                f"links={n_links} interval={control_interval_ms}ms horizon={horizon}"
-            )
+        for job_index, (control_interval_ms, horizon) in enumerate(jobs):
+            displayed_index = progress_offset + job_index + 1
             row = _run_sweep_job(n_links, control_interval_ms, horizon, sweep_root)
-            if row["status"] == "failed":
-                print(f"  FAILED: {row['error_message']}")
+            status = "FAILED" if row["status"] == "failed" else "OK"
+            print(f"[{displayed_index}/{displayed_total}] links={n_links} ci={control_interval_ms}ms h={horizon} {status}")
             summary_rows.append(row)
     else:
-        # Parallel path — futures submitted all at once, results collected as they finish.
         futures_to_job: Dict[Any, tuple] = {}
         with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as executor:
             for ci_ms, h in jobs:
-                future = executor.submit(_run_sweep_job, n_links, ci_ms, h, sweep_root)
+                future = executor.submit(
+                    _run_sweep_job, n_links, ci_ms, h, sweep_root,
+                )
                 futures_to_job[future] = (ci_ms, h)
             for future in concurrent.futures.as_completed(futures_to_job):
                 completed += 1
@@ -898,32 +931,13 @@ def sweep_control_intervals(
                         "status": "failed",
                         "error_message": str(exc),
                     }
-                status_tag = "OK" if row["status"] == "success" else f"FAILED: {row.get('error_message', '')}"
-                print(f"[{completed}/{displayed_total}] ci={ci_ms}ms h={h} → {status_tag}")
+                status = "FAILED" if row["status"] == "failed" else "OK"
+                print(f"[{completed}/{displayed_total}] ci={ci_ms}ms h={h} {status}")
                 summary_rows.append(row)
-
-    for control_interval_ms in control_intervals_ms:
-        interval_root = sweep_root / format_control_interval_directory_name(control_interval_ms)
-        interval_root.mkdir(parents=True, exist_ok=True)
-        interval_rows = sorted(
-            [row for row in summary_rows if int(row["control_interval_ms"]) == int(control_interval_ms)],
-            key=lambda row: int(row["horizon"]),
-        )
-        if not interval_rows:
-            continue
-        interval_summary_csv = save_sweep_summary_csv(interval_rows, interval_root, filename="summary.csv")
-        interval_plot = plot_horizon_sweep_results(
-            interval_rows,
-            interval_root,
-            n_links,
-            title=f"Horizon Sweep Comparison: {_pendulum_folder_name(n_links)} at {control_interval_ms} ms",
-        )
-        print(f"Saved {control_interval_ms:03d} ms summary to {interval_summary_csv}")
-        print(f"Saved {control_interval_ms:03d} ms comparison plot to {interval_plot}")
 
     summary_csv = save_sweep_summary_csv(summary_rows, sweep_root, filename="control_interval_sweep_summary.csv")
     print(f"\nSaved control-interval sweep summary to {summary_csv}")
-    print("Run 'make test-results<N>' to score and generate top-10 outputs.")
+    print("Run 'make results<N>' to score and generate top-10 outputs.")
 
 
 def analyze_control_interval_sweep(
@@ -953,28 +967,92 @@ def analyze_control_interval_sweep(
 
     scoring_metadata = compute_control_interval_score(rows)
 
-    control_intervals_ms = sorted({int(row["control_interval_ms"]) for row in rows})
-    for ci_ms in control_intervals_ms:
-        interval_root = sweep_root / format_control_interval_directory_name(ci_ms)
-        interval_rows = sorted(
-            [row for row in rows if int(row["control_interval_ms"]) == ci_ms],
-            key=lambda row: int(row["horizon"]),
-        )
-        if interval_rows:
-            save_sweep_summary_csv(interval_rows, interval_root, filename="summary.csv")
-
     updated_csv = save_sweep_summary_csv(rows, sweep_root, filename="control_interval_sweep_summary.csv")
     summary_md = save_control_interval_sweep_summary_markdown(rows, sweep_root, n_links, scoring_metadata)
-    comparison_plot = plot_control_interval_sweep_results(rows, sweep_root, n_links)
-    top10_plot = plot_top_control_interval_combinations(rows, sweep_root, n_links, scoring_metadata)
-    top10_score_plot = plot_top_control_interval_score_metrics(rows, sweep_root, n_links, scoring_metadata)
+    top10_metrics = plot_top10_metrics_vs_horizon(rows, sweep_root, n_links, scoring_metadata)
+    top10_summary = plot_top10_summary(rows, sweep_root, n_links, scoring_metadata)
     top10_gif = save_top_control_interval_gif(rows, sweep_root, n_links, scoring_metadata)
     print(f"Saved scored summary to {updated_csv}")
     print(f"Saved sweep report to {summary_md}")
-    print(f"Saved heatmaps to {comparison_plot}")
-    print(f"Saved top-10 overlay to {top10_plot}")
-    print(f"Saved top-10 score metrics to {top10_score_plot}")
+    print(f"Saved top-10 metrics to {top10_metrics}")
+    print(f"Saved top-10 summary to {top10_summary}")
     print(f"Saved top-10 animation to {top10_gif}")
+
+
+def update_defaults_from_sweep(
+    n_links: int,
+    output_directory: Path = None,
+) -> None:
+    """Update template_model.py profile defaults with the best sweep result.
+
+    Reads the sweep summary CSV, scores it, finds the rank-1 row, and patches
+    n_horizon, t_step, and simulation_steps in _get_profile_overrides().
+    Then regenerates the C++ runtime config via prepare_runtime_assets().
+    """
+    sweep_root = get_control_interval_sweep_output_directory(n_links, output_directory=output_directory)
+    summary_csv = sweep_root / "control_interval_sweep_summary.csv"
+    if not summary_csv.exists():
+        raise FileNotFoundError(
+            f"No sweep summary found at {summary_csv}. Run 'make test{n_links}' first."
+        )
+
+    rows: List[Dict[str, Any]] = []
+    with summary_csv.open(newline="") as csv_file:
+        for raw in csv.DictReader(csv_file):
+            row: Dict[str, Any] = dict(raw)
+            row["score"] = float("nan")
+            rows.append(row)
+
+    scoring_metadata = compute_control_interval_score(rows)
+    best = scoring_metadata.get("recommended_row")
+    if best is None:
+        print("No scorable rows found in the sweep results — cannot update defaults.")
+        return
+
+    new_horizon = int(best["horizon"])
+    new_t_step = float(best["control_interval_s"])
+
+    # Read current values from the profile to compute simulation_steps adjustment.
+    old_params = get_default_parameters(n_links)
+    old_horizon = int(old_params["n_horizon"])
+    old_t_step = float(old_params["t_step"])
+    old_sim_steps = int(old_params.get("simulation_steps", 300))
+    old_duration = old_sim_steps * old_t_step
+    new_sim_steps = max(1, round(old_duration / new_t_step))
+
+    if new_horizon == old_horizon and new_t_step == old_t_step:
+        print(f"Best sweep result matches current defaults (n_horizon={old_horizon}, t_step={old_t_step}) — nothing to update.")
+        return
+
+    # Patch template_model.py source code within the specific link-count block.
+    model_path = PROJECT_ROOT / "template_model.py"
+    source = model_path.read_text()
+
+    # Find the block for this link count: "N: {" ... "}," at the profile-dict level.
+    # We anchor on "N: {" and replace only within that block to avoid touching other profiles.
+    block_pattern = re.compile(
+        rf"(\b{n_links}:\s*\{{)(.*?)(\}},)",
+        re.DOTALL,
+    )
+    match = block_pattern.search(source)
+    if not match:
+        raise RuntimeError(f"Could not locate profile block for {n_links} links in {model_path}")
+
+    block = match.group(2)
+    updated_block = re.sub(r'("n_horizon":\s*)\d+', rf'\g<1>{new_horizon}', block)
+    updated_block = re.sub(r'("t_step":\s*)[\d.]+', rf'\g<1>{new_t_step:.2f}', updated_block)
+    updated_block = re.sub(r'("simulation_steps":\s*)\d+', rf'\g<1>{new_sim_steps}', updated_block)
+
+    updated_source = source[:match.start(2)] + updated_block + source[match.end(2):]
+    model_path.write_text(updated_source)
+
+    print(f"Updated {n_links}-link profile in template_model.py:")
+    print(f"  n_horizon:       {old_horizon} -> {new_horizon}")
+    print(f"  t_step:          {old_t_step} -> {new_t_step:.2f}")
+    print(f"  simulation_steps: {old_sim_steps} -> {new_sim_steps}  (preserving ~{old_duration:.1f}s duration)")
+
+    # Regenerate C++ runtime config.
+    prepare_runtime_assets(n_links)
 
 
 def sweep_horizons(
@@ -1099,6 +1177,11 @@ if __name__ == "__main__":
         prepare_runtime_assets(arguments.links)
     elif arguments.postprocess_only:
         postprocess_saved_csv(arguments.links, csv_path=arguments.csv, output_directory=arguments.output_dir)
+    elif arguments.update_defaults_from_sweep:
+        update_defaults_from_sweep(
+            n_links=arguments.links,
+            output_directory=arguments.output_dir,
+        )
     elif arguments.analyze_sweep_results:
         analyze_control_interval_sweep(
             n_links=arguments.links,
