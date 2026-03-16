@@ -190,13 +190,15 @@ def save_visual_outputs(
     output_directory: Path,
     params: Dict[str, Any],
     save_animation: bool = True,
+    quiet: bool = False,
 ) -> None:
     """Save summary plots, timing plots, and GIF animation."""
     try:
         summary_figure, _ = plot_closed_loop_results(time_grid, states, inputs, aux_history, params)
         summary_plot_path = output_directory / "summary_plots.png"
         summary_figure.savefig(summary_plot_path, dpi=PLOT_DPI)
-        print(f"Saved summary plots to {summary_plot_path}")
+        if not quiet:
+            print(f"Saved summary plots to {summary_plot_path}")
     except Exception as exc:
         logger.warning("Failed to save summary plots: %s", exc)
 
@@ -204,7 +206,8 @@ def save_visual_outputs(
         timing_figure = plot_timing_results(solve_times, params)
         timing_plot_path = output_directory / "solver_timing.png"
         timing_figure.savefig(timing_plot_path, dpi=PLOT_DPI)
-        print(f"Saved solver timing plot to {timing_plot_path}")
+        if not quiet:
+            print(f"Saved solver timing plot to {timing_plot_path}")
     except Exception as exc:
         logger.warning("Failed to save timing plot: %s", exc)
 
@@ -212,14 +215,17 @@ def save_visual_outputs(
         plt.close("all")
         return
 
-    print(f"Saving animation to {params['gif_filename']} if PillowWriter is available...")
+    if not quiet:
+        print(f"Saving animation to {params['gif_filename']} if PillowWriter is available...")
     animation_object = animate_closed_loop(states, inputs, params, solve_times=solve_times)
     try:
         gif_path = output_directory / str(params["gif_filename"])
         animation_object.save(str(gif_path), writer=animation.PillowWriter(fps=int(round(1.0 / float(params["t_step"])))))
-        print(f"Animation saved to {gif_path}")
+        if not quiet:
+            print(f"Animation saved to {gif_path}")
     except Exception as exc:
-        print(f"GIF export failed: {exc}")
-        print("GIF export failed; plots and CSV were still saved.")
+        if not quiet:
+            print(f"GIF export failed: {exc}")
+            print("GIF export failed; plots and CSV were still saved.")
 
     plt.close("all")

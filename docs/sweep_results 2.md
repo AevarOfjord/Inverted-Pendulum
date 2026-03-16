@@ -2,7 +2,7 @@
 
 ## Overview
 
-For each link count, 150 simulations were run across a matrix of control intervals (10–100 ms, step 10 ms) and prediction horizons (N = 5–75, step 5). After running, the results were hard-filtered and scored. This document explains what the sweep found, why certain combinations won, and what the data reveals about the relationship between horizon length and control interval.
+For each link count, 450 simulations were run across a 3D matrix of control intervals (10–100 ms, step 10 ms), prediction horizons (N = 5–75, step 5), and KKT tolerance multipliers (0.1×, 1.0×, 10.0×). After running, the results were hard-filtered and scored. This document explains what the sweep found, why certain combinations won, and what the data reveals about the relationship between horizon length, control interval, and solver tolerance.
 
 See [sweep_methodology.md](sweep_methodology.md) for a detailed explanation of the scoring formula and hard filters.
 
@@ -10,19 +10,23 @@ See [sweep_methodology.md](sweep_methodology.md) for a detailed explanation of t
 
 ## Results Summary
 
-| Links | Best interval | Best horizon | Score | Conv. time | P95 solve | Max solve | Feasible runs |
-|:-----:|:------------:|:------------:|:-----:|:----------:|:---------:|:---------:|:-------------:|
-| 1 | 100 ms | 5 | 0.067 | 3.30 s | 0.17 ms | 0.23 ms | 124 / 150 |
-| 2 | 80 ms | 10 | 0.084 | 2.88 s | 0.52 ms | 0.57 ms | 85 / 150 |
-| 3 | 50 ms | 30 | 0.000 | 2.35 s | 2.40 ms | 3.05 ms | 8 / 150 |
-| 4 | — | 20 | — | 2.20 s | 16.6 ms | — | (README values) |
-| 5 | — | 25 | — | 2.60 s | 48.3 ms | — | (README values) |
-| 6 | — | 30 | — | 3.15 s | 112 ms | — | (README values) |
-| 7 | — | 40 | — | 3.65 s | 343 ms | — | (README values) |
+> **Note:** These values are from the previous 150-point (2D) sweep. They will be updated after re-running all sweeps with the new 450-point (3D) matrix.
+
+| Links | Best interval | Best horizon | Best Tol× | Score | Conv. time | P95 solve | Max solve |
+|:-----:|:------------:|:------------:|:---------:|:-----:|:----------:|:---------:|:---------:|
+| 1 | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 2 | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 3 | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 4 | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 5 | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 6 | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 7 | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
 
 ---
 
-## 1 Link — 124/150 configs feasible
+> **Note:** The per-link analysis below was written for the previous 150-point (2D) sweep. The tolerance dimension may shift winning configurations. This section will be revised after re-running all sweeps.
+
+## 1 Link — 124/150 configs feasible (2D sweep)
 
 With SQP_RTI, the single-link solver is fast enough that virtually all control intervals pass the hardware filter. The score is dominated by the solver time term — longer intervals have slower P95 solve times simply because fewer solves are required per second and each solve is more expensive at larger horizons. The 100 ms / N=5 winner has the shortest horizon (fastest solve) combined with the longest interval (most headroom). Convergence time of 3.30 s is acceptable.
 
@@ -115,14 +119,14 @@ This cliff is why careful tuning of the cart position weight matters more for 3+
 ## How to Re-Run the Sweep
 
 ```bash
-# Run all 150 simulations (takes time)
+# Run all 450 simulations (takes time)
 make test3
 
 # Re-score and regenerate reports without re-running simulations
 make test-results3
 ```
 
-Output files are written to `data/tests/3 Pendulums/`. The heatmap (`control_interval_sweep_heatmaps.png`) provides the best visual overview of the full matrix — showing which regions of the control interval × horizon space are feasible and how score varies across them.
+Output files are written to `data/tests/3 Pendulums/`. The top-10 summary plot (`control_interval_sweep_top10_summary.png`) provides the best visual overview — showing how the best configurations compare on convergence time and solve time, with a ranking table.
 
 ---
 

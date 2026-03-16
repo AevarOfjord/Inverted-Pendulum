@@ -18,7 +18,7 @@ make run-3                    # or run-1 through run-7
 make run-all
 
 # Parameter sweeps
-make test3                    # run 150-point sweep for 3 links
+make test3                    # run 450-point sweep for 3 links
 make test-results3            # score and report (no re-simulation)
 make test-all                 # sweep + analyze all 7 link counts
 make test-results-all         # re-analyze all from existing CSVs
@@ -66,7 +66,7 @@ template_model.py → template_mpc.py → acados codegen → c_generated_code/
 
 ### Sweep two-step design
 
-Sweeps are intentionally split: `make testN` runs all 150 simulations and writes CSVs; `make test-resultsN` reads those CSVs and re-scores/re-plots without re-simulating. This lets you change scoring logic or output format without re-running expensive simulations.
+Sweeps are intentionally split: `make testN` runs all 450 simulations (10 control intervals × 15 horizons × 3 tolerance multipliers) and writes CSVs; `make test-resultsN` reads those CSVs and re-scores/re-plots without re-simulating. This lets you change scoring logic or output format without re-running expensive simulations.
 
 ### Solver cache
 
@@ -75,7 +75,7 @@ Sweeps are intentionally split: `make testN` runs all 150 simulations and writes
 ### Output locations
 
 - Best-run outputs: `data/<N> Pendulum(s)/` (GIF, plots, `time_series.csv`)
-- Sweep outputs: `data/tests/<N> Pendulum(s)/` (per-interval folders, heatmaps, top-10 overlay, summary CSV/MD)
+- Sweep outputs: `data/tests/<N> Pendulum(s)/` (top-10 GIF, metrics plots, summary CSV/MD)
 - Compiled solvers: `c_generated_code/`
 - Acados build: `acados/build/`
 - C++ build: `cpp_runtime/build/`

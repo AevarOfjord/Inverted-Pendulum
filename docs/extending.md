@@ -136,7 +136,7 @@ If you change the track, update this value. The cart position constraint in the 
 
 ## Adjusting Sweep Ranges
 
-The default sweep (10–100 ms control interval, N=5–75, step 5) can be overridden on the command line:
+The default sweep (10–100 ms control interval, N=5–75, step 5, tolerance multipliers 0.1×/1.0×/10.0×) can be overridden. Control interval and horizon ranges are set on the command line:
 
 ```bash
 python3 main.py --links 5 --sweep-control-intervals \
@@ -147,6 +147,14 @@ python3 main.py --links 5 --sweep-control-intervals \
   --sweep-stop 60 \
   --sweep-step 5
 ```
+
+Tolerance multipliers are configured in `configs/default.toml` under `[sweep.solver_params]`:
+
+```toml
+tol_multipliers = [0.1, 1.0, 10.0]
+```
+
+Set to `[1.0]` to disable tolerance sweeping and reduce the matrix to 150 points. Each multiplier scales all four HPIPM KKT tolerances together relative to the solver profile's default.
 
 For 8-link systems, expect solve times to make most short control intervals infeasible. Start with a sweep range of 100–500 ms.
 
