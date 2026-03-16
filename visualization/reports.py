@@ -140,6 +140,8 @@ def save_control_interval_sweep_summary_markdown(
         "",
         f"- Control intervals tested [ms]: {', '.join(str(value) for value in control_intervals_ms)}",
         f"- Horizons tested: {', '.join(str(value) for value in horizons)}",
+    ]
+    lines.extend([
         f"- Total combinations: {len(rows)}",
         f"- Successful runs: {len(successes)} / {len(rows)}",
         f"- Real-time-safe runs: {len(real_time_safe)} / {len(rows)}",
@@ -151,12 +153,12 @@ def save_control_interval_sweep_summary_markdown(
             f"|dtheta| <= {CONVERGENCE_RATE_THRESHOLD_RAD_S:.3f} rad/s, "
             f"|cart pos| <= {CONVERGENCE_CART_POSITION_THRESHOLD_M:.3f} m"
         ),
-    ]
+    ])
 
     lines.extend(["", "## Recommendation", ""])
     if recommended_row is not None:
         heading = "Recommended" if scoring_mode == "strict" else "Fallback recommendation"
-        lines.extend([
+        rec_lines = [
             f"- {heading}:",
             f"  interval = {_format_markdown_value(recommended_row['control_interval_ms'], 0)} ms",
             f"  horizon = {_format_markdown_value(recommended_row['horizon'], 0)}",
@@ -166,7 +168,8 @@ def save_control_interval_sweep_summary_markdown(
             f"  p95 solve = {_format_markdown_value(recommended_row['p95_solve_ms'], 3)} ms",
             f"  max solve = {_format_markdown_value(recommended_row['max_solve_ms'], 3)} ms",
             f"  max cart excursion = {_format_markdown_value(recommended_row['max_cart_excursion_m'], 4)} m",
-        ])
+        ]
+        lines.extend(rec_lines)
     else:
         lines.append(f"- {get_no_scored_rows_message(scoring_metadata)}")
 

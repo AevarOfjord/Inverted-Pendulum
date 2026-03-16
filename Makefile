@@ -14,6 +14,7 @@ TEST_INTERVAL_COUNT := $(shell expr \( $(TEST_CONTROL_INTERVAL_STOP_MS) - $(TEST
 TEST_HORIZON_COUNT := $(shell expr \( $(TEST_HORIZON_STOP) - $(TEST_HORIZON_START) \) / $(TEST_HORIZON_STEP) + 1)
 TEST_SWEEP_TOTAL_PER_LINK := $(shell expr $(TEST_INTERVAL_COUNT) \* $(TEST_HORIZON_COUNT))
 TEST_SWEEP_TOTAL_ALL := $(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 7)
+TEST_PARALLEL_WORKERS := 8
 TEST_SWEEP_ARGS = \
 	--sweep-control-intervals \
 	--control-interval-start-ms $(TEST_CONTROL_INTERVAL_START_MS) \
@@ -21,7 +22,8 @@ TEST_SWEEP_ARGS = \
 	--control-interval-step-ms $(TEST_CONTROL_INTERVAL_STEP_MS) \
 	--sweep-start $(TEST_HORIZON_START) \
 	--sweep-stop $(TEST_HORIZON_STOP) \
-	--sweep-step $(TEST_HORIZON_STEP)
+	--sweep-step $(TEST_HORIZON_STEP) \
+	--parallel-sweep $(TEST_PARALLEL_WORKERS)
 PROGRESS_TOTAL ?=
 PROGRESS_OFFSET ?= 0
 PROGRESS_ARGS = $(if $(strip $(PROGRESS_TOTAL)),--progress-total $(PROGRESS_TOTAL),) --progress-offset $(PROGRESS_OFFSET)
@@ -37,10 +39,11 @@ CMAKE_CACHE_RESET = \
 
 .PHONY: install build-acados-openmp build-acados-no-openmp \
 	build-native prepare-runtime-all \
-	run run-all benchmark-native postprocess-native \
-	test-all test-results-all \
+	run-all benchmark-native postprocess-native \
+	test-all results-all \
+	update-all \
 	clean help \
-	$(foreach n,$(LINK_COUNTS),run-$(n) test$(n) test-results$(n))
+	$(foreach n,$(LINK_COUNTS),run$(n) test$(n) results$(n) update$(n))
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 
@@ -91,19 +94,14 @@ build-native: prepare-runtime-all
 
 # ── Run ──────────────────────────────────────────────────────────────────────
 
-run:
-	@printf "Choose pendulum count [1-7]: "; \
-	read n; \
-	$(MAKE) run-$$n
-
 define make-run-target
-run-$(1):
+run$(1):
 	@$(CPP_RUNTIME_BIN) --links $(1)
 	@$(PYTHON) main.py --postprocess-only --links $(1)
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-run-target,$(n))))
 
-run-all: run-1 run-2 run-3 run-4 run-5 run-6 run-7
+run-all: run1 run2 run3 run4 run5 run6 run7
 	@:
 
 # ── Benchmark ────────────────────────────────────────────────────────────────
@@ -124,8 +122,11 @@ define make-test-targets
 test$(1):
 	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS)
 
-test-results$(1):
+results$(1):
 	@$(PYTHON) main.py --links $(1) --analyze-sweep-results
+
+update$(1):
+	@$(PYTHON) main.py --links $(1) --update-defaults-from-sweep
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-test-targets,$(n))))
 
@@ -139,9 +140,12 @@ test-all:
 	@$(MAKE) test6 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 5)
 	@$(MAKE) test7 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 6)
 	@printf "Sweep simulations complete. Starting result analysis...\n"
-	@$(MAKE) test-results-all
+	@$(MAKE) results-all
 
-test-results-all: test-results1 test-results2 test-results3 test-results4 test-results5 test-results6 test-results7
+results-all: results1 results2 results3 results4 results5 results6 results7
+	@:
+
+update-all: update1 update2 update3 update4 update5 update6 update7
 	@:
 
 # ── Utility ──────────────────────────────────────────────────────────────────
@@ -158,8 +162,7 @@ help:
 	@printf "  build-native             Build C++ runtime (runs prepare-runtime-all)\n"
 	@printf "\n"
 	@printf "Run:\n"
-	@printf "  run                      Interactive: pick link count and run\n"
-	@printf "  run-1 .. run-7           Run specific link count\n"
+	@printf "  run1 .. run7             Run specific link count\n"
 	@printf "  run-all                  Run all link counts sequentially\n"
 	@printf "\n"
 	@printf "Benchmark:\n"
@@ -169,8 +172,10 @@ help:
 	@printf "Sweep tests:\n"
 	@printf "  test1 .. test7           Run parameter sweep for specific link count\n"
 	@printf "  test-all                 Run sweep for all link counts\n"
-	@printf "  test-results1 .. 7       Analyze sweep results for specific link count\n"
-	@printf "  test-results-all         Analyze sweep results for all link counts\n"
+	@printf "  results1 .. results7     Analyze sweep results for specific link count\n"
+	@printf "  results-all              Analyze sweep results for all link counts\n"
+	@printf "  update1 .. update7       Apply best sweep result as new defaults\n"
+	@printf "  update-all               Apply best sweep results for all link counts\n"
 	@printf "\n"
 	@printf "Utility:\n"
 	@printf "  clean                    Remove build artifacts\n"
