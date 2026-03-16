@@ -1,5 +1,7 @@
 # Rotary (Furuta) Pendulum Implementation Plan
 
+> Historical planning document. This file is preserved as an implementation snapshot, not as the current source of truth for workflow commands or repo structure. For the live Furuta workflow, use `rotary_pendulum/README.md` and `rotary_pendulum/Makefile`.
+
 > **For agentic workers:** REQUIRED: Use superpowers:subagent-driven-development (if subagents available) or superpowers:executing-plans to implement this plan. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build a self-contained Furuta (rotary) pendulum MPC swing-up and balance controller inside `rotary_pendulum/`, structured identically to the parent cart-pendulum project so it can be extracted as a standalone GitHub repo later.
