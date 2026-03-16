@@ -1,120 +1,102 @@
-# Furuta (Rotary Inverted) Pendulum — MPC Controller
+# Furuta Pendulum MPC
 
-Model Predictive Control for a Furuta pendulum using [acados](https://github.com/acados/acados) and a C++ real-time runtime.
+This subproject implements a Furuta (rotary inverted) pendulum controller with the same broad toolchain as the cart-pendulum project:
 
-The arm rotates freely in the horizontal plane; the pendulum swings in the vertical plane that rotates with the arm. The controller swings the pendulum up from rest and balances it upright using energy-based stage costs.
+- CasADi for symbolic dynamics
+- acados for NMPC
+- optional native C++ runtime for the fast closed-loop loop
 
-## What's inside
+## Project Layout
 
 | File | Purpose |
-|------|---------|
-| `model.py` | 3D Lagrangian dynamics (CasADi symbolic), energy cost terms, NLS residuals |
-| `mpc.py` | acados OCP solver build, cache/signature management, solver configuration |
-| `simulator.py` | CasADi CVODES integrator wrapper for Python-side simulation |
-| `main.py` | Simulation loop, sweep infrastructure, CSV logging, 3D animation |
-| `cpp_runtime/src/furuta_runtime.cpp` | C++ real-time loop using the compiled acados solver |
-| `cpp_runtime/CMakeLists.txt` | CMake build for the C++ binary |
-| `Makefile` | Convenience targets for the full workflow |
+| --- | --- |
+| `model.py` | Symbolic Furuta dynamics and nonlinear least-squares residuals |
+| `mpc.py` | acados OCP setup, solver profile, cache handling |
+| `simulator.py` | Python-side integrator wrapper |
+| `main.py` | CLI, sweeps, simulation loop, CSV/logging, visualization |
+| `cpp_runtime/src/furuta_runtime.cpp` | Native runtime loop |
+| `Makefile` | Setup, run, sweep, and report commands |
 
-## Quick start
+## Quick Start
 
 ```bash
-# 1. Create virtual environment and install Python dependencies
 make install
+make build-acados-openmp    # macOS with Homebrew libomp
+make build-native
 
-# 2. Build acados (shared libs) — requires libomp via Homebrew on macOS
-make build-acados-openmp       # macOS
-# make build-acados-no-openmp  # Linux / macOS without libomp
-
-# 3. Run Python simulation (generates code, runs simulation, saves GIF + CSV)
-make run-python
-
-# 4. Or run the C++ real-time loop
-make run
+make run-python             # pure Python simulation path
+make run                    # prepare runtime -> build native -> run -> postprocess
 ```
 
-## Workflow
+## Current Workflow
 
-```
-make run-python              # full Python simulation
-make run                     # prepare solver → build C++ → run native → postprocess
-make build-native            # compile C++ binary only (runs --prepare-runtime first)
-make test                    # parameter sweep (control interval × horizon)
-make test-results            # analyse sweep results, generate plots
-```
-
-## Physics
-
-State vector: **[φ, θ, φ̇, θ̇]**
-- φ — arm angle in the horizontal plane (rad, unbounded)
-- θ — pendulum angle from upright (rad; 0 = upright, π = hanging)
-- φ̇ — arm angular velocity (rad/s)
-- θ̇ — pendulum angular velocity (rad/s)
-
-Input: **τ** — motor torque on the arm (N·m)
-
-The 3D Lagrangian is derived symbolically by CasADi. The pendulum CoM is:
-
-```
-p_pend = arm_tip + (L₁/2) · [sin(θ)cos(φ),  sin(θ)sin(φ),  cos(θ)]
+```bash
+make run-python      # full Python simulation
+make run             # full native workflow
+make run-native      # alias of make run
+make build-native    # compile native runtime
+make test            # 150-point control-interval × horizon sweep
+make test-results    # re-score an existing sweep and regenerate visuals
 ```
 
-The cos(θ) z-component means θ = 0 is upright (+z), θ = π is hanging (−z). Coriolis and centrifugal coupling between the arm and pendulum arise naturally from the velocity Jacobian.
+The active sweep is 2D:
 
-## Cost function
+- control interval: `10 ms` to `100 ms`
+- horizon: `5` to `75`
+- total combinations: `150`
 
-NONLINEAR_LS with Gauss-Newton Hessian approximation.
+## Model Summary
 
-**Stage residuals (5):**
-```
-√w_energy  · (E_total − E_upright) / E_scale
-√(2·w_angle) · sin(θ/2)          ← equivalent to 1−cos(θ)
-√w_ω       · θ̇
-√w_φ̇      · φ̇
-√w_input   · τ
-```
+State:
 
-**Terminal residuals (4):** same minus the input term.
-
-The energy term drives swing-up; once near the top the angle term dominates for balance. `E_upright = m₁ g L₁/2 ≈ 0.147 J`.
-
-## Physical parameters
-
-| Parameter | Value |
-|-----------|-------|
-| Arm length L₀ | 0.15 m |
-| Pendulum length L₁ | 0.30 m |
-| Arm mass m₀ | 0.10 kg |
-| Pendulum mass m₁ | 0.10 kg |
-| Torque limit | ±3.0 N·m |
-| Arm velocity limit | 20 rad/s |
-| Pendulum velocity limit | 30 rad/s |
-
-## Solver settings
-
-| Setting | Value |
-|---------|-------|
-| Solver type | SQP_RTI |
-| QP solver | PARTIAL_CONDENSING_HPIPM |
-| Integrator | IRK (4 stages, 4 steps) |
-| Globalization | FIXED_STEP |
-| NLP iterations per step | 1 |
-
-## Sweep
-
-`make test` runs a grid over control interval (10–100 ms, step 10 ms) × prediction horizon (5–75, step 5) — 150 combinations. Each combination is scored by:
-
-```
-score = norm(convergence_time_s) + norm(p95_solve_ms)
+```text
+[phi, theta, dphi, dtheta]
 ```
 
-Combinations that miss their deadline or exceed 1.5× the arm velocity limit are filtered out. `make test-results` generates heatmaps and top-10 overlay plots.
+- `phi`: arm angle in the horizontal plane
+- `theta`: pendulum angle from upright
+- `dphi`: arm angular velocity
+- `dtheta`: pendulum angular velocity
+
+Input:
+
+```text
+tau
+```
+
+motor torque applied to the arm.
+
+## Cost Structure
+
+The Furuta controller also uses `NONLINEAR_LS` with Gauss-Newton.
+
+Stage terms include:
+
+- energy error
+- upright angle error
+- pendulum angular velocity
+- arm angular velocity
+- input effort
+
+The same general idea applies as in the cart-pendulum system:
+
+- energy terms handle swing-up
+- upright terms dominate near the top
+
+## Output Files
+
+The Furuta workflow writes:
+
+- best-run outputs under `rotary_pendulum/data/`
+- sweep reports and plots under `rotary_pendulum/data/tests/`
 
 ## Dependencies
 
-- Python ≥ 3.9
-- [acados](https://github.com/acados/acados) (built from `../acados` submodule)
+- Python 3.9+
+- CMake 3.16+
+- acados from the shared `../acados` checkout
 - `casadi`, `numpy`, `matplotlib`, `pillow`
-- CMake ≥ 3.16, C++17 compiler
 
-The acados submodule is shared with the parent cart-pendulum project at `../acados`.
+## Note
+
+This README is Furuta-specific. For the cart-pendulum sweep workflow, command naming, ranking modes, and current per-link winners, use the top-level [README](../README.md) and [docs](../docs/sweep_results.md).

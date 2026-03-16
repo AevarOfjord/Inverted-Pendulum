@@ -140,6 +140,10 @@ def save_control_interval_sweep_summary_markdown(
         "",
         f"- Control intervals tested [ms]: {', '.join(str(value) for value in control_intervals_ms)}",
         f"- Horizons tested: {', '.join(str(value) for value in horizons)}",
+        (
+            f"- Sweep shape: {len(control_intervals_ms)} control intervals × "
+            f"{len(horizons)} horizons = {len(rows)} combinations"
+        ),
     ]
     lines.extend([
         f"- Total combinations: {len(rows)}",
@@ -214,7 +218,7 @@ def save_control_interval_sweep_summary_markdown(
             "",
             "## Top Ranked Alternatives",
             "",
-            "| Rank | Interval [ms] | Horizon | Score | Mode | Convergence Time [s] | Max |cart pos| [m] | Max Solve [ms] |",
+            "| Rank | Interval [ms] | Horizon | Score | Mode | Convergence Time [s] | Max \\|cart pos\\| [m] | Max Solve [ms] |",
             "| ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: |",
         ])
         for row in top_scored_rows[:5]:
@@ -247,7 +251,7 @@ def save_control_interval_sweep_summary_markdown(
         "",
         "## Full Results",
         "",
-        "| Interval [ms] | Horizon | Horizon Time [s] | Score | Status | Converged | Convergence Time [s] | Strict Feasible | Relaxed Feasible | Exclusion | Ranking Mode | Rank | Max Wrapped Angle [rad] | Max Angular Rate [rad/s] | Max |cart pos| [m] | Avg Solve [ms] | P95 [ms] | Max [ms] | Missed Deadlines | Real-Time Safe | Error |",
+        "| Interval [ms] | Horizon | Horizon Time [s] | Score | Status | Converged | Convergence Time [s] | Strict Feasible | Relaxed Feasible | Exclusion | Ranking Mode | Rank | Max Wrapped Angle [rad] | Max Angular Rate [rad/s] | Max \\|cart pos\\| [m] | Avg Solve [ms] | P95 [ms] | Max [ms] | Missed Deadlines | Real-Time Safe | Error |",
         "| ---: | ---: | ---: | ---: | --- | --- | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ])
 

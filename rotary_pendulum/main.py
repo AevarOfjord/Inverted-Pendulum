@@ -5,6 +5,7 @@ import contextlib
 import csv
 import ctypes
 import os
+import sys
 import time
 from io import BytesIO
 from pathlib import Path
@@ -18,11 +19,15 @@ CACHE_PATH.mkdir(exist_ok=True)
 os.environ.setdefault("MPLCONFIGDIR", str(MPLCONFIG_PATH))
 os.environ.setdefault("XDG_CACHE_HOME", str(CACHE_PATH))
 os.environ.setdefault("MPLBACKEND", "Agg")
+ROOT_DIR = PROJECT_ROOT.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import animation
 from PIL import Image
+from visualization.theme import add_figure_header, apply_theme, color, link_color, reserve_header_space, style_axis
 
 from model import (
     build_symbolic_model,
@@ -377,6 +382,7 @@ def plot_closed_loop_results(
     params: Dict[str, Any],
 ) -> plt.Figure:
     """Diagnostic plot: energy, angles, velocities, torque."""
+    apply_theme()
     n = int(params.get("n_links", 1))
     dphi_col = n + 1
     dphi = states[:, dphi_col]
@@ -390,65 +396,78 @@ def plot_closed_loop_results(
     error_e = np.array([float(f_error(s)) for s in states])
 
     n_panels = 2 + n + 1 + 1   # energy, error, n angle panels, velocity panel, torque
-    figure, axes = plt.subplots(n_panels, 1, figsize=(11, 3 * n_panels), sharex=True)
+    figure, axes = plt.subplots(n_panels, 1, figsize=(12.5, 2.7 * n_panels), sharex=True)
+    add_figure_header(
+        figure,
+        str(params["system_label"]),
+        "Closed-loop energy, state, and torque traces.",
+        layout="default",
+    )
 
-    axes[0].plot(time_grid, total_e, linewidth=2.0, color="tab:blue", label="Total E")
-    axes[0].axhline(float(sym["E_up"]), color="black", linestyle="--", linewidth=1.0, label="E_upright")
+    axes[0].plot(time_grid, total_e, linewidth=2.2, color=color("blue"), label="Total E")
+    axes[0].fill_between(time_grid, total_e, color=color("blue"), alpha=0.08)
+    axes[0].axhline(float(sym["E_up"]), color=color("muted"), linestyle="--", linewidth=1.0, label="E upright")
     axes[0].set_ylabel("Energy [J]")
     axes[0].legend(loc="upper right")
-    axes[0].grid(True, alpha=0.3)
+    style_axis(axes[0])
 
-    axes[1].plot(time_grid, error_e, linewidth=2.0, color="tab:green")
-    axes[1].axhline(0.0, color="black", linestyle="--", linewidth=1.0)
+    axes[1].plot(time_grid, error_e, linewidth=2.0, color=color("green"))
+    axes[1].fill_between(time_grid, error_e, 0.0, color=color("green"), alpha=0.10)
+    axes[1].axhline(0.0, color=color("muted"), linestyle="--", linewidth=1.0)
     axes[1].set_ylabel("Energy Error [J]")
-    axes[1].grid(True, alpha=0.3)
+    style_axis(axes[1])
 
-    link_colors = ["tab:orange", "tab:brown", "tab:pink", "tab:olive"]
     for k in range(n):
         theta_col = 1 + k
         theta_k = states[:, theta_col]
         wrapped = np.arctan2(np.sin(theta_k), np.cos(theta_k))
         ax = axes[2 + k]
-        ax.plot(time_grid, np.degrees(wrapped), linewidth=2.0, color=link_colors[k % len(link_colors)])
-        ax.axhline(0.0, color="black", linestyle="--", linewidth=1.0)
+        ax.plot(time_grid, np.degrees(wrapped), linewidth=2.0, color=link_color(k))
+        ax.axhline(0.0, color=color("muted"), linestyle="--", linewidth=1.0)
         ax.set_ylabel(f"θ{k+1} wrapped [deg]")
-        ax.grid(True, alpha=0.3)
+        style_axis(ax)
 
     vel_ax = axes[2 + n]
-    vel_colors_link = ["tab:purple", "tab:red", "tab:pink", "tab:brown"]
     for k in range(n):
         dtheta_col = n + 2 + k
         vel_ax.plot(time_grid, states[:, dtheta_col], linewidth=2.0,
-                    color=vel_colors_link[k % len(vel_colors_link)], label=f"dθ{k+1}")
-    vel_ax.plot(time_grid, dphi, linewidth=1.5, color="tab:cyan", label="dφ", alpha=0.7)
-    vel_ax.axhline(0.0, color="black", linestyle="--", linewidth=1.0)
+                    color=link_color(k), label=f"dθ{k+1}")
+    vel_ax.plot(time_grid, dphi, linewidth=1.5, color=color("teal"), label="dφ", alpha=0.8)
+    vel_ax.axhline(0.0, color=color("muted"), linestyle="--", linewidth=1.0)
     vel_ax.set_ylabel("Angular vel [rad/s]")
     vel_ax.legend(loc="upper right")
-    vel_ax.grid(True, alpha=0.3)
+    style_axis(vel_ax)
 
     force_time = time_grid[:-1]
-    axes[-1].step(force_time, inputs, where="post", linewidth=2.0, color="tab:red")
+    axes[-1].step(force_time, inputs, where="post", linewidth=2.0, color=color("orange"))
+    axes[-1].fill_between(force_time, inputs, step="post", color=color("orange"), alpha=0.10)
     axes[-1].set_ylabel("Torque [N·m]")
     axes[-1].set_xlabel("Time [s]")
-    axes[-1].grid(True, alpha=0.3)
-
-    figure.suptitle(params["system_label"])
-    figure.tight_layout()
+    style_axis(axes[-1])
+    reserve_header_space(figure, layout="default")
     return figure
 
 
 def plot_timing_results(solve_times: np.ndarray, params: Dict[str, Any]) -> plt.Figure:
-    figure, axis = plt.subplots(figsize=(11, 4))
+    apply_theme()
+    figure, axis = plt.subplots(figsize=(12.5, 4.8))
     deadline_ms = 1000.0 * float(params["t_step"])
-    axis.plot(np.arange(1, solve_times.size + 1), 1000.0 * solve_times,
-              marker="o", linewidth=1.8, color="tab:purple")
-    axis.axhline(deadline_ms, color="tab:red", linestyle="--", linewidth=1.2, label="deadline")
+    solve_ms = 1000.0 * solve_times
+    add_figure_header(
+        figure,
+        f"Solver Timing — {params['system_label']}",
+        "Per-step solve latency against the control deadline.",
+        layout="default",
+    )
+    axis.plot(np.arange(1, solve_times.size + 1), solve_ms,
+              marker="o", linewidth=1.8, color=color("blue"))
+    axis.fill_between(np.arange(1, solve_times.size + 1), solve_ms, color=color("blue"), alpha=0.10)
+    axis.axhline(deadline_ms, color=color("red"), linestyle="--", linewidth=1.2, label="Deadline")
     axis.set_xlabel("MPC solve index")
     axis.set_ylabel("Solve time [ms]")
-    axis.set_title(f"Solver Timing — {params['system_label']}")
-    axis.grid(True, alpha=0.3)
+    style_axis(axis, grid_axis="both")
     axis.legend()
-    figure.tight_layout()
+    reserve_header_space(figure, layout="default")
     return figure
 
 
@@ -472,12 +491,13 @@ def animate_furuta(
     L1 = float(params["link_length"])
     pad = 0.05
 
-    link_colors = ["tab:red", "tab:orange", "tab:brown", "tab:pink"]
+    apply_theme()
 
     figure, (ax_top, ax_side) = plt.subplots(
         1, 2, figsize=(12, 6),
         gridspec_kw={"wspace": 0.35},
     )
+    figure.patch.set_facecolor(color("figure"))
 
     # ------------------------------------------------------------------
     # Left panel: top-down XY view
@@ -488,18 +508,19 @@ def animate_furuta(
     ax_top.set_aspect("equal")
     ax_top.set_xlabel("X [m]")
     ax_top.set_ylabel("Y [m]")
-    ax_top.set_title("Top view (X-Y)")
-    ax_top.axhline(0, color="lightgray", linewidth=0.8)
-    ax_top.axvline(0, color="lightgray", linewidth=0.8)
+    ax_top.set_title("Top view", loc="left")
+    style_axis(ax_top, grid_axis="both")
+    ax_top.axhline(0, color=color("line"), linewidth=0.8)
+    ax_top.axvline(0, color=color("line"), linewidth=0.8)
     theta_circle = np.linspace(0, 2 * np.pi, 200)
     ax_top.plot(L0 * np.cos(theta_circle), L0 * np.sin(theta_circle),
-                color="lightblue", linewidth=1, linestyle="--")
-    ax_top.scatter([0], [0], color="black", s=40, zorder=5)
+                color=color("grid"), linewidth=1, linestyle="--")
+    ax_top.scatter([0], [0], color=color("text"), s=40, zorder=5)
 
-    top_arm_line, = ax_top.plot([], [], "b-", linewidth=3)
-    top_arm_dot   = ax_top.plot([], [], "bo", markersize=7)[0]
-    top_link_lines = [ax_top.plot([], [], "-",  linewidth=2, color=link_colors[k % len(link_colors)])[0] for k in range(n)]
-    top_link_dots  = [ax_top.plot([], [], "o",  markersize=6, color=link_colors[k % len(link_colors)])[0] for k in range(n)]
+    top_arm_line, = ax_top.plot([], [], "-", linewidth=3, color=color("blue"))
+    top_arm_dot   = ax_top.plot([], [], "o", markersize=7, color=color("blue"))[0]
+    top_link_lines = [ax_top.plot([], [], "-",  linewidth=2, color=link_color(k))[0] for k in range(n)]
+    top_link_dots  = [ax_top.plot([], [], "o",  markersize=6, color=link_color(k))[0] for k in range(n)]
     top_time_text  = ax_top.text(0.03, 0.96, "", transform=ax_top.transAxes,
                                   verticalalignment="top", fontsize=9)
 
@@ -510,18 +531,19 @@ def animate_furuta(
     ax_side.set_xlim(-side_lim, side_lim)
     ax_side.set_ylim(-side_lim - 0.02, side_lim + 0.02)
     ax_side.set_aspect("equal")
-    ax_side.set_xlabel("Arm-perp [m]  ←→")
+    ax_side.set_xlabel("Arm-perp [m]")
     ax_side.set_ylabel("Z [m]")
-    ax_side.set_title("Pendulum view (follows arm)")
-    ax_side.axhline(0, color="lightgray", linewidth=0.8)
-    ax_side.axvline(0, color="lightgray", linewidth=0.8)
-    ax_side.plot([0, 0], [0, n * L1], color="lightgreen", linewidth=1,
-                 linestyle="--", label="upright")
-    ax_side.scatter([0], [0], color="blue", s=40, zorder=5)
+    ax_side.set_title("Pendulum view", loc="left")
+    style_axis(ax_side, grid_axis="both")
+    ax_side.axhline(0, color=color("line"), linewidth=0.8)
+    ax_side.axvline(0, color=color("line"), linewidth=0.8)
+    ax_side.plot([0, 0], [0, n * L1], color=color("green"), linewidth=1,
+                 linestyle="--", label="Upright")
+    ax_side.scatter([0], [0], color=color("blue"), s=40, zorder=5)
     ax_side.legend(loc="upper right", fontsize=8)
 
-    side_link_lines = [ax_side.plot([], [], "-", linewidth=3, color=link_colors[k % len(link_colors)])[0] for k in range(n)]
-    side_link_dots  = [ax_side.plot([], [], "o", markersize=7, color=link_colors[k % len(link_colors)])[0] for k in range(n)]
+    side_link_lines = [ax_side.plot([], [], "-", linewidth=3, color=link_color(k))[0] for k in range(n)]
+    side_link_dots  = [ax_side.plot([], [], "o", markersize=7, color=link_color(k))[0] for k in range(n)]
     side_info_text  = ax_side.text(0.03, 0.96, "", transform=ax_side.transAxes,
                                     verticalalignment="top", fontsize=9)
 
@@ -1060,7 +1082,6 @@ def plot_sweep_heatmaps(rows: List[Dict[str, Any]], output_directory: Path) -> P
         ax.set_title(title)
         plt.colorbar(im, ax=ax)
 
-    figure.suptitle("Furuta Pendulum — Control Interval × Horizon Sweep")
     figure.tight_layout()
     path = output_directory / "control_interval_sweep_heatmaps.png"
     figure.savefig(path, dpi=150)
