@@ -284,7 +284,7 @@ def plot_top10_summary(
     if not top_rows:
         return save_placeholder_gif(get_no_scored_rows_message(scoring_metadata), plot_path)
 
-    figure = plt.figure(figsize=(13, 8))
+    figure = plt.figure(figsize=(13, 8), layout="constrained")
     grid_spec = figure.add_gridspec(2, 2, width_ratios=[2.5, 1.5], wspace=0.25, hspace=0.30)
     axes = [figure.add_subplot(grid_spec[i, 0]) for i in range(2)]
     table_axis = figure.add_subplot(grid_spec[:, 1])
@@ -351,7 +351,6 @@ def plot_top10_summary(
                 cell.set_text_props(color=color, weight="bold")
             cell.set_facecolor("#f8f8f8" if row_index % 2 == 0 else "white")
 
-    figure.tight_layout()
     figure.savefig(plot_path, dpi=PLOT_DPI)
     plt.close(figure)
     return plot_path

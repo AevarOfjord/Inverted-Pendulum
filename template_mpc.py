@@ -3,9 +3,18 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 import numpy as np
+
+RUNTIME_SETTABLE_SOLVER_OPTIONS: List[str] = [
+    "tol_stat",
+    "tol_eq",
+    "tol_ineq",
+    "tol_comp",
+    "nlp_solver_max_iter",
+    "levenberg_marquardt",
+]
 
 from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
@@ -45,25 +54,39 @@ def _solver_profile(n_links: int) -> Dict[str, Any]:
             "qp_solver_iter_max": 200,
             "qp_solver_cond_N": 10,
             "tol": 1.0e-4,
+            "tol_stat": 1.0e-4,
+            "tol_eq": 1.0e-4,
+            "tol_ineq": 1.0e-4,
+            "tol_comp": 1.0e-4,
         }
 
     # Four to seven links need a more conservative configuration than the
     # smaller systems to avoid HPIPM MINSTEP failures during the most nonlinear
     # part of swing-up, but they are still tractable with a moderate SQP setup.
+    # NLP iterations and tolerance scale with link count: higher link counts
+    # have more nonlinear dynamics and benefit from extra iterations, while
+    # relaxed tolerance lets the solver converge in fewer steps.
     if 4 <= n_links <= 7:
+        scaled_max_iter = {4: 4, 5: 6, 6: 8, 7: 8}[n_links]
+        scaled_tol = {4: 1.0e-4, 5: 5.0e-4, 6: 1.0e-3, 7: 1.0e-3}[n_links]
+        scaled_qp_iter = {4: 400, 5: 500, 6: 600, 7: 600}[n_links]
         return {
             "qp_solver": "PARTIAL_CONDENSING_HPIPM",
             "cost_type": "NONLINEAR_LS",
             "hessian_approx": "GAUSS_NEWTON",
             "nlp_solver_type": "SQP",
-            "nlp_solver_max_iter": 4,
+            "nlp_solver_max_iter": scaled_max_iter,
             "globalization": "MERIT_BACKTRACKING",
             "globalization_line_search_use_sufficient_descent": 1,
             "regularize_method": "CONVEXIFY",
             "levenberg_marquardt": 1.0e-2,
-            "qp_solver_iter_max": 400,
+            "qp_solver_iter_max": scaled_qp_iter,
             "qp_solver_cond_N": 8,
-            "tol": 1.0e-4,
+            "tol": scaled_tol,
+            "tol_stat": scaled_tol,
+            "tol_eq": scaled_tol,
+            "tol_ineq": scaled_tol,
+            "tol_comp": scaled_tol,
             "reset_state_guess_each_step": False,
             "reset_full_guess_on_failure": True,
         }
@@ -75,7 +98,7 @@ def _solver_signature(params: Dict[str, Any]) -> Dict[str, Any]:
     n_links = int(params["n_links"])
     profile = _solver_profile(n_links)
     return {
-        "cache_version": 9,
+        "cache_version": 12,
         "n_links": n_links,
         "t_step": float(params["t_step"]),
         "n_horizon": int(params["n_horizon"]),
@@ -199,7 +222,7 @@ def _write_runtime_config(export_directory: Path, params: Dict[str, Any], profil
     runtime_config_path.write_text(json.dumps(runtime_config, indent=2, sort_keys=True))
 
 
-def template_mpc(params: Dict[str, Any]) -> Any:
+def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
     """
     Configure an acados OCP solver for swing-up, transition, and balancing.
 
@@ -283,16 +306,16 @@ def template_mpc(params: Dict[str, Any]) -> Any:
 
     json_file = str(export_directory / f"{model.name}.json")
     if rebuild_solver:
-        AcadosOcpSolver.generate(ocp, json_file=json_file, verbose=True)
+        AcadosOcpSolver.generate(ocp, json_file=json_file, verbose=verbose)
         _sanitize_generated_makefile(export_directory)
-        AcadosOcpSolver.build(str(export_directory), verbose=True)
+        AcadosOcpSolver.build(str(export_directory), verbose=verbose)
 
     solver = AcadosOcpSolver(
         None,
         json_file=json_file,
         build=False,
         generate=False,
-        verbose=True,
+        verbose=verbose,
     )
     _write_runtime_config(export_directory, params, profile)
     if rebuild_solver:
@@ -307,4 +330,44 @@ def template_mpc(params: Dict[str, Any]) -> Any:
     solver._reset_state_guess_each_step = bool(profile.get("reset_state_guess_each_step", False))
     solver._reset_full_guess_on_failure = bool(profile.get("reset_full_guess_on_failure", False))
 
+    _apply_runtime_solver_overrides(solver, params)
+
     return solver
+
+
+def reset_solver_state(solver: Any, params: Dict[str, Any]) -> None:
+    """Fully reset the solver so it starts from a clean slate.
+
+    Uses the built-in ``solver.reset()`` which zeros all primal variables
+    (x, u), dual variables (pi, lam), slack variables, AND the QP solver
+    warm-start memory.  Also clears Python-level attributes set by
+    ``_timed_make_step()`` (e.g. ``_initialized_guess``) so the next
+    simulation properly initializes the stage guesses from the hanging
+    initial condition instead of skipping initialization.
+    """
+    solver.reset(reset_qp_solver_mem=1)
+    # Clear Python-side flags that gate one-shot initialization logic
+    # in _timed_make_step().  Without this, a reused solver object would
+    # skip the full-guess reset and start from all-zeros at every stage —
+    # fatal for RTI solvers that get only 1 QP iteration.
+    for attr in ("_initialized_guess", "_last_successful_u"):
+        if hasattr(solver, attr):
+            delattr(solver, attr)
+
+
+def _apply_runtime_solver_overrides(solver: Any, params: Dict[str, Any]) -> None:
+    """Apply runtime-settable solver option overrides from params.
+
+    These options can be changed on an already-compiled acados solver via
+    ``solver.options_set()`` without triggering recompilation.  The params
+    dict may contain override keys matching RUNTIME_SETTABLE_SOLVER_OPTIONS;
+    any key present is forwarded to the solver.
+    """
+    for field in RUNTIME_SETTABLE_SOLVER_OPTIONS:
+        override_key = f"{field}_override"
+        if override_key in params:
+            value = params[override_key]
+            if field == "nlp_solver_max_iter":
+                solver.options_set(field, int(value))
+            else:
+                solver.options_set(field, float(value))

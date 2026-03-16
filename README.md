@@ -10,19 +10,19 @@ Swing-up and balance control for 1 to 7 linked inverted pendulums on a cart, usi
 
 A cart on a track applies horizontal force to swing up and balance a chain of linked pendulums — from a single rod all the way to seven links. The controller uses **nonlinear MPC** to plan optimal force trajectories in real time, handling the full nonlinear dynamics (no linearization).
 
-Every configuration (1–7 links) was systematically tested across a **150-point matrix** — 15 prediction horizons (N = 5 to 75) × 10 control intervals (10 to 100 ms) — to find the best trade-off between convergence speed, solve time, and stability.
+Every configuration (1–7 links) was systematically tested across a **450-point matrix** — 15 prediction horizons (N = 5 to 75) × 10 control intervals (10 to 100 ms) × 3 KKT tolerance multipliers (0.1×, 1.0×, 10.0×) — to find the best trade-off between convergence speed, solve time, and stability.
 
 ## Results
 
-| Links | Solver | Best Interval | Best Horizon | Score Mode | Swing-Up Time | Avg Solve Time |
-|:-----:|:------:|:-------------:|:------------:|:----------:|:-------------:|:--------------:|
-| 1 | SQP_RTI | 100 ms | 5 | strict | 3.30 s | 0.18 ms |
-| 2 | SQP_RTI | 80 ms | 10 | strict | 2.88 s | 0.48 ms |
-| 3 | SQP_RTI | 50 ms | 30 | strict | 2.35 s | 2.53 ms |
-| 4 | SQP | 80 ms | 20 | strict | 2.88 s | 23.54 ms |
-| 5 | SQP | 70 ms | 25 | relaxed_max_solve | 3.15 s | 48.56 ms |
-| 6 | SQP | 100 ms | 20 | relaxed_max_solve | 2.90 s | 84.52 ms |
-| 7 | SQP | 50 ms | 40 | relaxed_max_solve_and_track | 3.65 s | 344.32 ms |
+| Links | Solver | Best Interval | Best Horizon | Best Tol× | Score Mode | Swing-Up Time | Avg Solve Time |
+|:-----:|:------:|:-------------:|:------------:|:---------:|:----------:|:-------------:|:--------------:|
+| 1 | SQP_RTI | TBD | TBD | TBD | TBD | TBD | TBD |
+| 2 | SQP_RTI | TBD | TBD | TBD | TBD | TBD | TBD |
+| 3 | SQP_RTI | TBD | TBD | TBD | TBD | TBD | TBD |
+| 4 | SQP | TBD | TBD | TBD | TBD | TBD | TBD |
+| 5 | SQP | TBD | TBD | TBD | TBD | TBD | TBD |
+| 6 | SQP | TBD | TBD | TBD | TBD | TBD | TBD |
+| 7 | SQP | TBD | TBD | TBD | TBD | TBD | TBD |
 
 `strict` means the winner satisfied both hard filters. `relaxed_max_solve` means ranking only dropped the real-time hard filter. `relaxed_max_solve_and_track` means ranking had to drop both the real-time and track-excursion hard filters to produce a comparison set.
 
@@ -35,7 +35,7 @@ Every configuration (1–7 links) was systematically tested across a **150-point
 
 ### Sweep Methodology
 
-For each link count, a matrix sweep tests all combinations of control interval (10–100 ms) and prediction horizon (N = 5–75). Configs are first hard-filtered:
+For each link count, a 3D matrix sweep tests all combinations of control interval (10–100 ms), prediction horizon (N = 5–75), and KKT tolerance multiplier (0.1×, 1.0×, 10.0×). Configs are first hard-filtered:
 
 1. **Hardware feasibility** — max solver time must be less than the control interval
 2. **Track bounds** — max cart excursion must stay within ±1 m (2 m track)
@@ -127,7 +127,7 @@ make install
 ### Run Control-Interval Matrix Sweeps
 
 ```bash
-# Step 1: run all simulations (saves raw data and per-interval plots)
+# Step 1: run all 450 simulations (saves raw trajectory data)
 make test3
 
 # Step 2: score results and generate top-10 outputs
@@ -146,7 +146,7 @@ python3 main.py --links 3 --sweep-control-intervals \
 python3 main.py --links 3 --analyze-sweep-results
 ```
 
-Matrix sweep outputs are written under `data/tests/<N Pendulum(s)>/` with interval folders such as `010ms/`, `020ms/`, ..., each containing `horizon_005/`, `horizon_010/`, ... plus an interval-level `horizon_sweep_comparison.png`. Root-level matrix artifacts include the overall CSV/Markdown summaries, heatmaps, and `control_interval_sweep_top10_overlay.png`.
+Matrix sweep outputs are written to `data/tests/<N Pendulum(s)>/`: the scored CSV, markdown report, top-10 animated GIF, a 4-panel metrics plot, and a 2-panel summary with ranking table. Per-run trajectory CSVs are stored under `{ci}ms/horizon_{h}_tol{m}/`.
 
 ## Make Targets
 

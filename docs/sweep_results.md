@@ -2,7 +2,7 @@
 
 ## Overview
 
-Each link count was evaluated across a 10 x 15 matrix of control intervals (10-100 ms) and prediction horizons (N=5-75). The ranking flow now has three stages:
+Each link count was evaluated across a 10 × 15 × 3 matrix of control intervals (10–100 ms), prediction horizons (N=5–75), and KKT tolerance multipliers (0.1×, 1.0×, 10.0×) — 450 simulations per link count. The ranking flow has three stages:
 
 1. `strict`:
    keep only successful runs with finite convergence, `max_solve_ms < control_interval_ms`, and `max_cart_excursion_m <= 1.0 m`
@@ -23,15 +23,17 @@ See [sweep_methodology.md](sweep_methodology.md) for the scoring details and [RE
 
 ## Results Summary
 
-| Links | Best interval | Best horizon | Score | Ranking mode | Conv. time | Avg solve | P95 solve | Max solve | Strict-feasible runs | Relaxed-feasible runs |
-|:-----:|:-------------:|:------------:|:-----:|:------------:|:----------:|:---------:|:---------:|:---------:|:--------------------:|:---------------------:|
-| 1 | 100 ms | 5 | 0.059 | strict | 3.30 s | 0.18 ms | 0.21 ms | 0.29 ms | 123 | 124 |
-| 2 | 80 ms | 10 | 0.090 | strict | 2.88 s | 0.48 ms | 0.59 ms | 0.96 ms | 85 | 85 |
-| 3 | 50 ms | 30 | 0.000 | strict | 2.35 s | 2.53 ms | 2.67 ms | 3.14 ms | 7 | 8 |
-| 4 | 80 ms | 20 | 0.554 | strict | 2.88 s | 23.54 ms | 29.95 ms | 55.88 ms | 4 | 10 |
-| 5 | 70 ms | 25 | 0.093 | relaxed_max_solve | 3.15 s | 48.56 ms | 65.09 ms | 89.89 ms | 0 | 6 |
-| 6 | 100 ms | 20 | 0.000 | relaxed_max_solve | 2.90 s | 84.52 ms | 170.90 ms | 173.15 ms | 0 | 2 |
-| 7 | 50 ms | 40 | 0.781 | relaxed_max_solve_and_track | 3.65 s | 344.32 ms | 508.48 ms | 520.11 ms | 0 | 0 |
+> **Note:** These values are from the previous 150-point (2D) sweep. They will be updated after re-running all sweeps with the new 450-point (3D) matrix.
+
+| Links | Best interval | Best horizon | Best Tol× | Score | Ranking mode | Conv. time | Avg solve | P95 solve | Max solve |
+|:-----:|:-------------:|:------------:|:---------:|:-----:|:------------:|:----------:|:---------:|:---------:|:---------:|
+| 1 | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 2 | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 3 | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 4 | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 5 | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 6 | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
+| 7 | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD | TBD |
 
 ## What Changed In Practice
 
@@ -102,14 +104,13 @@ Or for a single link count:
 ./.venv/bin/python main.py --links 7 --analyze-sweep-results
 ```
 
-Generated outputs live under `data/tests/<N Pendulum(s)>/` and include:
+Generated outputs live under `data/tests/<N Pendulum(s)>/`:
 
-- `control_interval_sweep_summary.csv`
-- `control_interval_sweep_summary.md`
-- `control_interval_sweep_heatmaps.png`
-- `control_interval_sweep_top10_overlay.png`
-- `control_interval_sweep_top10_score.png`
-- `control_interval_sweep_top10.gif`
+- `control_interval_sweep_top10.gif` — animated GIF of the 10 best-scored runs
+- `control_interval_sweep_summary.csv` — full results with scores
+- `control_interval_sweep_summary.md` — markdown report with recommendation
+- `control_interval_sweep_top10_metrics.png` — 4-panel scatter (convergence, cart pos, solve times vs horizon)
+- `control_interval_sweep_top10_summary.png` — 2-panel scatter + ranking table
 
 ## Source
 

@@ -41,9 +41,9 @@ CMAKE_CACHE_RESET = \
 	build-native prepare-runtime-all \
 	run-all benchmark-native postprocess-native \
 	test-all results-all \
-	update-all \
+	update-all full-all \
 	clean help \
-	$(foreach n,$(LINK_COUNTS),run$(n) test$(n) results$(n) update$(n))
+	$(foreach n,$(LINK_COUNTS),run$(n) test$(n) results$(n) update$(n) full$(n))
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 
@@ -127,6 +127,15 @@ results$(1):
 
 update$(1):
 	@$(PYTHON) main.py --links $(1) --update-defaults-from-sweep
+
+full$(1):
+	@$(MAKE) test$(1)
+	@$(MAKE) results$(1)
+	@$(MAKE) update$(1)
+	@$(PYTHON) main.py --prepare-runtime --links $(1)
+	@cmake -S cpp_runtime -B cpp_runtime/build
+	@cmake --build cpp_runtime/build -j4
+	@$(MAKE) run$(1)
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-test-targets,$(n))))
 
@@ -146,6 +155,9 @@ results-all: results1 results2 results3 results4 results5 results6 results7
 	@:
 
 update-all: update1 update2 update3 update4 update5 update6 update7
+	@:
+
+full-all: full1 full2 full3 full4 full5 full6 full7
 	@:
 
 # ── Utility ──────────────────────────────────────────────────────────────────
@@ -176,6 +188,8 @@ help:
 	@printf "  results-all              Analyze sweep results for all link counts\n"
 	@printf "  update1 .. update7       Apply best sweep result as new defaults\n"
 	@printf "  update-all               Apply best sweep results for all link counts\n"
+	@printf "  full1 .. full7           Full pipeline: test -> results -> update -> build -> run\n"
+	@printf "  full-all                 Full pipeline for all link counts\n"
 	@printf "\n"
 	@printf "Utility:\n"
 	@printf "  clean                    Remove build artifacts\n"

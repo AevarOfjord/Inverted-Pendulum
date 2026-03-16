@@ -23,10 +23,9 @@ python3 main.py --links 3 --sweep-control-intervals \
   --sweep-start 5 --sweep-stop 75 --sweep-step 5
 ```
 
-This runs every `(control_interval, horizon)` combination and saves:
+This runs every `(control_interval, horizon, tol_multiplier)` combination as an independent job with a fresh solver and saves:
 - `data/tests/3 Pendulums/control_interval_sweep_summary.csv` — one row per simulation
-- `data/tests/3 Pendulums/010ms/horizon_005/` — trajectory CSV and plots for each run
-- `data/tests/3 Pendulums/010ms/horizon_sweep_comparison.png` — per-interval horizon comparison
+- `data/tests/3 Pendulums/010ms/horizon_005_tol0.1/time_series.csv` — trajectory data for each run
 
 ### Step 2 — Score and Report
 
@@ -45,14 +44,17 @@ This reads the existing CSV, applies hard filters, computes scores, and writes a
 
 ## The Matrix
 
-The default sweep covers:
+The default sweep covers a 3D grid:
 
 | Dimension | Range | Step | Total values |
 |---|---|---|---|
 | Control interval | 10–100 ms | 10 ms | 10 |
 | Prediction horizon | 5–75 | 5 | 15 |
+| KKT tolerance multiplier | 0.1, 1.0, 10.0 | — | 3 |
 
-This gives **150 simulation runs per link count**.
+This gives **450 simulation runs per link count** (10 × 15 × 3).
+
+The tolerance multiplier scales all four HPIPM KKT tolerances together relative to the solver profile's default. A multiplier of 0.1 means 10× tighter tolerances; 10.0 means 10× looser. The default multipliers are configured in `configs/default.toml` under `[sweep.solver_params]`.
 
 ---
 
@@ -126,16 +128,17 @@ Using min-max normalisation means the score is relative to the other feasible ru
 
 ## Output Files
 
-After `make test-results<N>`:
+After `make test-results<N>`, exactly 5 files are generated:
 
 | File | Description |
 |---|---|
-| `data/tests/N Pendulum(s)/control_interval_sweep_summary.csv` | Full results with scores |
-| `data/tests/N Pendulum(s)/control_interval_sweep_summary.md` | Markdown summary with top-10 table |
-| `data/tests/N Pendulum(s)/control_interval_sweep_heatmaps.png` | 4-panel heatmap (convergence, excursion, solve times, score) |
-| `data/tests/N Pendulum(s)/control_interval_sweep_top10_overlay.png` | 4 scatter plots for top-10 configs |
-| `data/tests/N Pendulum(s)/control_interval_sweep_top10_score.png` | Score-metric scatter plots + ranking table |
-| `data/tests/N Pendulum(s)/010ms/summary.csv` | Per-interval CSV with scores filled in |
+| `control_interval_sweep_top10.gif` | Animated GIF of the 10 best-scored runs |
+| `control_interval_sweep_summary.csv` | Full results with scores (one row per simulation) |
+| `control_interval_sweep_summary.md` | Markdown report with recommendation and top-10 table |
+| `control_interval_sweep_top10_metrics.png` | 4-panel scatter: convergence time, max cart pos, max/avg solve time vs horizon for top 10 |
+| `control_interval_sweep_top10_summary.png` | 2-panel scatter (convergence time, P95 solve vs horizon) + ranking table |
+
+All files are written to `data/tests/N Pendulum(s)/`.
 
 ---
 
