@@ -1,75 +1,107 @@
-# N-Link Inverted Pendulum — Nonlinear MPC Swing-Up & Balance
+# N-Link Inverted Pendulum on a Cart
 
-Swing-up and balance control for 1 to 7 linked inverted pendulums on a cart, using nonlinear Model Predictive Control (MPC).
+Nonlinear MPC swing-up and balance for 1 to 7 linked inverted pendulums on a cart, using CasADi for symbolic dynamics, acados for NMPC, and a native C++ runtime for the fast closed-loop path.
 
 <p align="center">
   <img src="data/7 Pendulums/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="600">
 </p>
 
-## What This Does
+## What The Repo Does
 
-A cart on a track applies horizontal force to swing up and balance a chain of linked pendulums — from a single rod all the way to seven links. The controller uses **nonlinear MPC** to plan optimal force trajectories in real time, handling the full nonlinear dynamics (no linearization).
+- Models the full nonlinear cart-pendulum dynamics for 1 to 7 links.
+- Builds acados MPC solvers with a fast SQP_RTI profile for 1 to 3 links and a more conservative SQP profile for 4 to 7 links.
+- Sweeps control interval and horizon over a 2D grid to find the best configuration for each link count.
+- Exports plots, GIFs, CSV trajectories, and markdown sweep reports under `data/` and `data/tests/`.
 
-Every configuration (1–7 links) was systematically tested across a **450-point matrix** — 15 prediction horizons (N = 5 to 75) × 10 control intervals (10 to 100 ms) × 3 KKT tolerance multipliers (0.1×, 1.0×, 10.0×) — to find the best trade-off between convergence speed, solve time, and stability.
+The current sweep is a 2D matrix:
 
-## Results
+- Control interval: `10 ms` to `100 ms` in `10 ms` steps
+- Horizon: `5` to `75` in `5` step increments
+- Total combinations per link count: `150`
 
-| Links | Solver | Best Interval | Best Horizon | Best Tol× | Score Mode | Swing-Up Time | Avg Solve Time |
-|:-----:|:------:|:-------------:|:------------:|:---------:|:----------:|:-------------:|:--------------:|
-| 1 | SQP_RTI | TBD | TBD | TBD | TBD | TBD | TBD |
-| 2 | SQP_RTI | TBD | TBD | TBD | TBD | TBD | TBD |
-| 3 | SQP_RTI | TBD | TBD | TBD | TBD | TBD | TBD |
-| 4 | SQP | TBD | TBD | TBD | TBD | TBD | TBD |
-| 5 | SQP | TBD | TBD | TBD | TBD | TBD | TBD |
-| 6 | SQP | TBD | TBD | TBD | TBD | TBD | TBD |
-| 7 | SQP | TBD | TBD | TBD | TBD | TBD | TBD |
+There is no tolerance-multiplier axis in the current workflow.
 
-`strict` means the winner satisfied both hard filters. `relaxed_max_solve` means ranking only dropped the real-time hard filter. `relaxed_max_solve_and_track` means ranking had to drop both the real-time and track-excursion hard filters to produce a comparison set.
+## Current Recommended Winners
 
-## How It Works
+These values come from the current `data/tests/*/control_interval_sweep_summary.csv` files.
 
-### Two Solver Configurations
+| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 [ms] | Max [ms] | Max \|cart\| [m] | Notes |
+| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | SQP_RTI | `100 ms`, `H=5` | `strict` | 3.300 | 0.252 | 0.438 | 3.703 | 0.490 | Fully strict-feasible with wide real-time margin |
+| 2 | SQP_RTI | `70 ms`, `H=20` | `strict` | 2.660 | 1.422 | 2.096 | 4.401 | 0.710 | Fully strict-feasible |
+| 3 | SQP_RTI | `50 ms`, `H=30` | `strict` | 2.350 | 4.001 | 6.077 | 11.204 | 0.640 | Fully strict-feasible |
+| 4 | SQP | `100 ms`, `H=10` | `strict` | 5.300 | 20.618 | 38.695 | 53.474 | 0.909 | Strict-feasible, but with much less solve-time headroom |
+| 5 | SQP | `70 ms`, `H=25` | `relaxed_max_solve` | 3.010 | 186.404 | 260.522 | 389.223 | 0.888 | In-track and converged, but not real-time safe |
+| 6 | SQP | `70 ms`, `H=25` | `relaxed_max_solve` | 2.940 | 533.864 | 970.962 | 1341.482 | 0.888 | In-track and converged, but far beyond the deadline |
+| 7 | SQP | `80 ms`, `H=25` | `relaxed_max_solve_and_track` | 3.840 | 986.780 | 1654.000 | 1909.040 | 1.360 | Best available converged run, but neither real-time-safe nor in-track |
 
-- **1–3 links** use **SQP_RTI** (Real-Time Iteration) — a single QP iteration per control step. Fast enough for real-time at sub-millisecond solve times.
-- **4–7 links** use **full SQP** with merit-function backtracking and up to 4 iterations per step. The swing-up dynamics become too nonlinear for a single iteration to handle reliably.
+## How Ranking Works
 
-### Sweep Methodology
+Each sweep row is scored only after feasibility filtering.
 
-For each link count, a 3D matrix sweep tests all combinations of control interval (10–100 ms), prediction horizon (N = 5–75), and KKT tolerance multiplier (0.1×, 1.0×, 10.0×). Configs are first hard-filtered:
+1. `strict`
+   Keep successful runs with finite convergence, `max_solve_ms < control_interval_ms`, and `max_cart_excursion_m <= 1.0`.
+2. `relaxed_max_solve`
+   If `strict` yields no candidates, keep successful in-track rows with finite convergence and ignore the deadline filter.
+3. `relaxed_max_solve_and_track`
+   If that still yields no candidates, keep all successful rows with finite convergence and ignore both hard filters.
 
-1. **Hardware feasibility** — max solver time must be less than the control interval
-2. **Track bounds** — max cart excursion must stay within ±1 m (2 m track)
+The final score is:
 
-Feasible configs are then scored as `norm(convergence_time) + norm(p95_solve_time)` (lower is better). If the hardware-feasibility filter would eliminate every successful in-track run for a given link count, the ranking first falls back to the successful in-track set with the max-solve filter relaxed. If that still yields no candidates, it falls back once more to successful runs with finite convergence even if they exceed the track-excursion limit, and the report labels the result accordingly.
+```text
+score = norm(convergence_time_s) + norm(p95_solve_ms)
+```
 
-### Architecture
+Lower is better. The normalization is min-max normalization over the final scored subset only.
 
-- **Python** — MPC setup, CasADi symbolic model building, simulation orchestration, plotting
-- **C++17** — Compiled runtime for high-performance simulation using generated acados solvers
-- **acados** — OCP solver framework with HPIPM as the QP backend
-- **CasADi** — Symbolic differentiation and model formulation
+This is why 5 to 7 links still get ranked outputs even though those winners are not deployable as strict real-time configurations.
 
-## Gallery
+## Workflow
 
-<p align="center">
-  <table>
-    <tr>
-      <td align="center"><img src="data/1 Pendulum/single_inverted_pendulum.gif" width="240"><br><b>1 Link</b></td>
-      <td align="center"><img src="data/2 Pendulums/double_inverted_pendulum.gif" width="240"><br><b>2 Links</b></td>
-    </tr>
-    <tr>
-      <td align="center"><img src="data/3 Pendulums/triple_inverted_pendulum.gif" width="240"><br><b>3 Links</b></td>
-      <td align="center"><img src="data/4 Pendulums/quadruple_inverted_pendulum.gif" width="240"><br><b>4 Links</b></td>
-    </tr>
-    <tr>
-      <td align="center"><img src="data/5 Pendulums/quintuple_inverted_pendulum.gif" width="240"><br><b>5 Links</b></td>
-      <td align="center"><img src="data/6 Pendulums/sextuple_inverted_pendulum.gif" width="240"><br><b>6 Links</b></td>
-    </tr>
-    <tr>
-      <td align="center" colspan="2"><img src="data/7 Pendulums/septuple_inverted_pendulum.gif" width="240"><br><b>7 Links</b></td>
-    </tr>
-  </table>
-</p>
+### 1. Run a sweep
+
+```bash
+make test3
+```
+
+This runs the 150-point control-interval × horizon matrix for 3 links and writes raw trajectories plus `control_interval_sweep_summary.csv` under `data/tests/3 Pendulums/`.
+
+### 2. Score and generate reports
+
+```bash
+make results3
+```
+
+This re-reads the CSV, applies the current ranking pipeline, and writes:
+
+- `control_interval_sweep_summary.md`
+- `control_interval_sweep_top10_metrics.png`
+- `control_interval_sweep_top10_summary.png`
+- `control_interval_sweep_top10.gif`
+
+### 3. Update code defaults if the winner changed
+
+```bash
+make update3
+```
+
+This only patches `template_model.py` when the recommended sweep winner differs from the current default profile for that link count.
+
+### 4. Run the current best scored configuration
+
+```bash
+make run3
+```
+
+`runN` now reads the scored sweep winner from `data/tests/<N Pendulum(s)>/control_interval_sweep_summary.csv` when available.
+
+### 5. Run the native default-runtime path explicitly
+
+```bash
+make run-native3
+```
+
+Use this when you want the plain C++ runtime with the currently prepared default assets rather than the scored sweep winner path.
 
 ## Quick Start
 
@@ -77,114 +109,74 @@ Feasible configs are then scored as `norm(convergence_time) + norm(p95_solve_tim
 
 - Python 3.9+
 - CMake 3.16+
-- A C compiler (gcc/clang)
+- C/C++ compiler
 - Git with submodule support
-
-### Platform Notes
-
-- macOS: install OpenMP first with `brew install libomp` before running `make install`.
-- Linux: OpenMP is usually available through the system compiler toolchain; if not, install your distro's OpenMP runtime/development package.
+- On macOS: `brew install libomp`
 
 ### Installation
 
 ```bash
-# Clone with submodules
 git clone --recurse-submodules https://github.com/AevarOfjord/Inverted-Pendulum.git
 cd Inverted-Pendulum
 
-# Set up Python environment
 make install
-
-# Activate the virtual environment for direct Python commands
 source .venv/bin/activate
-
-# Build the native runtime (generates solver code for all link counts automatically)
 make build-native
 ```
 
-### Run a Simulation
+### Common Commands
 
 ```bash
-# Run the C++ runtime for 3 links and post-process results
-make run-3
+make run1            # run the scored sweep winner for 1 link
+make run-native1     # run the native default-runtime path for 1 link
+make test1           # execute the 150-point sweep
+make results1        # regenerate sweep reports from existing CSVs
+make update1         # patch template defaults if the winner changed
 
-# Or pick the link count interactively
-make run
-
-# Run all link counts sequentially
-make run-all
-```
-
-### Troubleshooting
-
-- If CMake reports that `acados/build/CMakeCache.txt` or `cpp_runtime/build/CMakeCache.txt` was created from a different source directory, remove the stale build directory and reconfigure:
-
-```bash
-make clean
-make install
-```
-
-### Run Control-Interval Matrix Sweeps
-
-```bash
-# Step 1: run all 450 simulations (saves raw trajectory data)
-make test3
-
-# Step 2: score results and generate top-10 outputs
-make test-results3
-
-# Run sweep + analysis for all link counts at once
 make test-all
-
-# Or just re-analyze already-completed sweeps
-make test-results-all
-
-# Or run with custom ranges
-python3 main.py --links 3 --sweep-control-intervals \
-  --control-interval-start-ms 10 --control-interval-stop-ms 100 --control-interval-step-ms 10 \
-  --sweep-start 5 --sweep-stop 75 --sweep-step 5
-python3 main.py --links 3 --analyze-sweep-results
+make results-all
+make update-all
 ```
-
-Matrix sweep outputs are written to `data/tests/<N Pendulum(s)>/`: the scored CSV, markdown report, top-10 animated GIF, a 4-panel metrics plot, and a 2-panel summary with ranking table. Per-run trajectory CSVs are stored under `{ci}ms/horizon_{h}_tol{m}/`.
 
 ## Make Targets
 
 | Target | Description |
-| ------ | ----------- |
-| `install` | Set up venv and build acados |
-| `build-acados-openmp` | Build acados with OpenMP (default) |
-| `build-acados-no-openmp` | Build acados without OpenMP |
-| `prepare-runtime-all` | Generate C++ solver code for all link counts |
-| `build-native` | Build C++ runtime (runs `prepare-runtime-all` first) |
-| `run` | Interactive: pick link count and run |
-| `run-1` … `run-7` | Run specific link count |
-| `run-all` | Run all link counts sequentially |
-| `benchmark-native` | Time the C++ runtime (interactive) |
-| `postprocess-native` | Re-run postprocessing only (interactive) |
-| `test1` … `test7` | Run parameter sweep for specific link count |
-| `test-all` | Run sweep for all link counts, then analyze |
-| `test-results1` … `test-results7` | Analyze sweep results for specific link count |
-| `test-results-all` | Analyze sweep results for all link counts |
-| `clean` | Remove build artifacts |
-| `help` | Print this target list in the terminal |
+| --- | --- |
+| `install` | Create `.venv`, install Python dependencies, build acados |
+| `build-native` | Generate runtime assets for all link counts and build the C++ runtime |
+| `run1` … `run7` | Run one scored sweep winner when available |
+| `run-native1` … `run-native7` | Run the native C++ runtime with the prepared default runtime config |
+| `test1` … `test7` | Run the 150-combination control-interval × horizon sweep |
+| `results1` … `results7` | Re-score an existing sweep and regenerate markdown/plots/GIFs |
+| `update1` … `update7` | Apply the recommended sweep winner to `template_model.py` if it changed |
+| `test-all` | Run every sweep, then run `results-all` |
+| `results-all` | Re-score all existing sweep CSVs |
+| `update-all` | Apply best sweep defaults for all supported link counts |
+| `full1` … `full7` | Sweep → results → update → rebuild runtime → run |
+| `help` | Print the target list |
 
-## Project Structure
+## Project Layout
 
+```text
+main.py                  CLI, single-run execution, sweep orchestration
+template_model.py        N-link dynamics and per-link default profiles
+template_mpc.py          acados OCP setup and solver profiles
+template_simulator.py    Python-side integrator wrapper
+scoring.py               strict/relaxed sweep ranking logic
+visualization/           plots, GIF layouts, markdown report generation
+cpp_runtime/             native C++ closed-loop runtime
+data/                    best-run outputs
+data/tests/              sweep CSVs, plots, GIFs, markdown summaries
 ```
-├── main.py                  # Entry point: CLI, simulation, plotting, animation
-├── template_model.py        # N-link pendulum dynamics model (CasADi)
-├── template_mpc.py          # MPC controller setup (acados OCP)
-├── template_simulator.py    # CasADi integrator wrapper
-├── Makefile                 # Build and run targets
-├── requirements.txt         # Python dependencies
-├── cpp_runtime/
-│   ├── src/pendulum_runtime.cpp  # High-performance C++ simulation
-│   └── CMakeLists.txt
-├── acados/                  # acados framework (git submodule)
-└── data/
-    └── {1..7} Pendulum(s)/  # Best-run GIFs, plots, and trajectory data
-```
+
+## Related Docs
+
+- [Sweep methodology](docs/sweep_methodology.md)
+- [Current sweep results](docs/sweep_results.md)
+- [Solver design](docs/solver_design.md)
+- [Hardware deployment notes](docs/hardware_deployment.md)
+- [Extending to more links](docs/extending.md)
+- [Rotary pendulum variant](rotary_pendulum/README.md)
 
 ## License
 

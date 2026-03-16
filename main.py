@@ -204,6 +204,11 @@ def parse_args() -> argparse.Namespace:
         help="Update template_model.py profile defaults (n_horizon, t_step, simulation_steps) with the best sweep result.",
     )
     parser.add_argument(
+        "--run-best-from-sweep",
+        action="store_true",
+        help="Run a single closed-loop simulation using the scored sweep winner for this link count when available.",
+    )
+    parser.add_argument(
         "--sweep-start",
         type=int,
         default=int(sweep_cfg.get("horizon_start", 5)),
@@ -1055,6 +1060,59 @@ def update_defaults_from_sweep(
     prepare_runtime_assets(n_links)
 
 
+def get_best_sweep_parameters(
+    n_links: int,
+    sweep_output_directory: Path = None,
+) -> Tuple[Dict[str, Any], Dict[str, Any] | None]:
+    """Return runtime parameters for the scored sweep winner, or defaults if unavailable."""
+    sweep_root = get_control_interval_sweep_output_directory(n_links, output_directory=sweep_output_directory)
+    summary_csv = sweep_root / "control_interval_sweep_summary.csv"
+    if not summary_csv.exists():
+        return build_runtime_parameters(n_links), None
+
+    rows: List[Dict[str, Any]] = []
+    with summary_csv.open(newline="") as csv_file:
+        for raw in csv.DictReader(csv_file):
+            row: Dict[str, Any] = dict(raw)
+            row["score"] = float("nan")
+            rows.append(row)
+
+    scoring_metadata = compute_control_interval_score(rows)
+    best = scoring_metadata.get("recommended_row")
+    if best is None:
+        return build_runtime_parameters(n_links), None
+
+    params = build_runtime_parameters(
+        n_links,
+        horizon_override=int(best["horizon"]),
+        control_interval_override_s=float(best["control_interval_s"]),
+    )
+    return params, best
+
+
+def run_best_from_sweep(n_links: int, output_directory: Path = None) -> None:
+    """Run one closed-loop simulation using the scored sweep winner when available."""
+    params, best = get_best_sweep_parameters(n_links)
+    if best is not None:
+        print(
+            "Using scored sweep winner: "
+            f"CI={int(best['control_interval_ms'])} ms, "
+            f"H={int(best['horizon'])}, "
+            f"score={float(best['score']):.3f}"
+        )
+    else:
+        print("No scored sweep winner found; using current default profile.")
+
+    resolved_output_directory = output_directory if output_directory is not None else get_output_directory(params)
+    execute_closed_loop(
+        params=params,
+        output_directory=resolved_output_directory,
+        save_visuals=True,
+        print_steps=True,
+        print_summary=True,
+    )
+
+
 def sweep_horizons(
     n_links: int,
     start: int,
@@ -1175,6 +1233,8 @@ if __name__ == "__main__":
     arguments = parse_args()
     if arguments.prepare_runtime:
         prepare_runtime_assets(arguments.links)
+    elif arguments.run_best_from_sweep:
+        run_best_from_sweep(arguments.links, output_directory=arguments.output_dir)
     elif arguments.postprocess_only:
         postprocess_saved_csv(arguments.links, csv_path=arguments.csv, output_directory=arguments.output_dir)
     elif arguments.update_defaults_from_sweep:

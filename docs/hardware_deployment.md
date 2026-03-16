@@ -1,128 +1,115 @@
-# Hardware Deployment
+# Hardware Deployment Notes
 
-## What "Real-Time Safe" Means
+## What Real-Time Safe Means
 
-An MPC controller is **real-time safe** when every solver call completes before the next control step must begin. If the solver takes longer than the control interval, the new state is stale — the system moved while you were computing — and the applied force corresponds to a solution that was computed for the wrong state. In the worst case this causes instability.
+A run is real-time safe when:
 
-The condition is:
-
-```
-max_solve_time < control_interval
+```text
+max_solve_ms < control_interval_ms
 ```
 
-The max solve time (worst case across all steps in the run) is used, not the average, because a single slow solve during the critical swing-up phase is enough to cause failure.
+The strict sweep ranking uses worst-case solve time, not average solve time, because a single late solve is enough to miss a control deadline.
 
-### Real-time safety by link count
+## Current Recommended Profiles
 
-| Links | Solver | Typical avg solve | Typical max solve | Real-time safe at 50 ms? |
-|:-----:|:------:|:-----------------:|:-----------------:|:------------------------:|
-| 1 | SQP_RTI | ~0.7 ms | ~2 ms | Yes |
-| 2 | SQP_RTI | ~1.2 ms | ~4 ms | Yes |
-| 3 | SQP_RTI | ~2.3 ms | ~8 ms | Yes |
-| 4 | SQP | ~17 ms | ~60 ms | Marginal |
-| 5 | SQP | ~48 ms | ~150 ms | No |
-| 6 | SQP | ~112 ms | ~300 ms | No |
-| 7 | SQP | ~343 ms | ~600 ms | No |
+These are the current recommended sweep winners and whether they are deployable under the strict deadline rule.
 
----
+| Links | Winner | Mode | Max solve [ms] | Deadline [ms] | Real-time safe? |
+| ---: | --- | --- | ---: | ---: | --- |
+| 1 | `100 ms`, `H=5` | `strict` | 3.703 | 100 | yes |
+| 2 | `70 ms`, `H=20` | `strict` | 4.401 | 70 | yes |
+| 3 | `50 ms`, `H=30` | `strict` | 11.204 | 50 | yes |
+| 4 | `100 ms`, `H=10` | `strict` | 53.474 | 100 | yes |
+| 5 | `70 ms`, `H=25` | `relaxed_max_solve` | 389.223 | 70 | no |
+| 6 | `70 ms`, `H=25` | `relaxed_max_solve` | 1341.482 | 70 | no |
+| 7 | `80 ms`, `H=25` | `relaxed_max_solve_and_track` | 1909.040 | 80 | no |
 
-## 1–3 Links: Hardware-Feasible at Short Intervals
+## Practical Reading
 
-The SQP_RTI solver (single iteration, fixed step) completes in under 10 ms worst-case for 1–3 links. Control intervals of 20–50 ms are comfortably achievable on a standard embedded processor (ARM Cortex-A72 class or above).
+### 1 to 3 links
 
-**Requirements:**
-- Any Linux-capable processor running at ≥ 1 GHz
-- acados compiled for the target architecture (ARM, x86, RISC-V)
-- Real-time OS or RT-preempt kernel patch to bound scheduling jitter
+These are the easy deployment cases:
 
-**Latency budget:**
-```
-control_interval = solver_time + state_read + force_write + scheduling_margin
-```
-For 3 links at a 30 ms control interval with ~8 ms max solve, ~20 ms remains for communication and scheduling.
+- SQP_RTI stays comfortably inside the deadline
+- the sweep still has many strict-feasible rows
+- the native runtime is a realistic hardware path
 
----
+### 4 links
 
-## 4 Links: Achievable with Care
+4 links is still deployable in the current sweep, but with much less margin. The winner is strict-feasible only because the control interval is long enough at `100 ms`.
 
-The full SQP solver takes up to ~60 ms worst-case for 4 links. Real-time feasibility requires:
+### 5 to 7 links
 
-1. **Longer control interval** — 70–100 ms intervals provide enough headroom for worst-case solves
-2. **Dedicated core** — Pin the solver process to an isolated CPU core to prevent OS jitter from pushing a 50 ms solve past the deadline
-3. **Warm-starting discipline** — The `reset_full_guess_on_failure` option discards the warm-start guess when a solve fails; this can cause one-step latency spikes but prevents runaway divergence
+The current winners are not hardware-ready:
 
-The sweep results show that a 70–100 ms control interval with horizon N=20 reliably satisfies the hardware filter for 4 links.
+- 5 and 6 links need `relaxed_max_solve`
+- 7 links needs `relaxed_max_solve_and_track`
 
----
+Those results are still useful for:
 
-## 5–7 Links: Not Real-Time at Standard Control Rates
+- comparing controller quality
+- generating plots and GIFs
+- selecting a “best available” simulation profile
 
-For 5–7 links, max solve times reach 150–600 ms. Bridging the gap to real-time hardware requires one or more of the following:
+but not for claiming real-time deployment readiness.
 
-### Option 1 — Longer control interval
+## Runtime Paths
 
-Increase the control interval to match the solver's max time:
+This repo has two run paths:
 
-| Links | Required control interval | Trade-off |
-|:-----:|:-------------------------:|-----------|
-| 5 | ~200 ms | Controller feels sluggish; balance phase is affected less than swing-up |
-| 6 | ~400 ms | System dynamics change significantly between steps — stability margins shrink |
-| 7 | ~700 ms | Borderline unstable for a pure MPC approach at this sample rate |
+### `make runN`
 
-At 700 ms, the pendulum moves roughly 10–15° between control updates, which is large relative to the stability basin of the upright equilibrium.
+Runs the scored sweep winner when a sweep summary exists.
 
-### Option 2 — Faster hardware
+Use this for:
 
-A server-class CPU (AMD EPYC, Intel Xeon) or FPGA-accelerated QP solver can reduce solve times by 3–10×. Combined with a BLAS library tuned for the target architecture, 7-link real-time at 100 ms intervals may be achievable.
+- normal simulation workflows
+- reproducing the current recommended result
+- postprocessing the best-ranked configuration
 
-### Option 3 — Solver warm-starting and horizon reduction
+### `make run-nativeN`
 
-Reducing the prediction horizon from N=40 to N=15–20 cuts solve time roughly in proportion to `N²` (due to the condensing step). At N=15 the 7-link solver may be sub-200 ms, but convergence time worsens — the planner cannot see far enough ahead to plan an efficient swing-up.
+Runs the native C++ runtime with the prepared default runtime configuration, then postprocesses that output.
 
-### Option 4 — Asynchronous MPC
+Use this when you want to evaluate the current compiled default profile directly.
 
-Run the solver in a separate thread at its natural rate. The actuation loop runs at a fixed rate and applies the most recently computed solution. This is called "time-triggered" or "asynchronous MPC". It decouples the control rate from the solver rate at the cost of some suboptimality. For 5–7 links this is the most practical path to hardware deployment.
+## Native Runtime
 
----
+The native C++ runtime in [cpp_runtime/src/pendulum_runtime.cpp](../cpp_runtime/src/pendulum_runtime.cpp):
 
-## The C++ Runtime
+- loads the generated acados solver shared library directly
+- avoids Python loop overhead
+- is the correct path for timing-sensitive execution
 
-For maximum performance, the project includes a native C++ runtime (`cpp_runtime/`) that:
-
-- Loads the pre-compiled acados solver shared library directly (no Python overhead)
-- Runs the simulation loop in C++ with microsecond-resolution timing
-- Avoids Python GIL and garbage collection jitter
-
-The C++ runtime is the recommended path for any hardware deployment. Use Python only for prototyping, parameter tuning, and post-processing.
-
-To build and run:
+Build it with:
 
 ```bash
 make build-native
-make run-4
 ```
 
-The solver shared library (`.dylib`/`.so`) is generated by acados during `--prepare-runtime` and loaded at runtime.
+Then run:
 
----
+```bash
+make run-native4
+```
 
-## Platform Requirements
+## What Would Need To Improve For 5 To 7 Links
 
-| Component | Minimum | Recommended |
-|---|---|---|
-| OS | Linux (any), macOS | Linux with RT-preempt |
-| CPU | x86-64 or ARM64 | Dedicated isolated core |
-| Compiler | GCC 9 / Clang 12 | GCC 12+ with `-O3 -march=native` |
-| CMake | 3.16+ | 3.22+ |
-| OpenMP | Optional | Required for multi-thread QP |
-| RAM | 256 MB | 1 GB (for full 7-link model) |
+The current bottlenecks are:
 
----
+- worst-case SQP solve spikes
+- aggressive swing-up track usage
+- the difficulty of keeping the solver both fast and robust as link count increases
 
-## Source
+Likely improvement paths are:
 
-C++ runtime: [`cpp_runtime/src/pendulum_runtime.cpp`](../cpp_runtime/src/pendulum_runtime.cpp)
+- longer control intervals
+- reduced horizon for a latency-first deployment profile
+- stronger hardware
+- asynchronous MPC rather than strict one-solve-per-step timing
 
-Solver profile selection: [`template_mpc.py`](../template_mpc.py) — function `_solver_profile()`
+## Related Docs
 
-Timing benchmark: `make benchmark-native`
+- [Current sweep results](sweep_results.md)
+- [Sweep methodology](sweep_methodology.md)
+- [Solver design](solver_design.md)

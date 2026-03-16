@@ -1,201 +1,144 @@
-# Extending the Controller
+# Extending The Controller
 
-## Adding a New Link Count
+## Adding A New Link Count
 
-The controller currently supports 1–7 links. Adding link count N requires changes in four places.
+The current project supports 1 to 7 links. Adding an 8th link means updating the model, solver profile, CLI validation, and Make targets so the new case participates in the same sweep and run pipeline as the existing ones.
 
-### 1. Physical parameters — `template_model.py`
+## 1. Add The Physical Profile In `template_model.py`
 
-Add a new entry to the `profiles` dictionary in `_get_profile_overrides()`. Every key must be present:
+Add a new profile entry in `_get_profile_overrides()` with:
 
-```python
-profiles: Dict[int, Dict[str, Any]] = {
-    # ... existing entries ...
-    8: {
-        "link_masses": BASE_LINK_MASSES[:8].copy(),   # must define BASE_LINK_MASSES for index 7
-        "link_lengths": BASE_LINK_LENGTHS[:8].copy(), # same
-        "joint_damping": np.array([0.030, 0.025, 0.020, 0.018, 0.016, 0.014, 0.012, 0.010], dtype=float),
-        "n_horizon": 40,
-        "simulation_steps": 400,
-        "force_limit": 130.0,
-        "cart_position_limit": 2.2,
-        "cart_velocity_limit": 13.0,
-        "angular_velocity_limit": 40.0,
-        # stage weights
-        "w_energy_stage": 40.0,
-        "w_upright_stage": 5.5,
-        "w_angular_velocity_stage": 0.20,
-        "w_cart_position_stage": 0.75,
-        "w_cart_velocity_stage": 0.20,
-        # terminal weights
-        "w_energy_terminal": 20.0,
-        "w_upright_terminal": 70.0,
-        "w_angular_velocity_terminal": 4.2,
-        "w_cart_position_terminal": 7.5,
-        "w_cart_velocity_terminal": 2.0,
-        "system_label": "Octuple Inverted Pendulum on a Cart",
-        "gif_filename": "octuple_inverted_pendulum.gif",
-        "initial_theta": np.array([...], dtype=float),  # 8 angles near π
-    },
-}
-```
+- `link_masses`
+- `link_lengths`
+- `joint_damping`
+- `n_horizon`
+- `t_step`
+- `simulation_steps`
+- state and input limits
+- weight values
+- labels / filenames
+- `initial_theta`
 
-Also extend `BASE_LINK_LENGTHS` and `BASE_LINK_MASSES` arrays at the top of the file to include indices for the new links.
+Also extend the base mass and length arrays if the new link count needs additional entries.
 
-### Weight tuning guidance
+Keep the profile internally consistent:
 
-Weights increase roughly linearly with link count. As a starting point, extrapolate from the existing progression:
+- `simulation_steps * t_step` should still cover the full run duration you want.
+- `cart_position_limit` should match the physical assumptions you want to enforce.
 
-| Weight | Per-link increment (approx) |
-|---|---|
-| `w_energy_stage` | +4 per link |
-| `w_upright_stage` | +0.5 per link |
-| `w_upright_terminal` | +6 per link |
-| `w_energy_terminal` | +2 per link |
+## 2. Extend The Solver Profile In `template_mpc.py`
 
-After the first run, adjust `w_energy_stage` up if swing-up fails to start, and `w_upright_terminal` up if balance is unstable.
+`_solver_profile()` currently supports 1 to 7 links only.
 
-### Initial angles
+- 1 to 3 links use `SQP_RTI`
+- 4 to 7 links use full `SQP` with link-count-dependent `nlp_solver_max_iter`, `tol`, and `qp_solver_iter_max`
 
-Angles near `π` (hanging) with small alternating perturbations to break symmetry work well:
-```python
-"initial_theta": np.array([np.pi - 0.22, np.pi + 0.13, np.pi - 0.10, np.pi + 0.08,
-                            np.pi - 0.06, np.pi + 0.04, np.pi - 0.03, np.pi + 0.02], dtype=float)
-```
+If you add 8 links, decide whether it should stay on the 4 to 7 style SQP branch or whether it needs an even more conservative profile.
 
----
+The current full-SQP scaling is:
 
-### 2. Solver profile — `template_mpc.py`
+| Links | `nlp_solver_max_iter` | `tol` | `qp_solver_iter_max` |
+| ---: | ---: | ---: | ---: |
+| 4 | 4 | `1e-4` | 400 |
+| 5 | 6 | `5e-4` | 500 |
+| 6 | 8 | `1e-3` | 600 |
+| 7 | 8 | `1e-3` | 600 |
 
-The `_solver_profile()` function hardcodes the boundary at 4 links and only accepts 1–7. Update the guard:
+An 8-link case will probably need to start at least this conservatively.
 
-```python
-def _solver_profile(n_links: int) -> Dict[str, Any]:
-    if n_links <= 3:
-        return { ... }  # SQP_RTI profile — unchanged
+## 3. Extend CLI Validation In `main.py`
 
-    if 4 <= n_links <= 8:   # extend upper bound
-        return { ... }      # Full SQP profile — unchanged or tighten further
+`--links` is validated in `parse_args()`. Add the new link count there so:
 
-    raise ValueError(f"Unsupported pendulum count for solver profile: {n_links}.")
-```
+- single runs
+- sweeps
+- results generation
+- default updates
+- runtime preparation
 
-For 8+ links, the full SQP profile already uses the most conservative settings. You may need to increase `nlp_solver_max_iter` (e.g., to 6) or `qp_solver_iter_max` (e.g., to 600) if the solver fails to converge. Be aware that each additional iteration adds to solve time.
+all accept the new case.
 
-### 3. CLI argument validation — `main.py`
+## 4. Update The Makefile
 
-The `--links` argument uses `choices=(1, 2, 3, 4, 5, 6, 7)`. Add 8 to the tuple:
+Add the new link count to `LINK_COUNTS` in [Makefile](../Makefile).
 
-```python
-parser.add_argument(
-    "--links",
-    type=int,
-    choices=(1, 2, 3, 4, 5, 6, 7, 8),
-    ...
-)
-```
+That automatically expands:
 
-### 4. Makefile targets
+- `runN`
+- `run-nativeN`
+- `testN`
+- `resultsN`
+- `updateN`
+- `fullN`
 
-The `run-N`, `testN`, and `test-resultsN` targets are all generated automatically via `foreach` loops. To include link count 8, update the `LINK_COUNTS` variable at the top of the Makefile:
+Also update `TEST_SWEEP_TOTAL_ALL`, which is currently hardcoded around the number of supported link counts.
 
-```makefile
-LINK_COUNTS := 1 2 3 4 5 6 7 8
-```
+## 5. Keep The Track Limit Consistent
 
-This automatically generates `run-8`, `test8`, `test-results8`, adds them to `.PHONY`, and includes them in `run-all`, `test-all`, and `test-results-all`. No further Makefile changes are needed.
+The sweep filter uses `TRACK_HALF_LENGTH_M` from [constants.py](../constants.py).
 
-Also update `TEST_SWEEP_TOTAL_ALL` if you rely on the total count display — it currently hardcodes `* 7`; change to `* 8`.
+The OCP constraint uses `cart_position_limit` from the per-link profile in [template_model.py](../template_model.py).
 
----
+If you change the physical track assumptions, update both so:
 
-## Changing the Solver Profile Boundary
+- scoring uses the correct track bound
+- the solver enforces the same bound you think you are ranking against
 
-The 4-link boundary between SQP_RTI and full SQP exists because HPIPM MINSTEP failures appear reliably at 4+ links during swing-up. If you have a reason to move this boundary (e.g., you have a hardware constraint that requires RTI even for 4 links, or you find that 3-link swing-up needs more robustness), change the condition in `_solver_profile()`:
+## 6. Adjust The Sweep Range If Needed
 
-```python
-if n_links <= 3:   # change to <= 2 or <= 4 as needed
-    return { ... }  # SQP_RTI
-```
+The default sweep is:
 
-If you extend RTI to 4 links, expect to tune `levenberg_marquardt` and `qp_solver_iter_max` carefully — the MINSTEP failure mode is likely to reappear during swing-up.
+- control interval: `10 ms` to `100 ms`
+- horizon: `5` to `75`
+- total: `150` runs
 
----
-
-## Changing the Track Length
-
-The track half-length hard filter is defined as a constant in `main.py`:
-
-```python
-TRACK_HALF_LENGTH_M = 1.0
-```
-
-If you change the track, update this value. The cart position constraint in the OCP is separately controlled by `cart_position_limit` in the per-configuration parameters in `template_model.py`. These should be kept consistent — `cart_position_limit` sets the MPC constraint, `TRACK_HALF_LENGTH_M` sets the sweep filter threshold.
-
----
-
-## Adjusting Sweep Ranges
-
-The default sweep (10–100 ms control interval, N=5–75, step 5, tolerance multipliers 0.1×/1.0×/10.0×) can be overridden. Control interval and horizon ranges are set on the command line:
+Override it from the CLI when bringing up a harder system:
 
 ```bash
-python3 main.py --links 5 --sweep-control-intervals \
+./.venv/bin/python main.py --links 8 --sweep-control-intervals \
   --control-interval-start-ms 50 \
   --control-interval-stop-ms 200 \
-  --control-interval-step-ms 25 \
+  --control-interval-step-ms 10 \
   --sweep-start 10 \
-  --sweep-stop 60 \
+  --sweep-stop 80 \
   --sweep-step 5
 ```
 
-Tolerance multipliers are configured in `configs/default.toml` under `[sweep.solver_params]`:
+There is no tolerance-multiplier sweep to configure anymore.
 
-```toml
-tol_multipliers = [0.1, 1.0, 10.0]
+## 7. Update Scoring Only In `scoring.py`
+
+Control-interval sweep ranking is now centralized in [scoring.py](../scoring.py), not `main.py`.
+
+If you want to change:
+
+- strict feasibility rules
+- fallback behavior
+- score formula
+- plot/report title suffixes
+
+edit `compute_control_interval_score()` and its helpers in that file.
+
+## 8. Recommended Bring-Up Sequence
+
+For a new link count:
+
+```bash
+make test8
+make results8
+make update8
+make run8
 ```
 
-Set to `[1.0]` to disable tolerance sweeping and reduce the matrix to 150 points. Each multiplier scales all four HPIPM KKT tolerances together relative to the solver profile's default.
+During early bring-up it is often safer to:
 
-For 8-link systems, expect solve times to make most short control intervals infeasible. Start with a sweep range of 100–500 ms.
+1. use a reduced sweep range
+2. inspect `data/tests/8 Pendulums/control_interval_sweep_summary.csv`
+3. confirm whether any row is `strict`
+4. only then accept the recommended winner as a default
 
----
+## Related Docs
 
-## Adding a New Metric to the Score
-
-The scoring function in `main.py` computes:
-
-```python
-score = norm(convergence_time_s) + norm(p95_solve_ms)
-```
-
-By default, `compute_control_interval_score()` scores only strict-feasible rows. If that set is empty, it first falls back to successful in-track rows with the max-solve hard filter relaxed. If that still produces no candidates, it falls back once more to successful rows with finite convergence even if they exceed the track-excursion limit.
-
-To add a third metric, extend `compute_control_interval_score()`:
-
-```python
-# Example: add average solve time with half the weight of the other two
-avg_vals = np.array([float(r["avg_solve_ms"]) for r in feasible])
-avg_range = float(avg_vals.max() - avg_vals.min())
-
-for row, cv, pv, av in zip(feasible, conv_vals, p95_vals, avg_vals):
-    norm_conv = (cv - conv_vals.min()) / conv_range if conv_range > 0 else 0.0
-    norm_p95  = (pv - p95_vals.min()) / p95_range  if p95_range  > 0 else 0.0
-    norm_avg  = (av - avg_vals.min()) / avg_range   if avg_range  > 0 else 0.0
-    row["score"] = float(norm_conv + norm_p95 + 0.5 * norm_avg)
-```
-
-Bump `cache_version` in `_solver_signature()` in `template_mpc.py` if you change any solver parameters, to invalidate the cached compiled solver.
-
----
-
-## Source
-
-Physical parameters: [`template_model.py`](../template_model.py) — `_get_profile_overrides()`, `BASE_LINK_LENGTHS`, `BASE_LINK_MASSES`
-
-Solver profiles: [`template_mpc.py`](../template_mpc.py) — `_solver_profile()`
-
-Sweep scoring: [`main.py`](../main.py) — `compute_control_interval_score()`
-
-CLI: [`main.py`](../main.py) — `parse_args()`
-
-Build: [`Makefile`](../Makefile)
+- [Sweep methodology](sweep_methodology.md)
+- [Solver design](solver_design.md)
+- [Hardware deployment](hardware_deployment.md)

@@ -43,7 +43,7 @@ CMAKE_CACHE_RESET = \
 	test-all results-all \
 	update-all full-all \
 	clean help \
-	$(foreach n,$(LINK_COUNTS),run$(n) test$(n) results$(n) update$(n) full$(n))
+	$(foreach n,$(LINK_COUNTS),run$(n) run-native$(n) test$(n) results$(n) update$(n) full$(n))
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 
@@ -96,6 +96,9 @@ build-native: prepare-runtime-all
 
 define make-run-target
 run$(1):
+	@$(PYTHON) main.py --links $(1) --run-best-from-sweep
+
+run-native$(1):
 	@$(CPP_RUNTIME_BIN) --links $(1)
 	@$(PYTHON) main.py --postprocess-only --links $(1)
 endef
@@ -174,7 +177,8 @@ help:
 	@printf "  build-native             Build C++ runtime (runs prepare-runtime-all)\n"
 	@printf "\n"
 	@printf "Run:\n"
-	@printf "  run1 .. run7             Run specific link count\n"
+	@printf "  run1 .. run7             Run scored sweep winner when available\n"
+	@printf "  run-native1 .. run-native7 Run native C++ runtime with default runtime config\n"
 	@printf "  run-all                  Run all link counts sequentially\n"
 	@printf "\n"
 	@printf "Benchmark:\n"
