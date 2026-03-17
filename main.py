@@ -51,8 +51,6 @@ from constants import (
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
     FIG_SIZE_ANIMATION,
     FIG_SIZE_DIAGNOSTIC,
-    FIG_SIZE_HEATMAP,
-    FIG_SIZE_HORIZON_SWEEP,
     FIG_SIZE_SCORE,
     FIG_SIZE_TIMING,
     FIG_SIZE_TOP10,
@@ -73,10 +71,7 @@ from metrics import (
 from io_csv import load_time_series_csv, save_sweep_summary_csv, save_time_series_csv
 from scoring import (
     compute_control_interval_score,
-    get_sorted_scored_rows as _get_sorted_scored_rows,
     get_top_rows as get_top_control_interval_rows,
-    get_no_scored_rows_message as _get_no_scored_rows_message,
-    get_plot_title_suffix as _get_control_interval_plot_title_suffix,
 )
 from visualization.plots import (
     animate_closed_loop,
@@ -92,7 +87,6 @@ from visualization.sweep_plots import (
 )
 from visualization.reports import (
     save_control_interval_sweep_summary_markdown,
-    save_sweep_summary_markdown,
 )
 
 
@@ -182,11 +176,6 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help="Override the default NMPC horizon for the current run.",
-    )
-    parser.add_argument(
-        "--sweep-horizons",
-        action="store_true",
-        help="Run a horizon sweep for the selected link count instead of a single closed-loop simulation.",
     )
     parser.add_argument(
         "--sweep-control-intervals",
@@ -1113,109 +1102,6 @@ def run_best_from_sweep(n_links: int, output_directory: Path = None) -> None:
     )
 
 
-def sweep_horizons(
-    n_links: int,
-    start: int,
-    stop: int,
-    step: int,
-    output_directory: Path = None,
-) -> None:
-    """Run a closed-loop sweep over several horizon lengths."""
-    if step <= 0:
-        raise ValueError("--sweep-step must be positive.")
-    if stop < start:
-        raise ValueError("--sweep-stop must be greater than or equal to --sweep-start.")
-
-    sweep_root = get_sweep_output_directory(n_links, output_directory=output_directory)
-    horizons = list(range(int(start), int(stop) + 1, int(step)))
-    summary_rows: List[Dict[str, Any]] = []
-
-    print(f"Horizon sweep for {n_links} link(s): {horizons}")
-    print(f"Saving sweep outputs under: {sweep_root}")
-
-    for horizon in horizons:
-        params = build_runtime_parameters(n_links, horizon_override=horizon)
-        run_output_dir = sweep_root / f"horizon_{horizon:03d}"
-        print(f"\n=== Horizon {horizon} ===")
-        try:
-            result = execute_closed_loop(
-                params=params,
-                output_directory=run_output_dir,
-                save_visuals=False,
-                print_steps=False,
-                print_summary=True,
-            )
-            summary_rows.append(
-                {
-                    "horizon": horizon,
-                    "status": "success",
-                    "csv_path": str(result["csv_path"]),
-                    "converged": result["convergence_metrics"]["converged"],
-                    "convergence_time_s": result["convergence_metrics"]["convergence_time_s"],
-                    "max_wrapped_angle_rad": result["final_metrics"]["max_wrapped_angle_rad"],
-                    "max_angular_rate_rad_s": result["final_metrics"]["max_angular_rate_rad_s"],
-                    "max_cart_position_m": result["final_metrics"]["max_cart_position_m"],
-                    "max_cart_excursion_m": result["trajectory_metrics"]["max_cart_excursion_m"],
-                    "avg_solve_ms": result["timing_metrics"]["avg_ms"],
-                    "median_solve_ms": result["timing_metrics"]["median_ms"],
-                    "p95_solve_ms": result["timing_metrics"]["p95_ms"],
-                    "p99_solve_ms": result["timing_metrics"]["p99_ms"],
-                    "max_solve_ms": result["timing_metrics"]["max_ms"],
-                    "deadline_ms": result["timing_metrics"]["deadline_ms"],
-                    "missed_deadlines": result["timing_metrics"]["missed_deadlines"],
-                    "real_time_safe": int(result["timing_metrics"]["real_time_safe"]),
-                    "error_message": "",
-                }
-            )
-        except Exception as exc:
-            print(f"Horizon {horizon} failed: {exc}")
-            deadline_ms = _s_to_ms(float(build_runtime_parameters(n_links, horizon_override=horizon)["t_step"]))
-            summary_rows.append(
-                {
-                    "horizon": horizon,
-                    "status": "failed",
-                    "csv_path": "",
-                    "converged": 0,
-                    "convergence_time_s": float("nan"),
-                    "max_wrapped_angle_rad": float("nan"),
-                    "max_angular_rate_rad_s": float("nan"),
-                    "max_cart_position_m": float("nan"),
-                    "max_cart_excursion_m": float("nan"),
-                    "avg_solve_ms": float("nan"),
-                    "median_solve_ms": float("nan"),
-                    "p95_solve_ms": float("nan"),
-                    "p99_solve_ms": float("nan"),
-                    "max_solve_ms": float("nan"),
-                    "deadline_ms": deadline_ms,
-                    "missed_deadlines": -1,
-                    "real_time_safe": 0,
-                    "error_message": str(exc),
-                }
-            )
-
-    summary_csv = save_sweep_summary_csv(summary_rows, sweep_root)
-    summary_md = save_sweep_summary_markdown(summary_rows, sweep_root, n_links)
-    comparison_plot = plot_horizon_sweep_results(summary_rows, sweep_root, n_links)
-    print(f"\nSaved horizon sweep summary to {summary_csv}")
-    print(f"Saved horizon sweep report to {summary_md}")
-    print(f"Saved horizon sweep comparison plot to {comparison_plot}")
-
-    successful_rows = [row for row in summary_rows if row["status"] == "success" and row["csv_path"]]
-    if successful_rows:
-        print("\nGenerating plots and GIFs for successful horizons...")
-        for row in successful_rows:
-            horizon = int(row["horizon"])
-            csv_path = Path(str(row["csv_path"]))
-            run_output_dir = csv_path.parent
-            print(f"Rendering horizon {horizon} artifacts in {run_output_dir}")
-            postprocess_saved_csv(
-                n_links,
-                csv_path=csv_path,
-                output_directory=run_output_dir,
-                print_summary=False,
-            )
-
-
 def run_closed_loop(n_links: int = 3, horizon_override: int = None, output_directory: Path = None) -> None:
     """Instantiate the project components and execute the closed-loop simulation."""
     params = build_runtime_parameters(n_links, horizon_override=horizon_override)
@@ -1260,14 +1146,6 @@ if __name__ == "__main__":
             progress_total=arguments.progress_total,
             progress_offset=arguments.progress_offset,
             parallel_workers=arguments.parallel_sweep,
-        )
-    elif arguments.sweep_horizons:
-        sweep_horizons(
-            n_links=arguments.links,
-            start=arguments.sweep_start,
-            stop=arguments.sweep_stop,
-            step=arguments.sweep_step,
-            output_directory=arguments.output_dir,
         )
     elif arguments.benchmark_timing:
         benchmark_solver_timing(

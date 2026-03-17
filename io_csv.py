@@ -115,7 +115,7 @@ def load_time_series_csv(
 def save_sweep_summary_csv(
     rows: List[Dict[str, Any]],
     output_directory: Path,
-    filename: str = "horizon_sweep_summary.csv",
+    filename: str = "control_interval_sweep_summary.csv",
 ) -> Path:
     """Persist aggregate sweep results."""
     if not rows:
