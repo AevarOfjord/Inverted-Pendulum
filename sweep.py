@@ -10,10 +10,12 @@ This module owns:
 from __future__ import annotations
 
 import concurrent.futures
+import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from io_csv import load_sweep_summary_csv, save_sweep_summary_csv
+from params_schema import SimulationParams
 from scoring import compute_control_interval_score
 from simulation import (
     build_runtime_parameters,
@@ -105,71 +107,84 @@ def _run_sweep_job(
 
     This function is intentionally top-level so ProcessPoolExecutor can pickle it.
     """
-    control_interval_s = ms_to_s(control_interval_ms)
-    horizon_time_s = control_interval_s * horizon
-    job_dir = sweep_root / format_control_interval_directory_name(control_interval_ms, horizon)
-    job_dir.mkdir(parents=True, exist_ok=True)
-
+    # Suppress all acados/CasADi noise (version warnings, SQP_RTI messages).
+    # These land on the C-level file descriptors, so we redirect at the OS level.
+    devnull_fd = os.open(os.devnull, os.O_WRONLY)
+    old_stdout = os.dup(1)
+    old_stderr = os.dup(2)
+    os.dup2(devnull_fd, 1)
+    os.dup2(devnull_fd, 2)
+    os.close(devnull_fd)
     try:
-        params = build_runtime_parameters(
-            n_links,
-            horizon_override=horizon,
-            control_interval_override_s=control_interval_s,
-            code_export_directory_override=str(
-                job_dir / "c_generated_code"
-            ),
-        )
-        result = execute_closed_loop(
-            params=params,
-            output_directory=job_dir,
-            save_visuals=False,
-            save_animation=False,
-            print_steps=False,
-            print_summary=False,
-            quiet=True,
-        )
-    except Exception as exc:
-        error_msg = f"{type(exc).__name__}: {exc}"
-        return _make_failed_row(control_interval_ms, horizon, horizon_time_s, error_msg)
+        control_interval_s = ms_to_s(control_interval_ms)
+        horizon_time_s = control_interval_s * horizon
+        job_dir = sweep_root / format_control_interval_directory_name(control_interval_ms, horizon)
+        job_dir.mkdir(parents=True, exist_ok=True)
 
-    timing = result["timing_metrics"]
-    convergence = result["convergence_metrics"]
-    trajectory = result["trajectory_metrics"]
+        try:
+            params = build_runtime_parameters(
+                n_links,
+                horizon_override=horizon,
+                control_interval_override_s=control_interval_s,
+                code_export_directory_override=str(
+                    job_dir / "c_generated_code"
+                ),
+            )
+            result = execute_closed_loop(
+                params=params,
+                output_directory=job_dir,
+                save_visuals=False,
+                save_animation=False,
+                print_steps=False,
+                print_summary=False,
+                quiet=True,
+            )
+        except Exception as exc:
+            error_msg = f"{type(exc).__name__}: {exc}"
+            return _make_failed_row(control_interval_ms, horizon, horizon_time_s, error_msg)
 
-    return {
-        "control_interval_ms": control_interval_ms,
-        "control_interval_s": control_interval_s,
-        "horizon": horizon,
-        "horizon_time_s": horizon_time_s,
-        "status": "success",
-        "error_message": "",
-        "converged": int(convergence["converged"]),
-        "convergence_time_s": convergence["convergence_time_s"],
-        "max_wrapped_angle_rad": result["final_metrics"]["max_wrapped_angle_rad"],
-        "max_angular_rate_rad_s": result["final_metrics"]["max_angular_rate_rad_s"],
-        "max_cart_excursion_m": trajectory["max_cart_excursion_m"],
-        # N1: expose the actual OCP cart constraint so scoring uses it instead of
-        # the global TRACK_HALF_LENGTH_M sentinel (which is visualization-only).
-        "cart_position_limit": float(params["cart_position_limit"]),
-        "avg_solve_ms": timing["avg_ms"],
-        "median_solve_ms": timing["median_ms"],
-        "p95_solve_ms": timing["p95_ms"],
-        "p99_solve_ms": timing["p99_ms"],
-        "max_solve_ms": timing["max_ms"],
-        "missed_deadlines": int(timing["missed_deadlines"]),
-        "real_time_safe": int(timing["real_time_safe"]),
-        # N4: total number of solver retries across the simulation; a winner that
-        # depends on frequent retries may be less reliable than its timing suggests.
-        "retry_count": int(result.get("total_retries", 0)),
-        "csv_path": str(result["csv_path"]),
-        "score": float("nan"),
-        "rank": float("nan"),
-        "is_recommended": 0,
-        "strict_feasible": 0,
-        "relaxed_feasible": 0,
-        "exclusion_reason": "",
-        "ranking_mode": "",
-    }
+        timing = result["timing_metrics"]
+        convergence = result["convergence_metrics"]
+        trajectory = result["trajectory_metrics"]
+
+        return {
+            "control_interval_ms": control_interval_ms,
+            "control_interval_s": control_interval_s,
+            "horizon": horizon,
+            "horizon_time_s": horizon_time_s,
+            "status": "success",
+            "error_message": "",
+            "converged": int(convergence["converged"]),
+            "convergence_time_s": convergence["convergence_time_s"],
+            "max_wrapped_angle_rad": result["final_metrics"]["max_wrapped_angle_rad"],
+            "max_angular_rate_rad_s": result["final_metrics"]["max_angular_rate_rad_s"],
+            "max_cart_excursion_m": trajectory["max_cart_excursion_m"],
+            # N1: expose the actual OCP cart constraint so scoring uses it instead of
+            # the global TRACK_HALF_LENGTH_M sentinel (visualization-only).
+            "cart_position_limit": params.cart_position_limit,
+            "avg_solve_ms": timing["avg_ms"],
+            "median_solve_ms": timing["median_ms"],
+            "p95_solve_ms": timing["p95_ms"],
+            "p99_solve_ms": timing["p99_ms"],
+            "max_solve_ms": timing["max_ms"],
+            "missed_deadlines": int(timing["missed_deadlines"]),
+            "real_time_safe": int(timing["real_time_safe"]),
+            # N4: total number of solver retries across the simulation
+            "retry_count": int(result.get("total_retries", 0)),
+            "csv_path": str(result["csv_path"]),
+            "score": float("nan"),
+            "rank": float("nan"),
+            "is_recommended": 0,
+            "strict_feasible": 0,
+            "relaxed_feasible": 0,
+            "exclusion_reason": "",
+            "ranking_mode": "",
+        }
+    finally:
+        os.dup2(old_stdout, 1)
+        os.dup2(old_stderr, 2)
+        os.close(old_stdout)
+        os.close(old_stderr)
 
 
 # ---------------------------------------------------------------------------
@@ -185,6 +200,8 @@ def sweep_control_intervals(
     horizon_stop: int,
     horizon_step: int,
     workers: int = 1,
+    progress_total: int | None = None,
+    progress_offset: int = 0,
 ) -> Path:
     """Run the 2D control-interval × horizon sweep and save a summary CSV.
 
@@ -197,6 +214,8 @@ def sweep_control_intervals(
     horizons = list(range(horizon_start, horizon_stop + 1, horizon_step))
     jobs = [(n_links, ci, h, sweep_root) for ci in control_intervals for h in horizons]
     total = len(jobs)
+    displayed_total = int(progress_total) if progress_total is not None else total
+    progress_offset = max(0, int(progress_offset))
 
     print(f"Sweep: {pendulum_folder_name(n_links)} — {len(control_intervals)} intervals × {len(horizons)} horizons = {total} jobs")
     print(f"Workers: {workers}")
@@ -204,30 +223,21 @@ def sweep_control_intervals(
     rows: List[Dict[str, Any]] = []
     completed = 0
 
-    if workers > 1:
-        print("Phase 1: Pre-generating solvers serially to avoid compiler collisions...")
-        for count, job_args in enumerate(jobs, 1):
-            n_links_job, ci, h, sr = job_args
-            print(f"  [Gen {count}/{total}] ci={ci}ms h={h}", end="\r")
-            job_dir = sr / format_control_interval_directory_name(ci, h)
-            params = build_runtime_parameters(
-                n_links_job,
-                horizon_override=h,
-                control_interval_override_s=ms_to_s(ci),
-                code_export_directory_override=str(job_dir / "c_generated_code"),
-            )
-            template_mpc(params, verbose=False)
-        print("\nPhase 1 complete. Starting parallel execution...")
-
     if workers <= 1:
         for job_args in jobs:
             row = _run_sweep_job(*job_args)
             rows.append(row)
             completed += 1
             status = "OK" if row["status"] == "success" else "FAIL"
-            print(f"  [{completed:3d}/{total}] {status}  ci={job_args[1]:3d}ms  h={job_args[2]:2d}  conv={row.get('convergence_time_s', float('nan')):.2f}s")
+            display_index = progress_offset + completed
+            print(
+                f"  [{display_index:3d}/{displayed_total}] {status}  "
+                f"ci={job_args[1]:3d}ms  h={job_args[2]:2d}  "
+                f"conv={row.get('convergence_time_s', float('nan')):.2f}s",
+                flush=True,
+            )
     else:
-        futures: Dict[concurrent.futures.Future, int] = {}
+        futures: Dict[concurrent.futures.Future[Any], Tuple[int, int]] = {}
         with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
             for job_args in jobs:
                 future = pool.submit(_run_sweep_job, *job_args)
@@ -241,7 +251,12 @@ def sweep_control_intervals(
                 rows.append(row)
                 completed += 1
                 status = "OK" if row["status"] == "success" else "FAIL"
-                print(f"  [{completed:3d}/{total}] {status}  ci={ci_ms:3d}ms  h={h:2d}  conv={row.get('convergence_time_s', float('nan')):.2f}s")
+                display_index = progress_offset + completed
+                print(
+                    f"  [{display_index:3d}/{displayed_total}] {status}  "
+                    f"ci={ci_ms:3d}ms  h={h:2d}  "
+                    f"conv={row.get('convergence_time_s', float('nan')):.2f}s"
+                )
 
     summary_csv = save_sweep_summary_csv(rows, sweep_root)
     print(f"Sweep complete. Summary written to {summary_csv}")
@@ -305,7 +320,7 @@ def analyze_control_interval_sweep(
 # Run-from-winner helpers
 # ---------------------------------------------------------------------------
 
-def get_best_sweep_parameters(n_links: int) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def get_best_sweep_parameters(n_links: int) -> Tuple[SimulationParams, Dict[str, Any]]:
     """Read the sweep CSV and return (params_for_winner, winner_row)."""
     sweep_dir = get_control_interval_sweep_output_directory(n_links)
     summary_csv = sweep_dir / "control_interval_sweep_summary.csv"

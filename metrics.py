@@ -5,7 +5,7 @@ effects — making them easy to unit-test in isolation.
 """
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Dict, Mapping
 
 import numpy as np
 
@@ -14,7 +14,15 @@ from constants import (
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
+from params_schema import SimulationParams
 from utils import s_to_ms as _s_to_ms
+
+
+def _param_value(params: SimulationParams | Mapping[str, Any], name: str) -> Any:
+    """Read a config value from the typed config or a legacy mapping."""
+    if hasattr(params, name):
+        return getattr(params, name)
+    return params[name]
 
 
 def compute_timing_metrics(times: np.ndarray, deadline: float) -> Dict[str, Any]:
@@ -32,7 +40,7 @@ def compute_timing_metrics(times: np.ndarray, deadline: float) -> Dict[str, Any]
             "real_time_safe": False,
         }
 
-    milliseconds = _s_to_ms(times)
+    milliseconds = np.asarray(times, dtype=float) * 1000.0
     missed_deadlines = int(np.sum(times > deadline))
     return {
         "samples": int(times.size),
@@ -47,12 +55,15 @@ def compute_timing_metrics(times: np.ndarray, deadline: float) -> Dict[str, Any]
     }
 
 
-def compute_final_behavior_metrics(states: np.ndarray, params: Dict[str, Any]) -> Dict[str, float]:
+def compute_final_behavior_metrics(
+    states: np.ndarray,
+    params: SimulationParams | Mapping[str, Any],
+) -> Dict[str, float]:
     """Compute final-second behavior metrics for comparisons across runs."""
     from template_model import unpack_state  # local import avoids circular dep
 
-    n_links = int(params["n_links"])
-    samples_in_final_second = max(1, int(round(1.0 / float(params["t_step"]))))
+    n_links = int(_param_value(params, "n_links"))
+    samples_in_final_second = max(1, int(round(1.0 / float(_param_value(params, "t_step")))))
     final_window = states[-samples_in_final_second:]
     theta_window = final_window[:, 1 : 1 + n_links]
     dtheta_window = final_window[:, 2 + n_links :]
@@ -71,9 +82,12 @@ def compute_trajectory_metrics(states: np.ndarray) -> Dict[str, float]:
     }
 
 
-def compute_convergence_metrics(states: np.ndarray, params: Dict[str, Any]) -> Dict[str, float]:
+def compute_convergence_metrics(
+    states: np.ndarray,
+    params: SimulationParams | Mapping[str, Any],
+) -> Dict[str, float]:
     """Find the earliest time the system enters a balanced region and stays there."""
-    n_links = int(params["n_links"])
+    n_links = int(_param_value(params, "n_links"))
     theta = states[:, 1 : 1 + n_links]
     dtheta = states[:, 2 + n_links :]
     wrapped_theta = np.arctan2(np.sin(theta), np.cos(theta))
@@ -94,7 +108,7 @@ def compute_convergence_metrics(states: np.ndarray, params: Dict[str, Any]) -> D
 
     if np.any(sustained_mask):
         first_index = int(np.argmax(sustained_mask))
-        convergence_time_s = first_index * float(params["t_step"])
+        convergence_time_s = first_index * float(_param_value(params, "t_step"))
         converged = True
     else:
         convergence_time_s = float("nan")
@@ -109,7 +123,10 @@ def compute_convergence_metrics(states: np.ndarray, params: Dict[str, Any]) -> D
     }
 
 
-def state_within_balance_thresholds(state: np.ndarray, params: Dict[str, Any]) -> bool:
+def state_within_balance_thresholds(
+    state: np.ndarray,
+    params: SimulationParams | Mapping[str, Any],
+) -> bool:
     """Return True when the current state is inside the upright hold region."""
     from template_model import unpack_state  # local import avoids circular dep
 

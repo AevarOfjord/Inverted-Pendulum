@@ -4,11 +4,12 @@ from __future__ import annotations
 import logging
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import animation
+from matplotlib.transforms import Bbox
 from matplotlib.patches import Circle, FancyBboxPatch
 from PIL import Image
 
@@ -18,6 +19,7 @@ from constants import (
     GRID_ALPHA,
     PLOT_DPI,
 )
+from params_schema import SimulationParams
 from scoring import get_no_scored_rows_message, get_plot_title_suffix, get_top_rows
 from utils import pendulum_folder_name as _pendulum_label
 from visualization.theme import add_figure_header, apply_theme, color, link_color, reserve_header_space, style_axis
@@ -86,8 +88,8 @@ def _metric_panel(axis: plt.Axes, title: str) -> None:
     axis.set_title(title, loc="left", fontsize=11, pad=4, color=color("text"))
 
 
-def save_placeholder_gif(message: str, output_path: Path) -> Path:
-    """Save a single-frame placeholder GIF with a centered message."""
+def save_placeholder_artifact(message: str, output_path: Path) -> Path:
+    """Save a single-frame placeholder artifact that matches the target suffix."""
     apply_theme()
     figure, axis = plt.subplots(figsize=FIG_SIZE_ANIMATION)
     axis.axis("off")
@@ -100,7 +102,8 @@ def save_placeholder_gif(message: str, output_path: Path) -> Path:
     plt.close(figure)
     buffer.seek(0)
     image = Image.open(buffer)
-    image.save(output_path, format="GIF")
+    save_format = "GIF" if output_path.suffix.lower() == ".gif" else "PNG"
+    image.save(output_path, format=save_format)
     image.close()
     buffer.close()
     return output_path
@@ -108,7 +111,7 @@ def save_placeholder_gif(message: str, output_path: Path) -> Path:
 
 def _create_pendulum_animation_panel(
     axis: plt.Axes,
-    params: Dict[str, Any],
+    params: SimulationParams,
     title: str,
     x_limit: float,
     y_bounds: tuple[float, float],
@@ -124,14 +127,14 @@ def _create_pendulum_animation_panel(
     for side in axis.spines.values():
         side.set_visible(False)
     axis.plot([-x_limit, x_limit], [0.0, 0.0], color=color("line"), linewidth=1.5)
-    track_limit = float(params["cart_position_limit"])
+    track_limit = params.cart_position_limit
     if track_limit < x_limit:
         axis.axvline(-track_limit, color=color("grid"), linestyle="--", linewidth=0.8)
         axis.axvline(track_limit, color=color("grid"), linestyle="--", linewidth=0.8)
 
-    cart_width = float(params["cart_width"])
-    cart_height = float(params["cart_height"])
-    wheel_radius = float(params["wheel_radius"])
+    cart_width = params.cart_width
+    cart_height = params.cart_height
+    wheel_radius = params.wheel_radius
     wheel_offset_x = 0.35 * cart_width
     wheel_y = -cart_height / 2.0 - wheel_radius
 
@@ -177,7 +180,7 @@ def _update_pendulum_animation_panel(
     panel: Dict[str, Any],
     state: np.ndarray,
     sim_time: float,
-    params: Dict[str, Any],
+    params: SimulationParams,
 ) -> None:
     """Update one subplot panel for a cart-pendulum animation."""
     from template_model import compute_link_points, unpack_state
@@ -214,7 +217,7 @@ def plot_top10_metrics_vs_horizon(
     plot_path = output_directory / "control_interval_sweep_top10_metrics.png"
 
     if not top_rows:
-        return save_placeholder_gif(get_no_scored_rows_message(scoring_metadata), plot_path)
+        return save_placeholder_artifact(get_no_scored_rows_message(scoring_metadata), plot_path)
 
     apply_theme()
     figure, axes = plt.subplots(2, 2, figsize=(12, 9))
@@ -284,7 +287,7 @@ def plot_top10_summary(
     plot_path = output_directory / "control_interval_sweep_top10_summary.png"
 
     if not top_rows:
-        return save_placeholder_gif(get_no_scored_rows_message(scoring_metadata), plot_path)
+        return save_placeholder_artifact(get_no_scored_rows_message(scoring_metadata), plot_path)
 
     apply_theme()
     figure = plt.figure(figsize=(12.8, 6.4))
@@ -358,7 +361,7 @@ def plot_top10_summary(
         cellText=table_data,
         colLabels=col_labels,
         loc="upper center",
-        bbox=[0.02, 0.28, 0.96, 0.68],
+        bbox=Bbox.from_bounds(0.02, 0.28, 0.96, 0.68),
         cellLoc="center",
         colLoc="center",
     )
@@ -396,7 +399,7 @@ def save_top_control_interval_gif(
     gif_path = output_directory / "control_interval_sweep_top10.gif"
 
     if not top_rows:
-        return save_placeholder_gif(get_no_scored_rows_message(scoring_metadata), gif_path)
+        return save_placeholder_artifact(get_no_scored_rows_message(scoring_metadata), gif_path)
 
     clip_data: List[Dict[str, Any]] = []
     max_sim_time = 0.0
@@ -448,7 +451,7 @@ def save_top_control_interval_gif(
         bottom = 1.0 - top_margin - (row_index + 1) * panel_height - row_index * row_gap
         for column_index in range(row_size):
             left = start_x + column_index * (panel_width + col_gap)
-            row_axes.append(figure.add_axes([left, bottom, panel_width, panel_height]))
+            row_axes.append(figure.add_axes((left, bottom, panel_width, panel_height)))
     panels: List[Dict[str, Any]] = []
     global_x_limit = 0.0
     global_y_min = 0.0
@@ -456,8 +459,8 @@ def save_top_control_interval_gif(
     for clip in clip_data:
         params = clip["params"]
         states = clip["states"]
-        total_length = float(np.sum(params["link_lengths"]))
-        cart_width = float(params["cart_width"])
+        total_length = float(np.sum(params.link_lengths))
+        cart_width = params.cart_width
         max_cart = float(np.max(np.abs(states[:, 0])))
         clip_x_limit = max(max_cart + total_length * 0.55 + cart_width * 0.8 + 0.08, cart_width * 2.8)
         clip_y_min = -total_length - 0.28

@@ -2,4 +2,4 @@ numpy>=2.0,<3.0
 matplotlib>=3.9,<4.0
 pillow>=10.0
 casadi>=3.6
--e ./acados/interfaces/acados_template
+tomli>=2.0; python_version < "3.11"

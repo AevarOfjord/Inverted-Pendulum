@@ -3,9 +3,11 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Mapping
 
 import numpy as np
+
+from params_schema import SimulationParams
 
 RUNTIME_SETTABLE_SOLVER_OPTIONS: List[str] = [
 
@@ -13,7 +15,7 @@ RUNTIME_SETTABLE_SOLVER_OPTIONS: List[str] = [
     "tol_eq",
     "tol_ineq",
     "tol_comp",
-    "nlp_solver_max_iter",
+    "max_iter",
     "levenberg_marquardt",
 ]
 
@@ -58,7 +60,7 @@ class AcadosSolverWrapper:
         return self._solver.get(stage, field)
 
     def solve(self) -> int:
-        return self._solver.solve()
+        return int(self._solver.solve())
 
     def reset(self, reset_qp_solver_mem: int = 1) -> None:
         self._solver.reset(reset_qp_solver_mem=reset_qp_solver_mem)
@@ -133,31 +135,31 @@ def _solver_profile(n_links: int) -> Dict[str, Any]:
     raise ValueError(f"Unsupported pendulum count for solver profile: {n_links}. Only 1-7 are supported.")
 
 
-def _solver_signature(params: Dict[str, Any]) -> Dict[str, Any]:
-    n_links = int(params["n_links"])
+def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
+    n_links = params.n_links
     profile = _solver_profile(n_links)
     return {
         "cache_version": 12,
         "n_links": n_links,
-        "t_step": float(params["t_step"]),
-        "n_horizon": int(params["n_horizon"]),
-        "link_masses": np.asarray(params["link_masses"], dtype=float).tolist(),
-        "link_lengths": np.asarray(params["link_lengths"], dtype=float).tolist(),
-        "joint_damping": np.asarray(params["joint_damping"], dtype=float).tolist(),
-        "force_limit": float(params["force_limit"]),
-        "cart_position_limit": float(params["cart_position_limit"]),
-        "cart_velocity_limit": float(params["cart_velocity_limit"]),
-        "angular_velocity_limit": float(params["angular_velocity_limit"]),
-        "w_energy_stage": float(params["w_energy_stage"]),
-        "w_upright_stage": float(params["w_upright_stage"]),
-        "w_angular_velocity_stage": float(params["w_angular_velocity_stage"]),
-        "w_cart_position_stage": float(params["w_cart_position_stage"]),
-        "w_cart_velocity_stage": float(params["w_cart_velocity_stage"]),
-        "w_energy_terminal": float(params["w_energy_terminal"]),
-        "w_upright_terminal": float(params["w_upright_terminal"]),
-        "w_angular_velocity_terminal": float(params["w_angular_velocity_terminal"]),
-        "w_cart_position_terminal": float(params["w_cart_position_terminal"]),
-        "w_cart_velocity_terminal": float(params["w_cart_velocity_terminal"]),
+        "t_step": params.t_step,
+        "n_horizon": params.n_horizon,
+        "link_masses": np.asarray(params.link_masses, dtype=float).tolist(),
+        "link_lengths": np.asarray(params.link_lengths, dtype=float).tolist(),
+        "joint_damping": np.asarray(params.joint_damping, dtype=float).tolist(),
+        "force_limit": params.force_limit,
+        "cart_position_limit": params.cart_position_limit,
+        "cart_velocity_limit": params.cart_velocity_limit,
+        "angular_velocity_limit": params.angular_velocity_limit,
+        "w_energy_stage": params.w_energy_stage,
+        "w_upright_stage": params.w_upright_stage,
+        "w_angular_velocity_stage": params.w_angular_velocity_stage,
+        "w_cart_position_stage": params.w_cart_position_stage,
+        "w_cart_velocity_stage": params.w_cart_velocity_stage,
+        "w_energy_terminal": params.w_energy_terminal,
+        "w_upright_terminal": params.w_upright_terminal,
+        "w_angular_velocity_terminal": params.w_angular_velocity_terminal,
+        "w_cart_position_terminal": params.w_cart_position_terminal,
+        "w_cart_velocity_terminal": params.w_cart_velocity_terminal,
         "qp_solver": profile["qp_solver"],
         "cost_type": profile["cost_type"],
         "hessian_approx": profile["hessian_approx"],
@@ -169,8 +171,8 @@ def _solver_signature(params: Dict[str, Any]) -> Dict[str, Any]:
         "levenberg_marquardt": profile["levenberg_marquardt"],
         "qp_solver_iter_max": profile["qp_solver_iter_max"],
         "qp_solver_cond_N": profile["qp_solver_cond_N"],
-        "sim_method_num_stages": int(params["sim_method_num_stages"]),
-        "sim_method_num_steps": int(params["sim_method_num_steps"]),
+        "sim_method_num_stages": params.sim_method_num_stages,
+        "sim_method_num_steps": params.sim_method_num_steps,
         "tol": profile["tol"],
         "reset_state_guess_each_step": bool(profile.get("reset_state_guess_each_step", False)),
         "reset_full_guess_on_failure": bool(profile.get("reset_full_guess_on_failure", False)),
@@ -195,7 +197,7 @@ def _should_rebuild(export_directory: Path, model_name: str, signature: Dict[str
     except json.JSONDecodeError:
         return True
 
-    return cached_signature != signature
+    return bool(cached_signature != signature)
 
 
 def _write_signature(export_directory: Path, model_name: str, signature: Dict[str, Any]) -> None:
@@ -218,13 +220,13 @@ def _sanitize_generated_makefile(export_directory: Path) -> None:
         makefile_path.write_text(sanitized_text)
 
 
-def _build_runtime_config(params: Dict[str, Any], profile: Dict[str, Any]) -> Dict[str, Any]:
+def _build_runtime_config(params: SimulationParams, profile: Dict[str, Any]) -> Dict[str, Any]:
     """Create a small manifest for the native C++ runtime."""
-    n_links = int(params["n_links"])
+    n_links = params.n_links
     initial_state = np.concatenate(
         (
             [0.0],
-            np.asarray(params["initial_theta"], dtype=float).reshape(-1),
+            np.asarray(params.initial_theta, dtype=float).reshape(-1),
             [0.0],
             np.zeros(n_links, dtype=float),
         )
@@ -234,18 +236,18 @@ def _build_runtime_config(params: Dict[str, Any], profile: Dict[str, Any]) -> Di
 
     return {
         "n_links": n_links,
-        "state_size": int(params["state_size"]),
+        "state_size": params.state_size,
         "input_size": 1,
-        "n_horizon": int(params["n_horizon"]),
-        "t_step": float(params["t_step"]),
-        "max_simulation_steps": int(params["simulation_steps"]),
-        "balance_hold_time_s": float(params["balance_hold_time_s"]),
-        "force_limit": float(params["force_limit"]),
-        "cart_position_limit": float(params["cart_position_limit"]),
-        "cart_velocity_limit": float(params["cart_velocity_limit"]),
-        "angular_velocity_limit": float(params["angular_velocity_limit"]),
-        "system_label": str(params["system_label"]),
-        "gif_filename": str(params["gif_filename"]),
+        "n_horizon": params.n_horizon,
+        "t_step": params.t_step,
+        "max_simulation_steps": params.simulation_steps,
+        "balance_hold_time_s": params.balance_hold_time_s,
+        "force_limit": params.force_limit,
+        "cart_position_limit": params.cart_position_limit,
+        "cart_velocity_limit": params.cart_velocity_limit,
+        "angular_velocity_limit": params.angular_velocity_limit,
+        "system_label": params.system_label,
+        "gif_filename": params.gif_filename,
         "output_folder_name": folder_name,
         "initial_state": initial_state.tolist(),
         "reset_state_guess_each_step": bool(profile.get("reset_state_guess_each_step", False)),
@@ -256,14 +258,14 @@ def _build_runtime_config(params: Dict[str, Any], profile: Dict[str, Any]) -> Di
     }
 
 
-def _write_runtime_config(export_directory: Path, params: Dict[str, Any], profile: Dict[str, Any]) -> None:
+def _write_runtime_config(export_directory: Path, params: SimulationParams, profile: Dict[str, Any]) -> None:
     """Persist the runtime manifest alongside the generated solver code."""
     runtime_config_path = export_directory / "runtime_config.json"
     runtime_config = _build_runtime_config(params, profile)
     runtime_config_path.write_text(json.dumps(runtime_config, indent=2, sort_keys=True))
 
 
-def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
+def template_mpc(params: SimulationParams, verbose: bool = True) -> Any:
     """
     Configure an acados OCP solver for swing-up, transition, and balancing.
 
@@ -275,20 +277,20 @@ def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
         raise ImportError("acados_template is not installed. Install acados and acados_template first.")
 
     model = template_model(params)
-    n_links = int(params["n_links"])
+    n_links = params.n_links
     profile = _solver_profile(n_links)
     nx = get_state_size(n_links)
     nu = 1
-    horizon_steps = int(params["n_horizon"])
+    horizon_steps = params.n_horizon
 
     ocp = AcadosOcp()
     ocp.model = model
     ocp.solver_options.N_horizon = horizon_steps
-    ocp.solver_options.tf = horizon_steps * float(params["t_step"])
-    ocp.code_gen_opts.acados_lib_path = str(params["acados_lib_path"])
-    export_directory = Path(params["code_export_directory"]).resolve()
+    ocp.solver_options.tf = horizon_steps * params.t_step
+    ocp.acados_lib_path = params.acados_lib_path
+    export_directory = Path(params.code_export_directory).resolve()
     export_directory.mkdir(parents=True, exist_ok=True)
-    ocp.code_gen_opts.code_export_directory = str(export_directory)
+    ocp.code_export_directory = str(export_directory)
 
     # All solver profiles use NONLINEAR_LS cost (Gauss-Newton Hessian approximation).
     # The EXTERNAL cost path (scalar stage_cost / terminal_cost from build_symbolic_model)
@@ -301,16 +303,16 @@ def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
     ocp.cost.yref = np.zeros(2 * n_links + 4)
     ocp.cost.yref_e = np.zeros(2 * n_links + 3)
 
-    ocp.constraints.lbu = np.array([-float(params["force_limit"])], dtype=float)
-    ocp.constraints.ubu = np.array([float(params["force_limit"])], dtype=float)
+    ocp.constraints.lbu = np.array([-params.force_limit], dtype=float)
+    ocp.constraints.ubu = np.array([params.force_limit], dtype=float)
     ocp.constraints.idxbu = np.array([0], dtype=int)
 
     lower_state_bounds = np.array(
-        [-float(params["cart_position_limit"]), -float(params["cart_velocity_limit"]), *(-float(params["angular_velocity_limit"]) * np.ones(n_links))],
+        [-params.cart_position_limit, -params.cart_velocity_limit, *(-params.angular_velocity_limit * np.ones(n_links))],
         dtype=float,
     )
     upper_state_bounds = np.array(
-        [float(params["cart_position_limit"]), float(params["cart_velocity_limit"]), *(float(params["angular_velocity_limit"]) * np.ones(n_links))],
+        [params.cart_position_limit, params.cart_velocity_limit, *(params.angular_velocity_limit * np.ones(n_links))],
         dtype=float,
     )
     ocp.constraints.idxbx = np.array([0, 1 + n_links, *range(2 + n_links, nx)], dtype=int)
@@ -329,15 +331,15 @@ def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
     ocp.solver_options.nlp_solver_type = profile["nlp_solver_type"]
     ocp.solver_options.nlp_solver_max_iter = profile["nlp_solver_max_iter"]
     ocp.solver_options.globalization = profile["globalization"]
-    ocp.solver_options.globalization_line_search_use_sufficient_descent = profile[
+    ocp.solver_options.line_search_use_sufficient_descent = profile[
         "globalization_line_search_use_sufficient_descent"
     ]
     ocp.solver_options.regularize_method = profile["regularize_method"]
     ocp.solver_options.levenberg_marquardt = profile["levenberg_marquardt"]
     ocp.solver_options.qp_solver_iter_max = profile["qp_solver_iter_max"]
     ocp.solver_options.print_level = 0
-    ocp.solver_options.sim_method_num_stages = int(params["sim_method_num_stages"])
-    ocp.solver_options.sim_method_num_steps = int(params["sim_method_num_steps"])
+    ocp.solver_options.sim_method_num_stages = params.sim_method_num_stages
+    ocp.solver_options.sim_method_num_steps = params.sim_method_num_steps
     if profile["qp_solver_cond_N"] is not None:
         ocp.solver_options.qp_solver_cond_N = min(int(profile["qp_solver_cond_N"]), horizon_steps)
     ocp.solver_options.tol = profile["tol"]
@@ -347,12 +349,12 @@ def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
 
     json_file = str(export_directory / f"{model.name}.json")
     if rebuild_solver:
-        AcadosOcpSolver.generate(ocp, json_file=json_file, verbose=verbose)
+        AcadosOcpSolver.generate(ocp, json_file=json_file)
         _sanitize_generated_makefile(export_directory)
         AcadosOcpSolver.build(str(export_directory), verbose=verbose)
 
     solver = AcadosOcpSolver(
-        None,
+        ocp,
         json_file=json_file,
         build=False,
         generate=False,
@@ -372,7 +374,7 @@ def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
         solver=solver,
         reset_state_guess_each_step=bool(profile.get("reset_state_guess_each_step", False)),
         reset_full_guess_on_failure=bool(profile.get("reset_full_guess_on_failure", False)),
-        suppress_solver_output=bool(params.get("suppress_solver_output", False)),
+        suppress_solver_output=bool(getattr(params, "suppress_solver_output", False)),
         horizon_steps=horizon_steps,
     )
 
@@ -381,27 +383,23 @@ def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
     return wrapper
 
 
-def reset_solver_state(solver: Any, params: Dict[str, Any]) -> None:
+def reset_solver_state(solver: Any, params: Mapping[str, Any]) -> None:
     """Fully reset the solver so it starts from a clean slate.
 
     Uses the built-in ``solver.reset()`` which zeros all primal variables
-    (x, u), dual variables (pi, lam), slack variables, AND the QP solver
-    warm-start memory.  Also clears Python-level attributes set by
-    ``_timed_make_step()`` (e.g. ``_initialized_guess``) so the next
-    simulation properly initializes the stage guesses from the hanging
-    initial condition instead of skipping initialization.
+    (x, u), dual variables (pi, lam), slack variables, and the QP solver
+    warm-start memory. Also resets the wrapper fields used by
+    ``_timed_make_step()`` so the next simulation correctly reinitializes the
+    full state/input guess from the current initial condition.
     """
     solver.reset(reset_qp_solver_mem=1)
-    # Clear Python-side flags that gate one-shot initialization logic
-    # in _timed_make_step().  Without this, a reused solver object would
-    # skip the full-guess reset and start from all-zeros at every stage —
-    # fatal for RTI solvers that get only 1 QP iteration.
-    for attr in ("_initialized_guess", "_last_successful_u"):
-        if hasattr(solver, attr):
-            delattr(solver, attr)
+    if hasattr(solver, "initialized_guess"):
+        solver.initialized_guess = False
+    if hasattr(solver, "last_successful_u"):
+        solver.last_successful_u = None
 
 
-def _apply_runtime_solver_overrides(solver: Any, params: Dict[str, Any]) -> None:
+def _apply_runtime_solver_overrides(solver: Any, params: Mapping[str, Any]) -> None:
     """Apply runtime-settable solver option overrides from params.
 
     These options can be changed on an already-compiled acados solver via
@@ -413,7 +411,7 @@ def _apply_runtime_solver_overrides(solver: Any, params: Dict[str, Any]) -> None
         override_key = f"{field}_override"
         if override_key in params:
             value = params[override_key]
-            if field == "nlp_solver_max_iter":
+            if field == "max_iter":
                 solver.options_set(field, int(value))
             else:
                 solver.options_set(field, float(value))

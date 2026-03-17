@@ -23,7 +23,7 @@ make test3
 # Re-score an existing sweep and regenerate markdown/plots/GIFs
 make results3
 
-# Update template_model.py defaults only if the sweep winner changed
+# Update configs/profiles.json defaults only if the sweep winner changed
 make update3
 
 # Batch targets

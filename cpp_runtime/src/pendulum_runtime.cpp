@@ -132,6 +132,41 @@ RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
     return config;
 }
 
+void validate_runtime_config(const RuntimeConfig& config, int requested_links) {
+    if (config.n_links != requested_links) {
+        throw std::runtime_error(
+            "Runtime config link count mismatch: requested " + std::to_string(requested_links) +
+            " but runtime_config.json contains " + std::to_string(config.n_links));
+    }
+    if (config.n_links < 1 || config.n_links > 7) {
+        throw std::runtime_error("Runtime config has invalid n_links=" + std::to_string(config.n_links));
+    }
+    if (config.state_size <= 0) {
+        throw std::runtime_error("Runtime config has invalid state_size=" + std::to_string(config.state_size));
+    }
+    if (config.input_size <= 0) {
+        throw std::runtime_error("Runtime config has invalid input_size=" + std::to_string(config.input_size));
+    }
+    if (config.n_horizon <= 0) {
+        throw std::runtime_error("Runtime config has invalid n_horizon=" + std::to_string(config.n_horizon));
+    }
+    if (config.max_simulation_steps <= 0) {
+        throw std::runtime_error(
+            "Runtime config has invalid max_simulation_steps=" + std::to_string(config.max_simulation_steps));
+    }
+    if (!(config.t_step > 0.0)) {
+        throw std::runtime_error("Runtime config must have positive t_step.");
+    }
+    if (!(config.balance_hold_time_s >= 0.0)) {
+        throw std::runtime_error("Runtime config must have non-negative balance_hold_time_s.");
+    }
+    if (config.initial_state.size() != static_cast<std::size_t>(config.state_size)) {
+        throw std::runtime_error(
+            "Runtime config initial_state length mismatch: expected " + std::to_string(config.state_size) +
+            ", got " + std::to_string(config.initial_state.size()));
+    }
+}
+
 RuntimeOptions parse_args(int argc, char** argv) {
     RuntimeOptions options;
 
@@ -207,7 +242,6 @@ void print_timing_summary(const std::vector<double>& solve_times, double deadlin
         };
 
         const double mean = std::accumulate(times.begin(), times.end(), 0.0) / static_cast<double>(times.size());
-        std::vector<double> median_values = sorted;
         const double median = percentile(0.5);
         const int missed = static_cast<int>(std::count_if(times.begin(), times.end(), [&](double value) {
             return value > deadline;
@@ -482,6 +516,24 @@ std::unique_ptr<Backend> make_backend(int links) {
     }
 }
 
+void validate_backend_layout(const RuntimeConfig& config, const Backend& backend) {
+    if (backend.nx() != config.state_size) {
+        throw std::runtime_error(
+            "Generated solver state size mismatch: backend nx=" + std::to_string(backend.nx()) +
+            ", runtime config state_size=" + std::to_string(config.state_size));
+    }
+    if (backend.nu() != config.input_size) {
+        throw std::runtime_error(
+            "Generated solver input size mismatch: backend nu=" + std::to_string(backend.nu()) +
+            ", runtime config input_size=" + std::to_string(config.input_size));
+    }
+    if (backend.horizon() != config.n_horizon) {
+        throw std::runtime_error(
+            "Generated solver horizon mismatch: backend N=" + std::to_string(backend.horizon()) +
+            ", runtime config n_horizon=" + std::to_string(config.n_horizon));
+    }
+}
+
 void get_stage_x(Backend& backend, int stage, std::vector<double>& out) {
     ocp_nlp_out_get(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "x", out.data());
 }
@@ -491,18 +543,18 @@ void get_stage_u(Backend& backend, int stage, std::vector<double>& out) {
 }
 
 void set_state_bounds(Backend& backend, const std::vector<double>& x) {
-    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), backend.nlp_out(), 0, "lbx",
+    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), 0, "lbx",
                                   const_cast<double*>(x.data()));
-    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), backend.nlp_out(), 0, "ubx",
+    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), 0, "ubx",
                                   const_cast<double*>(x.data()));
 }
 
 void set_stage_x(Backend& backend, int stage, const std::vector<double>& x) {
-    ocp_nlp_out_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), backend.nlp_in(), stage, "x", const_cast<double*>(x.data()));
+    ocp_nlp_out_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "x", const_cast<double*>(x.data()));
 }
 
 void set_stage_u(Backend& backend, int stage, const std::vector<double>& u) {
-    ocp_nlp_out_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), backend.nlp_in(), stage, "u", const_cast<double*>(u.data()));
+    ocp_nlp_out_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "u", const_cast<double*>(u.data()));
 }
 
 void reset_full_guess(Backend& backend, const std::vector<double>& x, const std::vector<double>& u_guess) {
@@ -535,6 +587,11 @@ std::pair<std::vector<double>, double> timed_make_step(
     const std::vector<double>& x_current,
     bool& initialized_guess,
     std::vector<double>& last_successful_u) {
+    if (x_current.size() != static_cast<std::size_t>(backend.nx())) {
+        throw std::runtime_error(
+            "Current state size mismatch: expected " + std::to_string(backend.nx()) +
+            ", got " + std::to_string(x_current.size()));
+    }
     const std::vector<double> zero_input(static_cast<std::size_t>(backend.nu()), 0.0);
     if (!initialized_guess) {
         reset_full_guess(backend, x_current, zero_input);
@@ -557,10 +614,20 @@ std::pair<std::vector<double>, double> timed_make_step(
     const auto non_finite = [&]() {
         return !std::all_of(u_current.begin(), u_current.end(), [](double value) { return std::isfinite(value); });
     };
+    const auto build_failure_message = [&](int solver_status) {
+        std::string message = "acados solver failed";
+        if (solver_status != 0 && solver_status != 2) {
+            message += " with status " + std::to_string(solver_status);
+        }
+        if (non_finite()) {
+            message += (solver_status != 0 && solver_status != 2) ? " and returned non-finite control." : " with non-finite control.";
+        }
+        return message;
+    };
 
     if ((status != 0 && status != 2) || non_finite()) {
         if (!config.reset_full_guess_on_failure) {
-            throw std::runtime_error("acados solver failed with status " + std::to_string(status));
+            throw std::runtime_error(build_failure_message(status));
         }
 
         backend.reset(1);
@@ -573,7 +640,7 @@ std::pair<std::vector<double>, double> timed_make_step(
         get_stage_u(backend, 0, u_current);
 
         if ((status != 0 && status != 2) || non_finite()) {
-            throw std::runtime_error("acados solver failed with status " + std::to_string(status));
+            throw std::runtime_error(build_failure_message(status));
         }
     }
 
@@ -583,6 +650,16 @@ std::pair<std::vector<double>, double> timed_make_step(
 }
 
 std::vector<double> simulate_step(Backend& backend, const std::vector<double>& x_current, const std::vector<double>& u_current) {
+    if (x_current.size() != static_cast<std::size_t>(backend.nx())) {
+        throw std::runtime_error(
+            "Simulation state size mismatch: expected " + std::to_string(backend.nx()) +
+            ", got " + std::to_string(x_current.size()));
+    }
+    if (u_current.size() != static_cast<std::size_t>(backend.nu())) {
+        throw std::runtime_error(
+            "Simulation input size mismatch: expected " + std::to_string(backend.nu()) +
+            ", got " + std::to_string(u_current.size()));
+    }
     sim_in_set(backend.sim_config_ptr(), backend.sim_dims(), backend.sim_in_ptr(), "x", const_cast<double*>(x_current.data()));
     sim_in_set(backend.sim_config_ptr(), backend.sim_dims(), backend.sim_in_ptr(), "u", const_cast<double*>(u_current.data()));
 
@@ -605,6 +682,7 @@ int main(int argc, char** argv) {
         const std::filesystem::path config_path =
             project_root / "c_generated_code" / ("pendulum_" + std::to_string(options.links) + "link_ocp") / "runtime_config.json";
         const RuntimeConfig config = load_runtime_config(config_path);
+        validate_runtime_config(config, options.links);
         const std::filesystem::path output_directory =
             options.output_dir.empty() ? (project_root / "data" / config.output_folder_name) : options.output_dir;
         std::filesystem::create_directories(output_directory);
@@ -614,6 +692,7 @@ int main(int argc, char** argv) {
         if (create_status != 0) {
             throw std::runtime_error("Failed to create native acados runtime with status " + std::to_string(create_status));
         }
+        validate_backend_layout(config, *backend);
 
         std::vector<double> x_current = config.initial_state;
         std::vector<double> last_successful_u(static_cast<std::size_t>(backend->nu()), 0.0);

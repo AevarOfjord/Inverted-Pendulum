@@ -1,6 +1,7 @@
 PYTHON := $(shell if [ -x ./.venv/bin/python ]; then printf '%s' ./.venv/bin/python; else printf '%s' python3; fi)
 CPP_RUNTIME_BIN := ./cpp_runtime/build/pendulum_runtime
 VENV_PYTHON := ./.venv/bin/python
+PIP := $(VENV_PYTHON) -m pip
 BREW := $(shell if [ -x /opt/homebrew/bin/brew ]; then printf '%s' /opt/homebrew/bin/brew; else command -v brew 2>/dev/null; fi)
 LIBOMP_PREFIX := $(shell if [ -n "$(BREW)" ]; then $(BREW) --prefix libomp 2>/dev/null; fi)
 LINK_COUNTS := 1 2 3 4 5 6 7
@@ -37,7 +38,7 @@ CMAKE_CACHE_RESET = \
 		fi; \
 	fi
 
-.PHONY: install build-acados-openmp build-acados-no-openmp \
+.PHONY: install venv-shell build-acados build-acados-openmp build-acados-no-openmp \
 	build-native prepare-runtime-all \
 	run-all benchmark-native postprocess-native \
 	test-all results-all \
@@ -48,10 +49,24 @@ CMAKE_CACHE_RESET = \
 # ── Setup ────────────────────────────────────────────────────────────────────
 
 install:
+	@if [ ! -d "acados/interfaces" ]; then git submodule update --init --recursive; fi
 	@if [ ! -x $(VENV_PYTHON) ]; then python3 -m venv .venv; fi
-	@$(VENV_PYTHON) -m pip install --upgrade pip
-	@$(VENV_PYTHON) -m pip install -r requirements.txt
-	@$(MAKE) build-acados-openmp
+	@$(PIP) install -r requirements.txt
+	@$(MAKE) build-acados
+	@printf "\nVirtualenv created at .venv\n"
+	@printf "Current shell was not modified. Run 'source .venv/bin/activate' or 'make venv-shell'.\n"
+
+venv-shell:
+	@if [ ! -x $(VENV_PYTHON) ]; then printf "Missing .venv. Run 'make install' first.\n"; exit 1; fi
+	@. .venv/bin/activate && exec $$SHELL -i
+
+build-acados:
+	@if [ "$(shell uname -s)" = "Darwin" ] && { [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; }; then \
+		printf "libomp not found; building acados without OpenMP.\n"; \
+		$(MAKE) build-acados-no-openmp; \
+	else \
+		$(MAKE) build-acados-openmp; \
+	fi
 
 build-acados-openmp:
 	@if [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; then \
@@ -60,6 +75,7 @@ build-acados-openmp:
 	fi
 	$(call CMAKE_CACHE_RESET,acados/build,acados)
 	@cmake -S acados -B acados/build \
+		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DACADOS_WITH_QPOASES=ON \
 		-DACADOS_WITH_OPENMP=ON \
 		-DBUILD_SHARED_LIBS=ON \
@@ -71,6 +87,7 @@ build-acados-openmp:
 		-DOpenMP_C_INCLUDE_DIR="$(LIBOMP_PREFIX)/include" \
 		-DOpenMP_CXX_INCLUDE_DIR="$(LIBOMP_PREFIX)/include"
 	@cmake --build acados/build -j4
+	@cmake --install acados/build
 
 build-acados-no-openmp:
 	$(call CMAKE_CACHE_RESET,acados/build,acados)
@@ -79,6 +96,7 @@ build-acados-no-openmp:
 		-DACADOS_WITH_OPENMP=OFF \
 		-DBUILD_SHARED_LIBS=ON
 	@cmake --build acados/build -j4
+	@cmake --install acados/build
 
 # ── Build ────────────────────────────────────────────────────────────────────
 
@@ -173,6 +191,8 @@ full-all: full1 full2 full3 full4 full5 full6 full7
 
 clean:
 	rm -rf acados/build cpp_runtime/build c_generated_code* *.so *.dylib *.dll *.o
+	rm -rf __pycache__ .pytest_cache
+	rm -f acados/CMakeCache.txt
 
 distclean: clean
 	rm -rf .venv acados data
@@ -180,6 +200,7 @@ distclean: clean
 help:
 	@printf "Setup:\n"
 	@printf "  install                  Set up venv and build acados\n"
+	@printf "  venv-shell               Open a new interactive shell with .venv activated\n"
 	@printf "  build-acados-openmp      Build acados with OpenMP\n"
 	@printf "  build-acados-no-openmp   Build acados without OpenMP\n"
 	@printf "  prepare-runtime-all      Generate C++ code for all link counts\n"

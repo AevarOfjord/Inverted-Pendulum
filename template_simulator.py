@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any, Mapping
 
 import casadi as ca
 import numpy as np
@@ -29,7 +29,7 @@ class CasadiSimulator:
         return self.current_state.copy()
 
 
-def template_simulator(params: Dict[str, Any]) -> CasadiSimulator:
+def template_simulator(params: Mapping[str, Any]) -> CasadiSimulator:
     """Build a continuous-time simulator consistent with the acados model.
 
     Integrator mismatch note (N6):
@@ -62,4 +62,3 @@ def template_simulator(params: Dict[str, Any]) -> CasadiSimulator:
     )
 
     return CasadiSimulator(integrator=integrator, state_size=int(symbolic["params"]["state_size"]))
-
