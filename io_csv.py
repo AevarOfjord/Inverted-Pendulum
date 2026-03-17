@@ -99,6 +99,7 @@ def load_time_series_csv(
             "cart_velocity_cost": np.asarray([float(row["cart_velocity_cost"]) for row in rows], dtype=float),
         }
     else:
+        logger.info("Missing auxiliary energy/cost columns in CSV. Recomputing fallback metrics dynamically.")
         auxiliary_rows = []
         for index, row in enumerate(rows):
             force = 0.0 if index == 0 or np.isnan(float(row["force_N"])) else float(row["force_N"])
@@ -110,6 +111,8 @@ def load_time_series_csv(
         }
 
     return states, inputs, time_grid, solve_times, rows, aux_history
+
+
 
 
 def save_sweep_summary_csv(
@@ -130,3 +133,20 @@ def save_sweep_summary_csv(
     except OSError as exc:
         raise OSError(f"Failed to write sweep summary CSV to {csv_path}: {exc}") from exc
     return csv_path
+
+
+def load_sweep_summary_csv(
+    csv_path: Path,
+    filename: str = "control_interval_sweep_summary.csv",
+) -> List[Dict[str, Any]]:
+    """Read a sweep summary CSV back as a list of row dicts.
+
+    If *csv_path* is a directory, the default filename is appended automatically.
+    """
+    resolved = csv_path / filename if csv_path.is_dir() else csv_path
+    if not resolved.exists():
+        raise FileNotFoundError(f"Sweep summary CSV not found: {resolved}")
+    with resolved.open(newline="") as csv_file:
+        reader = csv.DictReader(csv_file)
+        return list(reader)
+

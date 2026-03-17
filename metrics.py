@@ -14,11 +14,7 @@ from constants import (
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
-
-
-def _s_to_ms(seconds: float) -> float:
-    """Convert seconds to milliseconds."""
-    return seconds * 1000.0
+from utils import s_to_ms as _s_to_ms
 
 
 def compute_timing_metrics(times: np.ndarray, deadline: float) -> Dict[str, Any]:

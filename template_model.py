@@ -338,7 +338,9 @@ def get_default_parameters(n_links: int = 3) -> SimulationParams:
         "link_inertias": None,
         "g": 9.81,
         "cart_damping": 0.15,
-        "mass_matrix_regularization": 1.0e-9,
+        "mass_matrix_regularization": 1.0e-9,  # symbolic LU stabilizer only — NOT a singularity guard;
+                                                  # for real near-singularity protection use >= 1e-6
+
         "t_step": 0.05,
         "balance_hold_time_s": 5.0,
         "input_regularization": 5.0e-3,
@@ -486,6 +488,12 @@ def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
     damping_forces = ca.diag(ca.DM(params["joint_damping"])) @ dtheta
     generalized_forces = ca.vertcat(force - float(params["cart_damping"]) * dpos, -damping_forces)
 
+    # ── Regularization note (N3) ─────────────────────────────────────────
+    # 1e-9 is an intentionally negligible symbolic stabilizer for CasADi's LU
+    # factorization of the mass matrix.  For a 7-link pendulum, link inertias
+    # are O(1e-4)–O(1e-2), so 1e-9 is effectively zero and will NOT protect
+    # against physical near-singular configurations.  If true singularity
+    # protection is needed, increase to >= 1e-6.
     regularized_mass = mass_matrix + float(params["mass_matrix_regularization"]) * ca.SX.eye(q.shape[0])
     ddq = ca.solve(regularized_mass, generalized_forces - bias_forces)
 
@@ -496,6 +504,23 @@ def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
     cart_position_cost = pos ** 2
     cart_velocity_cost = dpos ** 2
 
+    # ── Cost expressions ────────────────────────────────────────────────
+    # Two cost forms are constructed here for reference; only the NLS residuals
+    # are consumed by acados (cost_type = NONLINEAR_LS in template_mpc.py).
+    #
+    # Scalar external cost (NOT used by acados):
+    #   stage_cost    uses  (1 - cos θ)   for the upright angle term
+    #   terminal_cost uses  (1 - cos θ)   for the upright angle term
+    #
+    # NLS residuals (ACTIVE path, Gauss-Newton Hessian approximation):
+    #   stage_residual    uses  sin(θ/2)  for the upright angle term
+    #   terminal_residual uses  sin(θ/2)  for the upright angle term
+    #
+    # The two objective forms are qualitatively equivalent but NOT numerically
+    # identical.  The identity sin²(θ/2) = (1 - cos θ)/2 means the NLS angle
+    # cost is half the scalar cost when θ is small, and they converge as θ→π.
+    # Both drive θ toward 0 (upright), so the difference affects only the
+    # magnitude and curvature of the objective landscape near the extremes.
     stage_cost = (
         float(params["w_energy_stage"]) * (energy_error / float(params["energy_scale"])) ** 2
         + float(params["w_upright_stage"]) * upright_angle_cost
@@ -573,6 +598,8 @@ def template_model(params: Dict[str, Any] = None) -> AcadosModel:
     model.f_impl_expr = symbolic["f_impl"]
     model.cost_y_expr = symbolic["stage_residual"]
     model.cost_y_expr_e = symbolic["terminal_residual"]
-    model.cost_expr_ext_cost = symbolic["stage_cost"]
-    model.cost_expr_ext_cost_e = symbolic["terminal_cost"]
+    # Note: model.cost_expr_ext_cost / cost_expr_ext_cost_e are intentionally
+    # NOT set — no profile uses EXTERNAL cost and the branch has been removed
+    # from template_mpc.py.  The scalar stage_cost / terminal_cost in the
+    # symbolic dict are available for diagnostics only.
     return model

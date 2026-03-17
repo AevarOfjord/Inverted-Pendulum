@@ -25,15 +25,17 @@ There is no tolerance-multiplier axis in the current workflow.
 
 These values come from the current `data/tests/*/control_interval_sweep_summary.csv` files.
 
+<!-- WINNERS_TABLE_START -->
 | Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 [ms] | Max [ms] | Max \|cart\| [m] | Notes |
 | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | 1 | SQP_RTI | `100 ms`, `H=5` | `strict` | 3.300 | 0.252 | 0.438 | 3.703 | 0.490 | Fully strict-feasible with wide real-time margin |
-| 2 | SQP_RTI | `70 ms`, `H=20` | `strict` | 2.660 | 1.422 | 2.096 | 4.401 | 0.710 | Fully strict-feasible |
+| 2 | SQP_RTI | `70 ms`, `H=20` | `strict` | 2.660 | 1.422 | 2.096 | 4.401 | 0.710 | Fully strict-feasible with wide real-time margin |
 | 3 | SQP_RTI | `50 ms`, `H=30` | `strict` | 2.350 | 4.001 | 6.077 | 11.204 | 0.640 | Fully strict-feasible |
 | 4 | SQP | `100 ms`, `H=10` | `strict` | 5.300 | 20.618 | 38.695 | 53.474 | 0.909 | Strict-feasible, but with much less solve-time headroom |
 | 5 | SQP | `70 ms`, `H=25` | `relaxed_max_solve` | 3.010 | 186.404 | 260.522 | 389.223 | 0.888 | In-track and converged, but not real-time safe |
 | 6 | SQP | `70 ms`, `H=25` | `relaxed_max_solve` | 2.940 | 533.864 | 970.962 | 1341.482 | 0.888 | In-track and converged, but far beyond the deadline |
 | 7 | SQP | `80 ms`, `H=25` | `relaxed_max_solve_and_track` | 3.840 | 986.780 | 1654.000 | 1909.040 | 1.360 | Best available converged run, but neither real-time-safe nor in-track |
+<!-- WINNERS_TABLE_END -->
 
 ## How Ranking Works
 
@@ -176,7 +178,6 @@ data/tests/              sweep CSVs, plots, GIFs, markdown summaries
 - [Solver design](docs/solver_design.md)
 - [Hardware deployment notes](docs/hardware_deployment.md)
 - [Extending to more links](docs/extending.md)
-- [Rotary pendulum variant](rotary_pendulum/README.md)
 
 ## License
 

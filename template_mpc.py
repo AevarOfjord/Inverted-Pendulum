@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 import numpy as np
 
 RUNTIME_SETTABLE_SOLVER_OPTIONS: List[str] = [
+
     "tol_stat",
     "tol_eq",
     "tol_ineq",
@@ -28,6 +29,44 @@ try:
 except ImportError:  # pragma: no cover - handled at runtime when acados is not installed.
     AcadosOcp = None
     AcadosOcpSolver = None
+
+
+class AcadosSolverWrapper:
+    """Type-safe wrapper around AcadosOcpSolver to track state without monkey-patching."""
+
+    def __init__(
+        self,
+        solver: Any,
+        reset_state_guess_each_step: bool,
+        reset_full_guess_on_failure: bool,
+        suppress_solver_output: bool,
+        horizon_steps: int,
+    ) -> None:
+        self._solver = solver
+        self.reset_state_guess_each_step = reset_state_guess_each_step
+        self.reset_full_guess_on_failure = reset_full_guess_on_failure
+        self.suppress_solver_output = suppress_solver_output
+        self.N = horizon_steps
+        
+        self.initialized_guess: bool = False
+        self.last_successful_u: np.ndarray | None = None
+
+    def set(self, stage: int, field: str, value: Any) -> None:
+        self._solver.set(stage, field, value)
+
+    def get(self, stage: int, field: str) -> Any:
+        return self._solver.get(stage, field)
+
+    def solve(self) -> int:
+        return self._solver.solve()
+
+    def reset(self, reset_qp_solver_mem: int = 1) -> None:
+        self._solver.reset(reset_qp_solver_mem=reset_qp_solver_mem)
+        self.initialized_guess = False
+        self.last_successful_u = None
+
+    def options_set(self, field: str, value: Any) -> None:
+        self._solver.options_set(field, value)
 
 
 def _shared_lib_suffix() -> str:
@@ -190,7 +229,9 @@ def _build_runtime_config(params: Dict[str, Any], profile: Dict[str, Any]) -> Di
             np.zeros(n_links, dtype=float),
         )
     )
-    folder_name = f"{n_links} Pendulum" if n_links == 1 else f"{n_links} Pendulums"
+    from utils import pendulum_folder_name
+    folder_name = pendulum_folder_name(n_links)
+
     return {
         "n_links": n_links,
         "state_size": int(params["state_size"]),
@@ -249,16 +290,16 @@ def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
     export_directory.mkdir(parents=True, exist_ok=True)
     ocp.code_gen_opts.code_export_directory = str(export_directory)
 
-    if profile["cost_type"] == "EXTERNAL":
-        ocp.cost.cost_type = "EXTERNAL"
-        ocp.cost.cost_type_e = "EXTERNAL"
-    else:
-        ocp.cost.cost_type = "NONLINEAR_LS"
-        ocp.cost.cost_type_e = "NONLINEAR_LS"
-        ocp.cost.W = np.eye(2 * n_links + 4)
-        ocp.cost.W_e = np.eye(2 * n_links + 3)
-        ocp.cost.yref = np.zeros(2 * n_links + 4)
-        ocp.cost.yref_e = np.zeros(2 * n_links + 3)
+    # All solver profiles use NONLINEAR_LS cost (Gauss-Newton Hessian approximation).
+    # The EXTERNAL cost path (scalar stage_cost / terminal_cost from build_symbolic_model)
+    # was never wired to any profile and has been removed.  See template_model.py:
+    # build_symbolic_model() for the relationship between the two cost forms.
+    ocp.cost.cost_type = "NONLINEAR_LS"
+    ocp.cost.cost_type_e = "NONLINEAR_LS"
+    ocp.cost.W = np.eye(2 * n_links + 4)
+    ocp.cost.W_e = np.eye(2 * n_links + 3)
+    ocp.cost.yref = np.zeros(2 * n_links + 4)
+    ocp.cost.yref_e = np.zeros(2 * n_links + 3)
 
     ocp.constraints.lbu = np.array([-float(params["force_limit"])], dtype=float)
     ocp.constraints.ubu = np.array([float(params["force_limit"])], dtype=float)
@@ -327,12 +368,17 @@ def template_mpc(params: Dict[str, Any], verbose: bool = True) -> Any:
         if stage < horizon_steps:
             solver.set(stage, "u", zero_input)
 
-    solver._reset_state_guess_each_step = bool(profile.get("reset_state_guess_each_step", False))
-    solver._reset_full_guess_on_failure = bool(profile.get("reset_full_guess_on_failure", False))
+    wrapper = AcadosSolverWrapper(
+        solver=solver,
+        reset_state_guess_each_step=bool(profile.get("reset_state_guess_each_step", False)),
+        reset_full_guess_on_failure=bool(profile.get("reset_full_guess_on_failure", False)),
+        suppress_solver_output=bool(params.get("suppress_solver_output", False)),
+        horizon_steps=horizon_steps,
+    )
 
-    _apply_runtime_solver_overrides(solver, params)
+    _apply_runtime_solver_overrides(wrapper, params)
 
-    return solver
+    return wrapper
 
 
 def reset_solver_state(solver: Any, params: Dict[str, Any]) -> None:

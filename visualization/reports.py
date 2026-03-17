@@ -10,11 +10,10 @@ from constants import (
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
 from scoring import get_top_rows
+from utils import pendulum_folder_name as _pendulum_label
 from visualization.sweep_plots import _format_markdown_value
 
 
-def _pendulum_label(n_links: int) -> str:
-    return f"{n_links} Pendulum" if n_links == 1 else f"{n_links} Pendulums"
 
 
 def save_control_interval_sweep_summary_markdown(

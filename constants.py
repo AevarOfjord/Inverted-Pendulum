@@ -12,6 +12,13 @@ from __future__ import annotations
 CONVERGENCE_ANGLE_THRESHOLD_RAD: float = 0.05
 CONVERGENCE_RATE_THRESHOLD_RAD_S: float = 0.25
 CONVERGENCE_CART_POSITION_THRESHOLD_M: float = 0.10
+
+# Visualization-only track half-length — used to draw the physical track in
+# animations and plots.  This is NOT the OCP cart-position constraint; each
+# link count has its own `cart_position_limit` in template_model.py that the
+# solver enforces (0.8 m for 1-link → 2.0 m for 7-link).  Scoring uses the
+# per-run `cart_position_limit` (falling back to this constant for legacy CSVs
+# that pre-date the per-link field).
 TRACK_HALF_LENGTH_M: float = 1.0
 
 # ── Visualization constants ──────────────────────────────────────────────────

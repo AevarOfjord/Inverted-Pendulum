@@ -4,6 +4,7 @@
 
 These rows are the current recommended winners from the live sweep CSVs under `data/tests/*/control_interval_sweep_summary.csv`.
 
+<!-- WINNERS_TABLE_START -->
 | Links | Winner | Mode | Score | Conv. [s] | Avg [ms] | P95 [ms] | Max [ms] | Max \|cart\| [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | `100 ms`, `H=5` | `strict` | 0.059 | 3.300 | 0.252 | 0.438 | 3.703 | 0.490 |
@@ -13,6 +14,7 @@ These rows are the current recommended winners from the live sweep CSVs under `d
 | 5 | `70 ms`, `H=25` | `relaxed_max_solve` | 0.652 | 3.010 | 186.404 | 260.522 | 389.223 | 0.888 |
 | 6 | `70 ms`, `H=25` | `relaxed_max_solve` | 0.077 | 2.940 | 533.864 | 970.962 | 1341.482 | 0.888 |
 | 7 | `80 ms`, `H=25` | `relaxed_max_solve_and_track` | 0.054 | 3.840 | 986.780 | 1654.000 | 1909.040 | 1.360 |
+<!-- WINNERS_TABLE_END -->
 
 ## What The Modes Mean
 
@@ -29,6 +31,7 @@ These labels matter. A 7-link fallback winner is still useful for comparison and
 
 This is the current shape of the search space across the 150 combinations per link count.
 
+<!-- COVERAGE_TABLE_START -->
 | Links | Successful | Real-time safe | Converged | Strict-feasible |
 | ---: | ---: | ---: | ---: | ---: |
 | 1 | 146 | 140 | 124 | 120 |
@@ -38,6 +41,7 @@ This is the current shape of the search space across the 150 combinations per li
 | 5 | 85 | 0 | 58 | 0 |
 | 6 | 46 | 0 | 29 | 0 |
 | 7 | 24 | 0 | 8 | 0 |
+<!-- COVERAGE_TABLE_END -->
 
 ## Practical Takeaways
 
