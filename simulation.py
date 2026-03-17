@@ -17,6 +17,7 @@ import numpy as np
 
 from io_csv import load_time_series_csv, save_time_series_csv
 from metrics import (
+    compute_control_metrics,
     compute_convergence_metrics,
     compute_final_behavior_metrics,
     compute_timing_metrics,
@@ -281,19 +282,31 @@ def _build_log_row(
     pos, theta, dpos, dtheta = unpack_state(state, params=params)
     wrapped_theta = _wrapped_angles(theta)
     deadline = params.t_step
+    deadline_ms = s_to_ms(deadline)
+    solve_time_ms = s_to_ms(solve_time) if np.isfinite(solve_time) else float("nan")
+    force_limit = float(params.force_limit)
+    cart_position_limit = float(params.cart_position_limit)
 
     row: Dict[str, Any] = {
         "step": step,
         "sim_time_s": sim_time,
         "wall_elapsed_s": wall_elapsed,
         "solve_time_s": solve_time,
-        "solve_time_ms": s_to_ms(solve_time),
+        "solve_time_ms": solve_time_ms,
         "deadline_s": deadline,
         "deadline_missed": int(solve_time > deadline),
         "retry_count": int(retried) if retried is not None else 0,
+        "solve_time_margin_ms": float(deadline_ms - solve_time_ms) if np.isfinite(solve_time_ms) else float("nan"),
+        "solve_time_utilization": float(solve_time / deadline) if np.isfinite(solve_time) and deadline > 0.0 else float("nan"),
         "force_N": force,
+        "force_utilization": float(abs(force) / force_limit) if np.isfinite(force) and force_limit > 0.0 else float("nan"),
         "pos_m": pos,
+        "cart_position_margin_m": float(cart_position_limit - abs(pos)),
+        "cart_position_utilization": float(abs(pos) / cart_position_limit) if cart_position_limit > 0.0 else float("nan"),
         "dpos_m_s": dpos,
+        "max_abs_wrapped_theta_rad": float(np.max(np.abs(wrapped_theta))),
+        "max_abs_dtheta_rad_s": float(np.max(np.abs(dtheta))),
+        "within_balance_band": int(_state_within_balance_thresholds(state, params)),
         "kinetic_energy_J": aux["kinetic_energy"],
         "potential_energy_J": aux["potential_energy"],
         "total_energy_J": aux["total_energy"],
@@ -341,6 +354,21 @@ def postprocess_saved_csv(
         raise FileNotFoundError(f"CSV file not found: {resolved_csv}")
 
     states, inputs, time_grid, solve_times, _, aux_history = load_time_series_csv(resolved_csv, params)
+    total_retries = int(sum(int(float(row.get("retry_count", 0) or 0)) for row in rows[1:]))
+    final_metrics = compute_final_behavior_metrics(states, params)
+    trajectory_metrics = compute_trajectory_metrics(states)
+    trajectory_metrics["max_cart_utilization"] = (
+        float(trajectory_metrics["max_cart_excursion_m"] / params.cart_position_limit)
+        if params.cart_position_limit > 0.0 else float("nan")
+    )
+    control_metrics = compute_control_metrics(inputs, params)
+    convergence_metrics = compute_convergence_metrics(states, params)
+    timing_metrics = compute_timing_metrics(solve_times, params.t_step)
+    retry_metrics = {
+        "retry_count": total_retries,
+        "retry_rate": float(total_retries / max(1, inputs.size)),
+    }
+
     if print_summary:
         summarize_final_behavior(states, params)
         if solve_times.size > 0:
@@ -349,6 +377,13 @@ def postprocess_saved_csv(
 
     save_visual_outputs(
         states, inputs, time_grid, solve_times, aux_history, output_dir, params,
+        trajectory_rows=rows,
+        final_metrics=final_metrics,
+        trajectory_metrics=trajectory_metrics,
+        convergence_metrics=convergence_metrics,
+        timing_metrics=timing_metrics,
+        control_metrics=control_metrics,
+        retry_metrics=retry_metrics,
         save_animation=save_animation,
     )
 
@@ -494,8 +529,17 @@ def execute_closed_loop(
     }
     final_metrics = compute_final_behavior_metrics(states, params)
     trajectory_metrics = compute_trajectory_metrics(states)
+    trajectory_metrics["max_cart_utilization"] = (
+        float(trajectory_metrics["max_cart_excursion_m"] / params.cart_position_limit)
+        if params.cart_position_limit > 0.0 else float("nan")
+    )
+    control_metrics = compute_control_metrics(inputs, params)
     convergence_metrics = compute_convergence_metrics(states, params)
     timing_metrics = compute_timing_metrics(solve_times_array, params.t_step)
+    retry_metrics = {
+        "retry_count": int(total_retries),
+        "retry_rate": float(total_retries / max(1, inputs.size)),
+    }
 
     output_directory.mkdir(parents=True, exist_ok=True)
     csv_path = save_time_series_csv(trajectory_rows, output_directory)
@@ -513,6 +557,13 @@ def execute_closed_loop(
             aux_history,
             output_directory,
             params,
+            trajectory_rows=trajectory_rows,
+            final_metrics=final_metrics,
+            trajectory_metrics=trajectory_metrics,
+            convergence_metrics=convergence_metrics,
+            timing_metrics=timing_metrics,
+            control_metrics=control_metrics,
+            retry_metrics=retry_metrics,
             save_animation=save_animation,
             quiet=quiet,
         )
@@ -529,6 +580,8 @@ def execute_closed_loop(
         "trajectory_metrics": trajectory_metrics,
         "convergence_metrics": convergence_metrics,
         "timing_metrics": timing_metrics,
+        "control_metrics": control_metrics,
+        "retry_metrics": retry_metrics,
         "terminated_on_balance_hold": terminated_on_balance_hold,
         "hold_steps_required": hold_steps_required,
         "total_retries": total_retries,

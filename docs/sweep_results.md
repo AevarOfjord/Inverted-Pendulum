@@ -5,15 +5,11 @@
 These rows are the current recommended winners from the live sweep CSVs under `data/tests/*/control_interval_sweep_summary.csv`.
 
 <!-- WINNERS_TABLE_START -->
-| Links | Winner | Mode | Score | Conv. [s] | Avg [ms] | P95 [ms] | Max [ms] | Max \|cart\| [m] |
+| Links | Winner | Mode | Score | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | `100 ms`, `H=5` | `strict` | 0.059 | 3.300 | 0.252 | 0.438 | 3.703 | 0.490 |
-| 2 | `70 ms`, `H=20` | `strict` | 0.072 | 2.660 | 1.422 | 2.096 | 4.401 | 0.710 |
-| 3 | `50 ms`, `H=30` | `strict` | 0.000 | 2.350 | 4.001 | 6.077 | 11.204 | 0.640 |
-| 4 | `100 ms`, `H=10` | `strict` | 0.000 | 5.300 | 20.618 | 38.695 | 53.474 | 0.909 |
-| 5 | `70 ms`, `H=25` | `relaxed_max_solve` | 0.652 | 3.010 | 186.404 | 260.522 | 389.223 | 0.888 |
-| 6 | `70 ms`, `H=25` | `relaxed_max_solve` | 0.077 | 2.940 | 533.864 | 970.962 | 1341.482 | 0.888 |
-| 7 | `80 ms`, `H=25` | `relaxed_max_solve_and_track` | 0.054 | 3.840 | 986.780 | 1654.000 | 1909.040 | 1.360 |
+| 1 | `100 ms`, `H=5` | `strict` | 0.059 | 3.300 | 0.327 | 0.006 | 0.613 | 0.000 |
+| 2 | `80 ms`, `H=10` | `strict` | 0.078 | 2.880 | 0.876 | 0.017 | 0.759 | 0.000 |
+| 4 | `100 ms`, `H=10` | `strict` | 0.000 | 5.300 | 25.399 | 0.446 | 0.649 | 0.000 |
 <!-- WINNERS_TABLE_END -->
 
 ## What The Modes Mean
@@ -34,13 +30,10 @@ This is the current shape of the search space across the 150 combinations per li
 <!-- COVERAGE_TABLE_START -->
 | Links | Successful | Real-time safe | Converged | Strict-feasible |
 | ---: | ---: | ---: | ---: | ---: |
-| 1 | 146 | 140 | 124 | 120 |
-| 2 | 128 | 111 | 104 | 78 |
-| 3 | 29 | 20 | 24 | 4 |
-| 4 | 114 | 3 | 95 | 1 |
-| 5 | 85 | 0 | 58 | 0 |
-| 6 | 46 | 0 | 29 | 0 |
-| 7 | 24 | 0 | 8 | 0 |
+| 1 | 146 | 141 | 124 | 67 |
+| 2 | 128 | 105 | 104 | 77 |
+| 3 | 0 | 0 | 0 | 0 |
+| 4 | 119 | 1 | 95 | 1 |
 <!-- COVERAGE_TABLE_END -->
 
 ## Practical Takeaways

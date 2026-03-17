@@ -26,15 +26,11 @@ There is no tolerance-multiplier axis in the current workflow.
 These values come from the current `data/tests/*/control_interval_sweep_summary.csv` files.
 
 <!-- WINNERS_TABLE_START -->
-| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 [ms] | Max [ms] | Max \|cart\| [m] | Notes |
+| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate | Notes |
 | ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 1 | SQP_RTI | `100 ms`, `H=5` | `strict` | 3.300 | 0.252 | 0.438 | 3.703 | 0.490 | Fully strict-feasible with wide real-time margin |
-| 2 | SQP_RTI | `70 ms`, `H=20` | `strict` | 2.660 | 1.422 | 2.096 | 4.401 | 0.710 | Fully strict-feasible with wide real-time margin |
-| 3 | SQP_RTI | `50 ms`, `H=30` | `strict` | 2.350 | 4.001 | 6.077 | 11.204 | 0.640 | Fully strict-feasible |
-| 4 | SQP | `100 ms`, `H=10` | `strict` | 5.300 | 20.618 | 38.695 | 53.474 | 0.909 | Strict-feasible, but with much less solve-time headroom |
-| 5 | SQP | `70 ms`, `H=25` | `relaxed_max_solve` | 3.010 | 186.404 | 260.522 | 389.223 | 0.888 | In-track and converged, but not real-time safe |
-| 6 | SQP | `70 ms`, `H=25` | `relaxed_max_solve` | 2.940 | 533.864 | 970.962 | 1341.482 | 0.888 | In-track and converged, but far beyond the deadline |
-| 7 | SQP | `80 ms`, `H=25` | `relaxed_max_solve_and_track` | 3.840 | 986.780 | 1654.000 | 1909.040 | 1.360 | Best available converged run, but neither real-time-safe nor in-track |
+| 1 | SQP_RTI | `100 ms`, `H=5` | `strict` | 3.300 | 0.327 | 0.006 | 0.613 | 0.000 | Fully strict-feasible with wide real-time margin |
+| 2 | SQP_RTI | `80 ms`, `H=10` | `strict` | 2.880 | 0.876 | 0.017 | 0.759 | 0.000 | Fully strict-feasible with wide real-time margin |
+| 4 | SQP | `100 ms`, `H=10` | `strict` | 5.300 | 25.399 | 0.446 | 0.649 | 0.000 | Strict-feasible, but with much less solve-time headroom |
 <!-- WINNERS_TABLE_END -->
 
 ## How Ranking Works
@@ -77,6 +73,8 @@ make results3
 This re-reads the CSV, applies the current ranking pipeline, and writes:
 
 - `control_interval_sweep_summary.md`
+- `control_interval_sweep_landscape.png`
+- `control_interval_sweep_tradeoffs.png`
 - `control_interval_sweep_top10_metrics.png`
 - `control_interval_sweep_top10_summary.png`
 - `control_interval_sweep_top10.gif`
@@ -96,6 +94,11 @@ make run3
 ```
 
 `runN` now reads the scored sweep winner from `data/tests/<N Pendulum(s)>/control_interval_sweep_summary.csv` when available.
+
+Each run also writes:
+
+- `run_summary.md`
+- `run_metrics.json`
 
 ### 5. Run the native default-runtime path explicitly
 

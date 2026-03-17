@@ -30,3 +30,5 @@ FIG_SIZE_TIMING = (12.5, 4.8)        # solver timing plot
 FIG_SIZE_SCORE = (13, 7)             # top-10 score metrics
 FIG_SIZE_TOP10 = (12, 13)            # top-10 overlay scatter
 FIG_SIZE_TOP10_GIF = (22, 10)        # 2×5 multi-clip GIF figure
+FIG_SIZE_SWEEP_LANDSCAPE = (14, 10)  # 2×2 sweep heatmap dashboard
+FIG_SIZE_SWEEP_TRADEOFFS = (13, 7.5) # full-sweep tradeoff scatter

@@ -181,6 +181,9 @@ test-all:
 
 	@:
 
+results-all: results1 results2 results3 results4 results5 results6 results7
+	@:
+
 update-all: update1 update2 update3 update4 update5 update6 update7
 	@:
 

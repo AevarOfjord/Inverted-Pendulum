@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from metrics import (
+    compute_control_metrics,
     compute_convergence_metrics,
     compute_timing_metrics,
     compute_trajectory_metrics,
@@ -54,6 +55,8 @@ class TestTimingAllWithinDeadline:
         assert result["real_time_safe"] is True
         assert result["avg_ms"] == pytest.approx(10.0)
         assert result["max_ms"] == pytest.approx(10.0)
+        assert result["deadline_margin_min_ms"] == pytest.approx(40.0)
+        assert result["p95_deadline_ratio"] == pytest.approx(0.2)
 
 
 class TestTimingSomeExceedDeadline:
@@ -62,6 +65,8 @@ class TestTimingSomeExceedDeadline:
         result = compute_timing_metrics(times, deadline=0.05)
         assert result["missed_deadlines"] == 1
         assert result["real_time_safe"] is False
+        assert result["deadline_overrun_rate"] == pytest.approx(0.1)
+        assert result["deadline_overrun_total_ms"] == pytest.approx(50.0)
 
 
 class TestTimingDeadlineExactlyHit:
@@ -92,6 +97,10 @@ class TestConvergenceFullyConverged:
         assert result["converged"] == 1
         # First converged index is 10 → 10 * 0.1 = 1.0 s
         assert result["convergence_time_s"] == pytest.approx(1.0)
+        assert result["first_balance_time_s"] == pytest.approx(1.0)
+        assert result["balance_entry_count"] == 1
+        assert result["balance_exit_count"] == 0
+        assert result["final_hold_duration_s"] == pytest.approx(2.0)
 
 
 class TestConvergenceNeverConverges:
@@ -106,6 +115,8 @@ class TestConvergenceNeverConverges:
         result = compute_convergence_metrics(states, params)
         assert result["converged"] == 0
         assert math.isnan(result["convergence_time_s"])
+        assert math.isnan(result["first_balance_time_s"])
+        assert result["balance_entry_count"] == 0
 
 
 class TestConvergenceThresholdBoundary:
@@ -140,3 +151,15 @@ class TestComputeTrajectoryMetrics:
 
         result = compute_trajectory_metrics(states)
         assert result["max_cart_excursion_m"] == pytest.approx(0.8)
+        assert result["rms_cart_position_m"] == pytest.approx(np.sqrt(np.mean(np.square(states[:, 0]))))
+
+
+class TestComputeControlMetrics:
+    def test_force_usage_metrics(self):
+        params = {"force_limit": 10.0}
+        inputs = np.array([2.0, -4.0, 6.0])
+        result = compute_control_metrics(inputs, params)
+        assert result["peak_force_N"] == pytest.approx(6.0)
+        assert result["rms_force_N"] == pytest.approx(np.sqrt((4.0 + 16.0 + 36.0) / 3.0))
+        assert result["control_effort_l1"] == pytest.approx(12.0)
+        assert result["max_force_utilization"] == pytest.approx(0.6)

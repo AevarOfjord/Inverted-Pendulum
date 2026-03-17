@@ -126,7 +126,11 @@ def save_sweep_summary_csv(
     if not rows:
         raise ValueError("No sweep rows available to save.")
     csv_path = output_directory / filename
-    fieldnames = list(rows[0].keys())
+    fieldnames: List[str] = []
+    for row in rows:
+        for key in row.keys():
+            if key not in fieldnames:
+                fieldnames.append(key)
     try:
         with csv_path.open("w", newline="") as csv_file:
             writer = csv.DictWriter(csv_file, fieldnames=fieldnames)
