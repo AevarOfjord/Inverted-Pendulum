@@ -19,20 +19,40 @@
 #include "acados_c/ocp_nlp_interface.h"
 #include "acados_c/sim_interface.h"
 
+#ifdef HAS_PENDULUM_1LINK
 #include "acados_solver_cart_pendulum_1link.h"
 #include "acados_sim_solver_cart_pendulum_1link.h"
+#endif
+
+#ifdef HAS_PENDULUM_2LINK
 #include "acados_solver_cart_pendulum_2link.h"
 #include "acados_sim_solver_cart_pendulum_2link.h"
+#endif
+
+#ifdef HAS_PENDULUM_3LINK
 #include "acados_solver_cart_pendulum_3link.h"
 #include "acados_sim_solver_cart_pendulum_3link.h"
+#endif
+
+#ifdef HAS_PENDULUM_4LINK
 #include "acados_solver_cart_pendulum_4link.h"
 #include "acados_sim_solver_cart_pendulum_4link.h"
+#endif
+
+#ifdef HAS_PENDULUM_5LINK
 #include "acados_solver_cart_pendulum_5link.h"
 #include "acados_sim_solver_cart_pendulum_5link.h"
+#endif
+
+#ifdef HAS_PENDULUM_6LINK
 #include "acados_solver_cart_pendulum_6link.h"
 #include "acados_sim_solver_cart_pendulum_6link.h"
+#endif
+
+#ifdef HAS_PENDULUM_7LINK
 #include "acados_solver_cart_pendulum_7link.h"
 #include "acados_sim_solver_cart_pendulum_7link.h"
+#endif
 
 namespace {
 
@@ -411,27 +431,70 @@ private:                                                                        
     cart_pendulum_##LINK_ID##link_sim_solver_capsule* sim_capsule_ = nullptr;                                           \
 }
 
+#ifdef HAS_PENDULUM_1LINK
 DEFINE_BACKEND(1);
+#endif
+#ifdef HAS_PENDULUM_2LINK
 DEFINE_BACKEND(2);
+#endif
+#ifdef HAS_PENDULUM_3LINK
 DEFINE_BACKEND(3);
+#endif
+#ifdef HAS_PENDULUM_4LINK
 DEFINE_BACKEND(4);
+#endif
+#ifdef HAS_PENDULUM_5LINK
 DEFINE_BACKEND(5);
+#endif
+#ifdef HAS_PENDULUM_6LINK
 DEFINE_BACKEND(6);
+#endif
+#ifdef HAS_PENDULUM_7LINK
 DEFINE_BACKEND(7);
+#endif
 
 #undef DEFINE_BACKEND
 
 std::unique_ptr<Backend> make_backend(int links) {
     switch (links) {
+#ifdef HAS_PENDULUM_1LINK
     case 1: return std::make_unique<Backend1>();
+#endif
+#ifdef HAS_PENDULUM_2LINK
     case 2: return std::make_unique<Backend2>();
+#endif
+#ifdef HAS_PENDULUM_3LINK
     case 3: return std::make_unique<Backend3>();
+#endif
+#ifdef HAS_PENDULUM_4LINK
     case 4: return std::make_unique<Backend4>();
+#endif
+#ifdef HAS_PENDULUM_5LINK
     case 5: return std::make_unique<Backend5>();
+#endif
+#ifdef HAS_PENDULUM_6LINK
     case 6: return std::make_unique<Backend6>();
+#endif
+#ifdef HAS_PENDULUM_7LINK
     case 7: return std::make_unique<Backend7>();
-    default: throw std::runtime_error("Unsupported link count.");
+#endif
+    default: throw std::runtime_error("Unsupported or uncompiled link count: " + std::to_string(links) + ". Did you generate the solver code?");
     }
+}
+
+void get_stage_x(Backend& backend, int stage, std::vector<double>& out) {
+    ocp_nlp_out_get(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "x", out.data());
+}
+
+void get_stage_u(Backend& backend, int stage, std::vector<double>& out) {
+    ocp_nlp_out_get(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "u", out.data());
+}
+
+void set_state_bounds(Backend& backend, const std::vector<double>& x) {
+    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), backend.nlp_out(), 0, "lbx",
+                                  const_cast<double*>(x.data()));
+    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), backend.nlp_out(), 0, "ubx",
+                                  const_cast<double*>(x.data()));
 }
 
 void set_stage_x(Backend& backend, int stage, const std::vector<double>& x) {
@@ -440,25 +503,6 @@ void set_stage_x(Backend& backend, int stage, const std::vector<double>& x) {
 
 void set_stage_u(Backend& backend, int stage, const std::vector<double>& u) {
     ocp_nlp_out_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), backend.nlp_in(), stage, "u", const_cast<double*>(u.data()));
-}
-
-std::vector<double> get_stage_x(Backend& backend, int stage) {
-    std::vector<double> x(static_cast<std::size_t>(backend.nx()), 0.0);
-    ocp_nlp_out_get(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "x", x.data());
-    return x;
-}
-
-std::vector<double> get_stage_u(Backend& backend, int stage) {
-    std::vector<double> u(static_cast<std::size_t>(backend.nu()), 0.0);
-    ocp_nlp_out_get(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "u", u.data());
-    return u;
-}
-
-void set_state_bounds(Backend& backend, const std::vector<double>& x) {
-    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), backend.nlp_out(), 0, "lbx",
-                                  const_cast<double*>(x.data()));
-    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), backend.nlp_out(), 0, "ubx",
-                                  const_cast<double*>(x.data()));
 }
 
 void reset_full_guess(Backend& backend, const std::vector<double>& x, const std::vector<double>& u_guess) {
@@ -470,12 +514,19 @@ void reset_full_guess(Backend& backend, const std::vector<double>& x, const std:
 }
 
 void shift_warm_start(Backend& backend) {
+    std::vector<double> temp_x(static_cast<std::size_t>(backend.nx()), 0.0);
+    std::vector<double> temp_u(static_cast<std::size_t>(backend.nu()), 0.0);
+
     for (int stage = 0; stage < backend.horizon() - 1; ++stage) {
-        set_stage_x(backend, stage, get_stage_x(backend, stage + 1));
-        set_stage_u(backend, stage, get_stage_u(backend, stage + 1));
+        get_stage_x(backend, stage + 1, temp_x);
+        set_stage_x(backend, stage, temp_x);
+        get_stage_u(backend, stage + 1, temp_u);
+        set_stage_u(backend, stage, temp_u);
     }
-    set_stage_u(backend, backend.horizon() - 1, get_stage_u(backend, backend.horizon() - 1));
-    set_stage_x(backend, backend.horizon(), get_stage_x(backend, backend.horizon()));
+    get_stage_u(backend, backend.horizon() - 1, temp_u);
+    set_stage_u(backend, backend.horizon() - 1, temp_u);
+    get_stage_x(backend, backend.horizon(), temp_x);
+    set_stage_x(backend, backend.horizon(), temp_x);
 }
 
 std::pair<std::vector<double>, double> timed_make_step(
@@ -500,7 +551,8 @@ std::pair<std::vector<double>, double> timed_make_step(
     const auto tic = std::chrono::steady_clock::now();
     int status = backend.solve();
     double solve_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - tic).count();
-    auto u_current = get_stage_u(backend, 0);
+    std::vector<double> u_current(static_cast<std::size_t>(backend.nu()), 0.0);
+    get_stage_u(backend, 0, u_current);
 
     const auto non_finite = [&]() {
         return !std::all_of(u_current.begin(), u_current.end(), [](double value) { return std::isfinite(value); });
@@ -518,7 +570,7 @@ std::pair<std::vector<double>, double> timed_make_step(
         const auto retry_tic = std::chrono::steady_clock::now();
         status = backend.solve();
         solve_time += std::chrono::duration<double>(std::chrono::steady_clock::now() - retry_tic).count();
-        u_current = get_stage_u(backend, 0);
+        get_stage_u(backend, 0, u_current);
 
         if ((status != 0 && status != 2) || non_finite()) {
             throw std::runtime_error("acados solver failed with status " + std::to_string(status));

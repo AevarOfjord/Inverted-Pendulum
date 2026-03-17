@@ -19,13 +19,10 @@ from constants import (
     PLOT_DPI,
 )
 from scoring import get_no_scored_rows_message, get_plot_title_suffix, get_top_rows
+from utils import pendulum_folder_name as _pendulum_label
 from visualization.theme import add_figure_header, apply_theme, color, link_color, reserve_header_space, style_axis
 
 logger = logging.getLogger(__name__)
-
-
-def _pendulum_label(n_links: int) -> str:
-    return f"{n_links} Pendulum" if n_links == 1 else f"{n_links} Pendulums"
 
 
 def _format_markdown_value(value: Any, digits: int = 3) -> str:
@@ -404,7 +401,8 @@ def save_top_control_interval_gif(
     clip_data: List[Dict[str, Any]] = []
     max_sim_time = 0.0
     for row in top_rows:
-        from main import build_runtime_parameters  # deferred import to avoid circular dep
+        from simulation import build_runtime_parameters  # avoid circular at module level
+
         params = build_runtime_parameters(
             n_links,
             horizon_override=int(row["horizon"]),

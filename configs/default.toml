@@ -13,20 +13,3 @@ interval_start_ms = 10
 interval_stop_ms  = 100
 interval_step_ms  = 10
 
-
-[physics]
-# These are the common (link-count-independent) physical defaults.
-# Per-link overrides are defined in template_model._get_profile_overrides().
-g              = 9.81
-m_cart         = 1.0
-cart_damping   = 0.15
-cart_width     = 0.24
-cart_height    = 0.12
-wheel_radius   = 0.03
-track_padding  = 0.25
-
-[solver]
-# Default control interval when not running a sweep (seconds)
-t_step                = 0.05
-balance_hold_time_s   = 5.0
-input_regularization  = 5.0e-3

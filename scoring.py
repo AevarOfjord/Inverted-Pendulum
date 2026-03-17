@@ -28,7 +28,14 @@ def _compute_row_analysis(row: Dict[str, Any]) -> Dict[str, Any]:
     max_solve_finite = _is_finite_number(row.get("max_solve_ms"))
     control_interval_finite = _is_finite_number(row.get("control_interval_ms"))
 
-    track_ok = max_cart_finite and float(row["max_cart_excursion_m"]) <= TRACK_HALF_LENGTH_M
+    # Use the per-run OCP cart constraint if available (added in N1 fix);
+    # fall back to the global visualization constant for legacy CSVs.
+    if _is_finite_number(row.get("cart_position_limit")):
+        track_limit = float(row["cart_position_limit"])
+    else:
+        track_limit = TRACK_HALF_LENGTH_M
+
+    track_ok = max_cart_finite and float(row["max_cart_excursion_m"]) <= track_limit
     relaxed_feasible = status_success and convergence_finite and track_ok
     strict_feasible = (
         relaxed_feasible

@@ -13,7 +13,7 @@ TEST_HORIZON_STEP := 5
 TEST_INTERVAL_COUNT := $(shell expr \( $(TEST_CONTROL_INTERVAL_STOP_MS) - $(TEST_CONTROL_INTERVAL_START_MS) \) / $(TEST_CONTROL_INTERVAL_STEP_MS) + 1)
 TEST_HORIZON_COUNT := $(shell expr \( $(TEST_HORIZON_STOP) - $(TEST_HORIZON_START) \) / $(TEST_HORIZON_STEP) + 1)
 TEST_SWEEP_TOTAL_PER_LINK := $(shell expr $(TEST_INTERVAL_COUNT) \* $(TEST_HORIZON_COUNT))
-TEST_SWEEP_TOTAL_ALL := $(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 7)
+TEST_SWEEP_TOTAL_ALL := $(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* $(words $(LINK_COUNTS)))
 TEST_PARALLEL_WORKERS := 8
 TEST_SWEEP_ARGS = \
 	--sweep-control-intervals \
@@ -41,7 +41,7 @@ CMAKE_CACHE_RESET = \
 	build-native prepare-runtime-all \
 	run-all benchmark-native postprocess-native \
 	test-all results-all \
-	update-all full-all \
+	update-all update-docs full-all \
 	clean help \
 	$(foreach n,$(LINK_COUNTS),run$(n) run-native$(n) test$(n) results$(n) update$(n) full$(n))
 
@@ -92,6 +92,12 @@ build-native: prepare-runtime-all
 	@cmake -S cpp_runtime -B cpp_runtime/build
 	@cmake --build cpp_runtime/build -j4
 
+# ── Update defaults ────────────────────────────────────────────────────────────
+
+update-docs:
+	@printf "\033[1;36m>> Updating documentation tables from sweep CSVs\033[0m\n"
+	$(VENV_PYTHON) scripts/update_readme.py
+
 # ── Run ──────────────────────────────────────────────────────────────────────
 
 define make-run-target
@@ -109,15 +115,16 @@ run-all: run1 run2 run3 run4 run5 run6 run7
 
 # ── Benchmark ────────────────────────────────────────────────────────────────
 
+LINKS ?= 1
+
 benchmark-native:
-	@printf "Choose pendulum count for benchmark [1-7]: "; \
-	read n; \
-	$(CPP_RUNTIME_BIN) --links $$n --steps 20 --warmup 3
+	@printf "\033[1;36m>> Running C++ benchmark for $(LINKS) link(s)\033[0m\n"
+	@if [ ! -f $(CPP_RUNTIME_BIN) ]; then echo "Runtime missing. Run 'make build-native' first."; exit 1; fi
+	$(CPP_RUNTIME_BIN) --links $(LINKS) --steps 20 --warmup 3
 
 postprocess-native:
-	@printf "Choose pendulum count to postprocess [1-7]: "; \
-	read n; \
-	$(PYTHON) main.py --postprocess-only --links $$n
+	@printf "\033[1;36m>> Running Python post-processor for $(LINKS) link(s)\033[0m\n"
+	$(PYTHON) main.py --postprocess-only --links $(LINKS)
 
 # ── Sweep tests ──────────────────────────────────────────────────────────────
 
@@ -154,7 +161,6 @@ test-all:
 	@printf "Sweep simulations complete. Starting result analysis...\n"
 	@$(MAKE) results-all
 
-results-all: results1 results2 results3 results4 results5 results6 results7
 	@:
 
 update-all: update1 update2 update3 update4 update5 update6 update7
@@ -166,7 +172,10 @@ full-all: full1 full2 full3 full4 full5 full6 full7
 # ── Utility ──────────────────────────────────────────────────────────────────
 
 clean:
-	rm -rf acados/build cpp_runtime/build
+	rm -rf acados/build cpp_runtime/build c_generated_code* *.so *.dylib *.dll *.o
+
+distclean: clean
+	rm -rf .venv acados data
 
 help:
 	@printf "Setup:\n"
@@ -175,6 +184,8 @@ help:
 	@printf "  build-acados-no-openmp   Build acados without OpenMP\n"
 	@printf "  prepare-runtime-all      Generate C++ code for all link counts\n"
 	@printf "  build-native             Build C++ runtime (runs prepare-runtime-all)\n"
+	@printf "  clean                    Remove temporary build artifacts and generated solver code\n"
+	@printf "  distclean                Deep clean: completely remove venv, acados, and data caches\n"
 	@printf "\n"
 	@printf "Run:\n"
 	@printf "  run1 .. run7             Run scored sweep winner when available\n"
@@ -182,8 +193,8 @@ help:
 	@printf "  run-all                  Run all link counts sequentially\n"
 	@printf "\n"
 	@printf "Benchmark:\n"
-	@printf "  benchmark-native         Time the C++ runtime (interactive)\n"
-	@printf "  postprocess-native       Re-run postprocessing only (interactive)\n"
+	@printf "  benchmark-native LINKS=N Time the C++ runtime for N links\n"
+	@printf "  postprocess-native LINKS=N Re-run postprocessing only for N links\n"
 	@printf "\n"
 	@printf "Sweep tests:\n"
 	@printf "  test1 .. test7           Run parameter sweep for specific link count\n"

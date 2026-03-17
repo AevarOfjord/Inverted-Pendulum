@@ -30,7 +30,24 @@ class CasadiSimulator:
 
 
 def template_simulator(params: Dict[str, Any]) -> CasadiSimulator:
-    """Build a continuous-time simulator consistent with the acados model."""
+    """Build a continuous-time simulator consistent with the acados model.
+
+    Integrator mismatch note (N6):
+      This simulator uses CasADi CVODES — a variable-step, explicit Adams/BDF
+      solver with abstol=1e-9 and reltol=1e-9.  The OCP solver in template_mpc.py
+      uses acados IRK — a fixed-step, implicit Runge-Kutta method with 4 stages
+      × 4 steps per shooting interval.
+
+      The two integrators are numerically different, especially for stiff near-
+      singular configurations (e.g., a 7-link pendulum near the upright).  For
+      most operating conditions the discrepancy is negligible in practice, but it
+      means the Python plant model and the OCP model are not the same dynamical
+      system at the integration level.
+
+      The C++ runtime avoids this by using the acados sim solver export (acados_sim),
+      which runs precisely the IRK scheme used inside the OCP.  If exact consistency
+      is required here, replace this function with an acados AcadosSimSolver instance.
+    """
     symbolic = build_symbolic_model(params)
     integrator = ca.integrator(
         "pendulum_integrator",
@@ -45,3 +62,4 @@ def template_simulator(params: Dict[str, Any]) -> CasadiSimulator:
     )
 
     return CasadiSimulator(integrator=integrator, state_size=int(symbolic["params"]["state_size"]))
+

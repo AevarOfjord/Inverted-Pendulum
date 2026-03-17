@@ -98,11 +98,32 @@ class TestExclusionReasonForEachCase:
         compute_control_interval_score([row])
         assert row["exclusion_reason"] == "nonfinite_convergence"
 
-    def test_track_limit_exceeded_exclusion(self, make_row):
-        # Convergence finite but cart > TRACK_HALF_LENGTH_M
+    def test_track_limit_exceeded_exclusion_fallback(self, make_row):
+        # Convergence finite but cart > TRACK_HALF_LENGTH_M=1.0, NO cart_position_limit in row
         row = make_row(status="success", convergence_time_s=5.0, max_cart_excursion_m=1.5)
         compute_control_interval_score([row])
         assert row["exclusion_reason"] == "track_limit_exceeded"
+
+    def test_track_limit_exceeded_exclusion_override(self, make_row):
+        # Cart excursion = 1.5, which is > 1.0 (fallback) but <= 2.0 (row constraint)
+        row1 = make_row(
+            status="success",
+            convergence_time_s=5.0,
+            max_cart_excursion_m=1.5,
+            cart_position_limit=2.0,  # e.g., 7-link pendulum
+        )
+        compute_control_interval_score([row1])
+        assert row1["exclusion_reason"] == "strict_feasible"  # 1.5 < 2.0 is allowed
+
+        # Cart excursion = 2.5, which is > 2.0 (row constraint)
+        row2 = make_row(
+            status="success",
+            convergence_time_s=5.0,
+            max_cart_excursion_m=2.5,
+            cart_position_limit=2.0,
+        )
+        compute_control_interval_score([row2])
+        assert row2["exclusion_reason"] == "track_limit_exceeded"
 
     def test_max_solve_exceeds_interval_exclusion(self, make_row):
         # Convergence finite, track OK, but max_solve >= interval

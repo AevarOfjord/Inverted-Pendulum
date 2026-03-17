@@ -1,0 +1,75 @@
+"""Defaults patching: reads the best sweep winner and patches template_model.py.
+
+This module is intentionally small. All sweep/scoring logic lives in sweep.py.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from io_csv import load_sweep_summary_csv
+from scoring import compute_control_interval_score
+from simulation import prepare_runtime_assets
+from sweep import get_control_interval_sweep_output_directory
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+MODEL_PATH = PROJECT_ROOT / "template_model.py"
+
+
+def update_defaults_from_sweep(n_links: int) -> None:
+    """Patch the per-link profile in template_model.py with the current sweep winner.
+
+    Reads the sweep summary CSV, finds the top-ranked row, and regex-patches
+    n_horizon and t_step inside the matching profile block in template_model.py.
+    Then re-generates the runtime assets so the C++ binary picks up the new defaults.
+    """
+    sweep_dir = get_control_interval_sweep_output_directory(n_links)
+    summary_csv = sweep_dir / "control_interval_sweep_summary.csv"
+
+    if not summary_csv.exists():
+        raise FileNotFoundError(
+            f"No sweep summary at {summary_csv}. Run `make test{n_links}` first."
+        )
+
+    rows = load_sweep_summary_csv(summary_csv)
+    if not rows:
+        raise RuntimeError(f"Sweep summary at {summary_csv} is empty.")
+
+    scoring_metadata = compute_control_interval_score(rows)
+    best = scoring_metadata.get("recommended_row")
+    if best is None:
+        print(f"No scoreable winner found for {n_links} links — skipping defaults update.")
+        return
+
+    new_horizon = int(best["horizon"])
+    new_t_step = float(best["control_interval_s"])
+
+    profiles_json_path = PROJECT_ROOT / "configs" / "profiles.json"
+    profiles = {}
+    if profiles_json_path.exists():
+        import json
+        with open(profiles_json_path, "r", encoding="utf-8") as f:
+            profiles = json.load(f)
+
+    link_key = str(n_links)
+    if link_key not in profiles:
+        profiles[link_key] = {}
+
+    current_profile = profiles[link_key]
+    if current_profile.get("n_horizon") == new_horizon and current_profile.get("t_step") == new_t_step:
+        print(f"No changes needed: {n_links}-link defaults already match the sweep winner.")
+    else:
+        current_profile["n_horizon"] = new_horizon
+        current_profile["t_step"] = float(round(new_t_step, 5))
+
+        import json
+        with open(profiles_json_path, "w", encoding="utf-8") as f:
+            json.dump(profiles, f, indent=2)
+            f.write("\n")
+
+        print(
+            f"Updated {n_links}-link defaults in profiles.json: n_horizon={new_horizon}, "
+            f"t_step={new_t_step:.4f} s ({new_t_step * 1000:.0f} ms)"
+        )
+
+    print(f"Regenerating runtime assets for {n_links} links...")
+    prepare_runtime_assets(n_links)

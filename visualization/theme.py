@@ -31,7 +31,7 @@ LINK_COLORS = (
     PALETTE["pink"],
 )
 
-SHOW_FIGURE_HEADERS = False
+SHOW_FIGURE_HEADERS = True
 
 
 @dataclass(frozen=True)

@@ -13,16 +13,12 @@ from constants import (
     FIG_SIZE_ANIMATION,
     FIG_SIZE_DIAGNOSTIC,
     FIG_SIZE_TIMING,
-    GRID_ALPHA,
     PLOT_DPI,
 )
+from utils import s_to_ms as _s_to_ms
 from visualization.theme import add_figure_header, apply_theme, color, link_color, reserve_header_space, style_axis
 
 logger = logging.getLogger(__name__)
-
-
-def _s_to_ms(seconds: float) -> float:
-    return seconds * 1000.0
 
 
 def plot_closed_loop_results(
