@@ -11,7 +11,7 @@ import os
 import time
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
@@ -23,6 +23,7 @@ from metrics import (
     compute_trajectory_metrics,
     state_within_balance_thresholds as _state_within_balance_thresholds,
 )
+from params_schema import SimulationParams
 from template_model import (
     evaluate_auxiliaries,
     get_default_parameters,
@@ -41,48 +42,49 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 # Parameter helpers
 # ---------------------------------------------------------------------------
 
-def get_output_directory(params: Dict[str, Any]) -> Path:
+def get_output_directory(params: SimulationParams) -> Path:
     """Return the output directory for the selected pendulum count."""
-    n_links = int(params["n_links"])
-    output_directory = PROJECT_ROOT / "data" / pendulum_folder_name(n_links)
+    output_directory = PROJECT_ROOT / "data" / pendulum_folder_name(params.n_links)
     output_directory.mkdir(parents=True, exist_ok=True)
     return output_directory
 
 
-def build_initial_state(params: Dict[str, Any]) -> np.ndarray:
+def build_initial_state(params: SimulationParams) -> np.ndarray:
     """Build a slightly asymmetric hanging initial condition."""
     return pack_state(
         pos=0.0,
-        theta=params["initial_theta"],
+        theta=params.initial_theta,
         dpos=0.0,
-        dtheta=np.zeros(int(params["n_links"]), dtype=float),
+        dtheta=np.zeros(params.n_links, dtype=float),
     )
 
 
 def build_runtime_parameters(
     n_links: int,
-    horizon_override: int = None,
-    control_interval_override_s: float = None,
-    code_export_directory_override: str = None,
-) -> Dict[str, Any]:
+    horizon_override: Optional[int] = None,
+    control_interval_override_s: Optional[float] = None,
+    code_export_directory_override: Optional[str] = None,
+) -> SimulationParams:
     """Build runtime parameters with optional horizon and control-interval overrides."""
-    params = get_default_parameters(n_links)
+    overrides: Dict[str, Any] = {}
     if horizon_override is not None:
-        params["n_horizon"] = int(horizon_override)
+        overrides["n_horizon"] = int(horizon_override)
     if control_interval_override_s is not None:
-        params["t_step"] = float(control_interval_override_s)
+        overrides["t_step"] = float(control_interval_override_s)
     if code_export_directory_override is not None:
-        params["code_export_directory"] = str(code_export_directory_override)
-    return params
+        overrides["code_export_directory"] = str(code_export_directory_override)
+
+    params = get_default_parameters(n_links)
+    return params.with_overrides(**overrides) if overrides else params
 
 
 def initialize_closed_loop(
     n_links: int,
-    horizon_override: int = None,
-    control_interval_override_s: float = None,
-    code_export_directory_override: str = None,
+    horizon_override: Optional[int] = None,
+    control_interval_override_s: Optional[float] = None,
+    code_export_directory_override: Optional[str] = None,
     verbose: bool = True,
-) -> Tuple[Dict[str, Any], Any, Any, np.ndarray]:
+) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state.
 
     Returns (params, mpc, simulator, x0).
@@ -104,8 +106,8 @@ def prepare_runtime_assets(n_links: int) -> None:
     """Generate/update acados code and the native runtime manifest for one link count."""
     params = get_default_parameters(n_links)
     template_mpc(params)
-    runtime_config_path = PROJECT_ROOT / params["code_export_directory"] / "runtime_config.json"
-    print(f"Prepared runtime assets for {params['system_label']}")
+    runtime_config_path = PROJECT_ROOT / params.code_export_directory / "runtime_config.json"
+    print(f"Prepared runtime assets for {params.system_label}")
     print(f"Runtime config written to {runtime_config_path}")
 
 
@@ -233,7 +235,7 @@ def _print_timing_summary(times: np.ndarray, deadline: float, label: str) -> Non
 
 def _wrapped_angles(theta: np.ndarray) -> np.ndarray:
     """Wrap angles to [-pi, pi] for readable terminal output."""
-    return np.arctan2(np.sin(theta), np.cos(theta))
+    return np.asarray(np.arctan2(np.sin(theta), np.cos(theta)), dtype=float)
 
 
 def _format_angles(theta: np.ndarray) -> str:
@@ -248,7 +250,7 @@ def _print_step_status(
     solve_time: float,
     force: float,
     state: np.ndarray,
-    params: Dict[str, Any],
+    params: SimulationParams,
 ) -> None:
     """Print one line of live solver and state information."""
     pos, theta, dpos, _ = unpack_state(state, params=params)
@@ -272,13 +274,13 @@ def _build_log_row(
     force: float,
     state: np.ndarray,
     aux: Dict[str, float],
-    params: Dict[str, Any],
+    params: SimulationParams,
     retried: bool = False,
 ) -> Dict[str, Any]:
     """Build one CSV row of state, timing, and auxiliary information."""
     pos, theta, dpos, dtheta = unpack_state(state, params=params)
     wrapped_theta = _wrapped_angles(theta)
-    deadline = float(params["t_step"])
+    deadline = params.t_step
 
     row: Dict[str, Any] = {
         "step": step,
@@ -302,7 +304,7 @@ def _build_log_row(
         "cart_velocity_cost": aux["cart_velocity_cost"],
     }
 
-    for idx in range(int(params["n_links"])):
+    for idx in range(params.n_links):
         row[f"theta_{idx + 1}_rad"] = theta[idx]
         row[f"theta_{idx + 1}_wrapped_rad"] = wrapped_theta[idx]
         row[f"dtheta_{idx + 1}_rad_s"] = dtheta[idx]
@@ -310,7 +312,7 @@ def _build_log_row(
     return row
 
 
-def summarize_final_behavior(states: np.ndarray, params: Dict[str, Any]) -> None:
+def summarize_final_behavior(states: np.ndarray, params: SimulationParams) -> None:
     """Print a compact summary over the final second of the simulation."""
     metrics = compute_final_behavior_metrics(states, params)
     print("\nClosed-loop summary over the final second:")
@@ -325,8 +327,8 @@ def summarize_final_behavior(states: np.ndarray, params: Dict[str, Any]) -> None
 
 def postprocess_saved_csv(
     n_links: int,
-    csv_path: Path = None,
-    output_directory: Path = None,
+    csv_path: Optional[Path] = None,
+    output_directory: Optional[Path] = None,
     print_summary: bool = True,
     save_animation: bool = True,
 ) -> None:
@@ -343,7 +345,7 @@ def postprocess_saved_csv(
         summarize_final_behavior(states, params)
         if solve_times.size > 0:
             print()
-            _print_timing_summary(solve_times, float(params["t_step"]), "All solves")
+            _print_timing_summary(solve_times, params.t_step, "All solves")
 
     save_visual_outputs(
         states, inputs, time_grid, solve_times, aux_history, output_dir, params,
@@ -354,11 +356,11 @@ def postprocess_saved_csv(
 def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup: int) -> None:
     """Measure wall-clock MPC solve time over a closed-loop rollout."""
     params, mpc, simulator, x_current = initialize_closed_loop(n_links)
-    deadline = float(params["t_step"])
+    deadline = params.t_step
     benchmark_steps = max(1, int(benchmark_steps))
     benchmark_warmup = max(0, int(benchmark_warmup))
 
-    print(f"Timing benchmark for {params['system_label']}")
+    print(f"Timing benchmark for {params.system_label}")
     print(f"Control interval target: {s_to_ms(deadline):.1f} ms")
     print(f"Measured MPC solves: {benchmark_steps}")
     print(f"Warmup solves excluded from steady-state stats: {benchmark_warmup}")
@@ -384,7 +386,7 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
 
 
 def execute_closed_loop(
-    params: Dict[str, Any],
+    params: SimulationParams,
     output_directory: Path,
     save_visuals: bool = True,
     save_animation: bool = True,
@@ -394,10 +396,10 @@ def execute_closed_loop(
 ) -> Dict[str, Any]:
     """Run one closed-loop simulation and return arrays plus summary metrics."""
     params, mpc, simulator, x0 = initialize_closed_loop(
-        int(params["n_links"]),
-        horizon_override=int(params["n_horizon"]),
-        control_interval_override_s=float(params["t_step"]),
-        code_export_directory_override=str(params["code_export_directory"]),
+        params.n_links,
+        horizon_override=params.n_horizon,
+        control_interval_override_s=params.t_step,
+        code_export_directory_override=params.code_export_directory,
         verbose=not quiet,
     )
 
@@ -406,10 +408,10 @@ def execute_closed_loop(
     inputs_log: List[float] = []
 
     if print_summary:
-        print(f"Running {params['system_label']}...")
+        print(f"Running {params.system_label}...")
         print("Solving the first open-loop NMPC step from the hanging initial condition...")
         print(f"Saving outputs under: {output_directory}")
-    mpc._suppress_solver_output = not print_steps
+    mpc.suppress_solver_output = not print_steps
 
     wall_clock_start = time.perf_counter()
     solve_times: List[float] = []
@@ -427,8 +429,8 @@ def execute_closed_loop(
     ]
 
     x_current = x0.copy()
-    max_steps = int(params["simulation_steps"])
-    hold_steps_required = max(1, int(round(float(params["balance_hold_time_s"]) / float(params["t_step"]))))
+    max_steps = params.simulation_steps
+    hold_steps_required = max(1, int(round(params.balance_hold_time_s / params.t_step)))
     balanced_steps = 0
     terminated_on_balance_hold = False
     total_retries = 0
@@ -441,7 +443,7 @@ def execute_closed_loop(
 
         applied_force = float(u_current[0, 0])
         wall_elapsed_before_sim = time.perf_counter() - wall_clock_start
-        sim_time = step * float(params["t_step"])
+        sim_time = step * params.t_step
         if print_steps:
             _print_step_status(
                 step=step + 1,
@@ -462,7 +464,7 @@ def execute_closed_loop(
         trajectory_rows.append(
             _build_log_row(
                 step=step + 1,
-                sim_time=(step + 1) * float(params["t_step"]),
+                sim_time=(step + 1) * params.t_step,
                 wall_elapsed=time.perf_counter() - wall_clock_start,
                 solve_time=solve_time,
                 force=applied_force,
@@ -485,7 +487,7 @@ def execute_closed_loop(
     states = np.asarray(states_log, dtype=float)
     inputs = np.asarray(inputs_log, dtype=float)
     solve_times_array = np.asarray(solve_times, dtype=float)
-    time_grid = np.arange(states.shape[0], dtype=float) * float(params["t_step"])
+    time_grid = np.arange(states.shape[0], dtype=float) * params.t_step
     aux_history = {
         key: np.asarray([entry[key] for entry in aux_log], dtype=float)
         for key in aux_log[0].keys()
@@ -493,14 +495,14 @@ def execute_closed_loop(
     final_metrics = compute_final_behavior_metrics(states, params)
     trajectory_metrics = compute_trajectory_metrics(states)
     convergence_metrics = compute_convergence_metrics(states, params)
-    timing_metrics = compute_timing_metrics(solve_times_array, float(params["t_step"]))
+    timing_metrics = compute_timing_metrics(solve_times_array, params.t_step)
 
     output_directory.mkdir(parents=True, exist_ok=True)
     csv_path = save_time_series_csv(trajectory_rows, output_directory)
     if print_summary:
         summarize_final_behavior(states, params)
         print()
-        _print_timing_summary(solve_times_array, float(params["t_step"]), "All solves")
+        _print_timing_summary(solve_times_array, params.t_step, "All solves")
         print(f"Saved CSV data to {csv_path}")
     if save_visuals:
         save_visual_outputs(

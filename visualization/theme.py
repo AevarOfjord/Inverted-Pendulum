@@ -117,7 +117,7 @@ def link_color(index: int) -> str:
     return LINK_COLORS[index % len(LINK_COLORS)]
 
 
-def style_axis(axis: plt.Axes, *, grid_axis: str = "y") -> None:
+def style_axis(axis: plt.Axes, *, grid_axis: Literal["both", "x", "y"] = "y") -> None:
     axis.set_facecolor(PALETTE["panel"])
     axis.spines["top"].set_visible(False)
     axis.spines["right"].set_visible(False)

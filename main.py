@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import warnings
 try:
     import tomllib  # Python 3.11+
 except ImportError:
@@ -20,17 +21,12 @@ except ImportError:
     except ImportError:
         tomllib = None  # type: ignore[assignment]
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, Optional, cast
+from runtime_env import configure_project_environment
 
-# --- Matplotlib environment setup (must run before any matplotlib import) ---
+# --- Environment setup (must run before matplotlib-heavy imports) ---
+configure_project_environment()
 PROJECT_ROOT = Path(__file__).resolve().parent
-MPLCONFIG_PATH = PROJECT_ROOT / ".mplconfig"
-MPLCONFIG_PATH.mkdir(exist_ok=True)
-CACHE_PATH = PROJECT_ROOT / ".cache"
-CACHE_PATH.mkdir(exist_ok=True)
-os.environ.setdefault("MPLCONFIGDIR", str(MPLCONFIG_PATH))
-os.environ.setdefault("XDG_CACHE_HOME", str(CACHE_PATH))
-os.environ.setdefault("MPLBACKEND", "Agg")
 
 # --- Public API re-exports (kept for backwards compatibility) ----------------
 from simulation import (  # noqa: E402
@@ -54,14 +50,27 @@ from defaults_updater import update_defaults_from_sweep  # noqa: E402
 # ---------------------------------------------------------------------------
 
 def _load_config_defaults() -> Dict[str, Any]:
-    """Load sweep defaults from configs/default.toml (silently ignored if unavailable)."""
+    """Load sweep defaults from configs/default.toml."""
     config_path = PROJECT_ROOT / "configs" / "default.toml"
-    if tomllib is None or not config_path.exists():
+    if not config_path.exists():
+        return {}
+    if tomllib is None:
+        warnings.warn(
+            "configs/default.toml exists but no TOML parser is available. "
+            "Install 'tomli' for Python < 3.11 to enable config defaults.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
         return {}
     try:
         with config_path.open("rb") as fh:
-            return tomllib.load(fh)
-    except Exception:
+            return cast(Dict[str, Any], tomllib.load(fh))
+    except Exception as exc:
+        warnings.warn(
+            f"Failed to read {config_path}: {exc}. Falling back to built-in CLI defaults.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
         return {}
 
 
@@ -142,7 +151,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--update-defaults-from-sweep",
         action="store_true",
-        help="Update template_model.py defaults with the best sweep result.",
+        help="Update configs/profiles.json defaults with the best sweep result.",
     )
     parser.add_argument(
         "--run-best-from-sweep",
@@ -214,8 +223,8 @@ def parse_args() -> argparse.Namespace:
 
 def run_closed_loop(
     n_links: int = 3,
-    horizon_override: int = None,
-    output_directory: Path = None,
+    horizon_override: Optional[int] = None,
+    output_directory: Optional[Path] = None,
 ) -> None:
     """Instantiate the project components and execute the closed-loop simulation."""
     params = build_runtime_parameters(n_links, horizon_override=horizon_override)
@@ -265,6 +274,8 @@ if __name__ == "__main__":
             horizon_stop=arguments.sweep_stop,
             horizon_step=arguments.sweep_step,
             workers=arguments.parallel_sweep,
+            progress_total=arguments.progress_total,
+            progress_offset=arguments.progress_offset,
         )
     elif arguments.benchmark_timing:
         benchmark_solver_timing(

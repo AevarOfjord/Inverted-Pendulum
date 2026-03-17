@@ -66,7 +66,7 @@ This is why 5 to 7 links still get ranked outputs even though those winners are 
 make test3
 ```
 
-This runs the 150-point control-interval × horizon matrix for 3 links and writes raw trajectories plus `control_interval_sweep_summary.csv` under `data/tests/3 Pendulums/`.
+This runs the 150-combination control-interval × horizon matrix for 3 links and writes raw trajectories plus `control_interval_sweep_summary.csv` under `data/tests/3 Pendulums/`.
 
 ### 2. Score and generate reports
 
@@ -87,7 +87,7 @@ This re-reads the CSV, applies the current ranking pipeline, and writes:
 make update3
 ```
 
-This only patches `template_model.py` when the recommended sweep winner differs from the current default profile for that link count.
+This only updates `configs/profiles.json` when the recommended sweep winner differs from the current default profile for that link count.
 
 ### 4. Run the current best scored configuration
 
@@ -131,7 +131,7 @@ make build-native
 ```bash
 make run1            # run the scored sweep winner for 1 link
 make run-native1     # run the native default-runtime path for 1 link
-make test1           # execute the 150-point sweep
+make test1           # execute the 150-combination sweep
 make results1        # regenerate sweep reports from existing CSVs
 make update1         # patch template defaults if the winner changed
 
@@ -150,7 +150,7 @@ make update-all
 | `run-native1` … `run-native7` | Run the native C++ runtime with the prepared default runtime config |
 | `test1` … `test7` | Run the 150-combination control-interval × horizon sweep |
 | `results1` … `results7` | Re-score an existing sweep and regenerate markdown/plots/GIFs |
-| `update1` … `update7` | Apply the recommended sweep winner to `template_model.py` if it changed |
+| `update1` … `update7` | Apply the recommended sweep winner to `configs/profiles.json` if it changed |
 | `test-all` | Run every sweep, then run `results-all` |
 | `results-all` | Re-score all existing sweep CSVs |
 | `update-all` | Apply best sweep defaults for all supported link counts |

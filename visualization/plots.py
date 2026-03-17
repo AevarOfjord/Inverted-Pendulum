@@ -15,6 +15,7 @@ from constants import (
     FIG_SIZE_TIMING,
     PLOT_DPI,
 )
+from params_schema import SimulationParams
 from utils import s_to_ms as _s_to_ms
 from visualization.theme import add_figure_header, apply_theme, color, link_color, reserve_header_space, style_axis
 
@@ -26,11 +27,11 @@ def plot_closed_loop_results(
     states: np.ndarray,
     inputs: np.ndarray,
     aux_history: Dict[str, np.ndarray],
-    params: Dict[str, Any],
+    params: SimulationParams,
 ) -> Tuple[plt.Figure, np.ndarray]:
     """Create the 5-panel diagnostic plot for a closed-loop run."""
     apply_theme()
-    n_links = int(params["n_links"])
+    n_links = params.n_links
     force_time = time_grid[:-1]
     theta = states[:, 1 : 1 + n_links]
     total_energy = aux_history["kinetic_energy"] + aux_history["potential_energy"]
@@ -38,7 +39,7 @@ def plot_closed_loop_results(
     figure, axes = plt.subplots(5, 1, figsize=FIG_SIZE_DIAGNOSTIC, sharex=True)
     add_figure_header(
         figure,
-        str(params["system_label"]),
+        params.system_label,
         "Closed-loop energy, state, and control traces.",
         layout="default",
     )
@@ -81,17 +82,17 @@ def plot_closed_loop_results(
     return figure, axes
 
 
-def plot_timing_results(solve_times: np.ndarray, params: Dict[str, Any]) -> plt.Figure:
+def plot_timing_results(solve_times: np.ndarray, params: SimulationParams) -> plt.Figure:
     """Plot per-step solver time against the control deadline."""
     apply_theme()
     figure, axis = plt.subplots(figsize=FIG_SIZE_TIMING)
     step_index = np.arange(1, solve_times.size + 1)
-    deadline_ms = _s_to_ms(float(params["t_step"]))
-    solve_ms = _s_to_ms(solve_times)
+    deadline_ms = _s_to_ms(params.t_step)
+    solve_ms = np.asarray(solve_times, dtype=float) * 1000.0
 
     add_figure_header(
         figure,
-        f"Solver Timing: {params['system_label']}",
+        f"Solver Timing: {params.system_label}",
         "Per-step solve latency against the control deadline.",
         layout="compact",
     )
@@ -109,7 +110,7 @@ def plot_timing_results(solve_times: np.ndarray, params: Dict[str, Any]) -> plt.
 def animate_closed_loop(
     states: np.ndarray,
     inputs: np.ndarray,
-    params: Dict[str, Any],
+    params: SimulationParams,
     solve_times: Optional[np.ndarray] = None,
 ) -> animation.FuncAnimation:
     """Animate the cart and pendulum links using Matplotlib only."""
@@ -118,8 +119,8 @@ def animate_closed_loop(
 
     apply_theme()
 
-    total_length = float(np.sum(params["link_lengths"]))
-    x_limit = float(params["cart_position_limit"]) + total_length + float(params["track_padding"])
+    total_length = float(np.sum(params.link_lengths))
+    x_limit = params.cart_position_limit + total_length + params.track_padding
     y_limit = total_length + 0.35
 
     figure, axis = plt.subplots(figsize=FIG_SIZE_ANIMATION)
@@ -132,16 +133,16 @@ def animate_closed_loop(
     axis.set_yticks([])
     for side in axis.spines.values():
         side.set_visible(False)
-    axis.set_title(str(params["system_label"]), loc="left", pad=18)
+    axis.set_title(params.system_label, loc="left", pad=18)
 
     axis.plot([-x_limit, x_limit], [0.0, 0.0], color=color("line"), linewidth=2.0)
-    track_limit = float(params["cart_position_limit"])
+    track_limit = params.cart_position_limit
     axis.axvline(-track_limit, color=color("grid"), linestyle="--", linewidth=1.0)
     axis.axvline(track_limit, color=color("grid"), linestyle="--", linewidth=1.0)
 
-    cart_width = float(params["cart_width"])
-    cart_height = float(params["cart_height"])
-    wheel_radius = float(params["wheel_radius"])
+    cart_width = params.cart_width
+    cart_height = params.cart_height
+    wheel_radius = params.wheel_radius
 
     cart = FancyBboxPatch(
         (-cart_width / 2.0, -cart_height / 2.0),
@@ -187,7 +188,7 @@ def animate_closed_loop(
         right_wheel.center = (pos + wheel_offset_x, wheel_y)
         link_line.set_data(points[:, 0], points[:, 1])
 
-        current_time = frame * float(params["t_step"])
+        current_time = frame * params.t_step
         current_force = inputs[min(frame, inputs.size - 1)] if inputs.size else 0.0
         time_text.set_text(f"t {current_time:5.2f} s")
         force_text.set_text(f"control  {current_force:6.2f} N")
@@ -203,7 +204,7 @@ def animate_closed_loop(
         update,
         init_func=initialize,
         frames=states.shape[0],
-        interval=_s_to_ms(float(params["t_step"])),
+        interval=_s_to_ms(params.t_step),
         blit=True,
         repeat=False,
     )
@@ -216,7 +217,7 @@ def save_visual_outputs(
     solve_times: np.ndarray,
     aux_history: Dict[str, np.ndarray],
     output_directory: Path,
-    params: Dict[str, Any],
+    params: SimulationParams,
     save_animation: bool = True,
     quiet: bool = False,
 ) -> None:
@@ -244,11 +245,11 @@ def save_visual_outputs(
         return
 
     if not quiet:
-        print(f"Saving animation to {params['gif_filename']} if PillowWriter is available...")
+        print(f"Saving animation to {params.gif_filename} if PillowWriter is available...")
     animation_object = animate_closed_loop(states, inputs, params, solve_times=solve_times)
     try:
-        gif_path = output_directory / str(params["gif_filename"])
-        animation_object.save(str(gif_path), writer=animation.PillowWriter(fps=int(round(1.0 / float(params["t_step"])))))
+        gif_path = output_directory / params.gif_filename
+        animation_object.save(str(gif_path), writer=animation.PillowWriter(fps=int(round(1.0 / params.t_step))))
         if not quiet:
             print(f"Animation saved to {gif_path}")
     except Exception as exc:

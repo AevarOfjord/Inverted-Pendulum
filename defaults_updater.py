@@ -1,4 +1,4 @@
-"""Defaults patching: reads the best sweep winner and patches template_model.py.
+"""Defaults patching: reads the best sweep winner and writes configs/profiles.json.
 
 This module is intentionally small. All sweep/scoring logic lives in sweep.py.
 """
@@ -16,11 +16,12 @@ MODEL_PATH = PROJECT_ROOT / "template_model.py"
 
 
 def update_defaults_from_sweep(n_links: int) -> None:
-    """Patch the per-link profile in template_model.py with the current sweep winner.
+    """Update the per-link profile override in configs/profiles.json.
 
-    Reads the sweep summary CSV, finds the top-ranked row, and regex-patches
-    n_horizon and t_step inside the matching profile block in template_model.py.
-    Then re-generates the runtime assets so the C++ binary picks up the new defaults.
+    Reads the sweep summary CSV, finds the top-ranked row, writes n_horizon and
+    t_step into configs/profiles.json for the selected link count, then
+    re-generates the runtime assets so Python and the C++ binary pick up the
+    new defaults from the shared config file.
     """
     sweep_dir = get_control_interval_sweep_output_directory(n_links)
     summary_csv = sweep_dir / "control_interval_sweep_summary.csv"

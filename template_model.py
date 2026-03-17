@@ -1,19 +1,26 @@
 from __future__ import annotations
 
 import ctypes
+import json
 import os
+import sys
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Mapping, Optional, Tuple
 
-from params_schema import SimulationParams
+from params_schema import SimulationConfig, SimulationParams
+from runtime_env import configure_project_environment
 
 import casadi as ca
 import numpy as np
 
+configure_project_environment()
+
 PROJECT_ROOT = Path(__file__).resolve().parent
+PROFILES_PATH = PROJECT_ROOT / "configs" / "profiles.json"
 LOCAL_ACADOS_ROOT = PROJECT_ROOT / "acados"
 LOCAL_ACADOS_LIB = LOCAL_ACADOS_ROOT / "lib"
-LOCAL_ACADOS_INTERFACE = LOCAL_ACADOS_ROOT / "interfaces" / "acados_template" / "acados_template"
+LOCAL_ACADOS_INTERFACE_ROOT = LOCAL_ACADOS_ROOT / "interfaces" / "acados_template"
+LOCAL_ACADOS_INTERFACE = LOCAL_ACADOS_INTERFACE_ROOT / "acados_template"
 
 
 def _prepend_env_path(name: str, value: Path) -> None:
@@ -33,6 +40,9 @@ def _configure_local_acados_environment() -> None:
 
     os.environ["ACADOS_SOURCE_DIR"] = str(LOCAL_ACADOS_ROOT)
     os.environ.setdefault("ACADOS_PYTHON_INTERFACE_PATH", str(LOCAL_ACADOS_INTERFACE))
+    interface_root_str = str(LOCAL_ACADOS_INTERFACE_ROOT)
+    if interface_root_str not in sys.path:
+        sys.path.insert(0, interface_root_str)
     _prepend_env_path("DYLD_LIBRARY_PATH", LOCAL_ACADOS_LIB)
     _prepend_env_path("LD_LIBRARY_PATH", LOCAL_ACADOS_LIB)
 
@@ -62,6 +72,7 @@ except ImportError:  # pragma: no cover - handled at runtime when acados is not 
 
 BASE_LINK_LENGTHS = np.array([0.25, 0.225, 0.20, 0.175, 0.15, 0.125, 0.10], dtype=float)
 BASE_LINK_MASSES = BASE_LINK_LENGTHS.copy()
+_MISSING = object()
 
 
 def _as_float_array(values: Any, expected_length: int, name: str) -> np.ndarray:
@@ -72,10 +83,19 @@ def _as_float_array(values: Any, expected_length: int, name: str) -> np.ndarray:
     return array
 
 
-def _infer_n_links(state_or_params: Any = None, theta: np.ndarray = None) -> int:
+def _param_value(params: Mapping[str, Any], name: str, default: Any = _MISSING) -> Any:
+    """Read a config field from the typed config or a legacy mapping."""
+    if hasattr(params, name):
+        return getattr(params, name)
+    if default is not _MISSING:
+        return params.get(name, default)
+    return params[name]
+
+
+def _infer_n_links(state_or_params: Any = None, theta: Optional[np.ndarray] = None) -> int:
     """Infer the number of pendulum links from parameters, theta, or a packed state."""
-    if isinstance(state_or_params, dict) and "n_links" in state_or_params:
-        return int(state_or_params["n_links"])
+    if isinstance(state_or_params, Mapping) and "n_links" in state_or_params:
+        return int(_param_value(state_or_params, "n_links"))
 
     if theta is not None:
         return int(np.asarray(theta).reshape(-1).size)
@@ -282,54 +302,115 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
 
     if n_links not in profiles:
         raise ValueError(f"Unsupported pendulum count: {n_links}. Only 1, 2, 3, 4, 5, 6, or 7 are supported.")
-    return profiles[n_links]
+
+    profile = dict(profiles[n_links])
+    if PROFILES_PATH.exists():
+        try:
+            loaded_profiles = json.loads(PROFILES_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise RuntimeError(f"Failed to read profile overrides from {PROFILES_PATH}: {exc}") from exc
+
+        override = loaded_profiles.get(str(n_links))
+        if isinstance(override, dict):
+            for key in ("n_horizon", "t_step"):
+                if key in override:
+                    profile[key] = override[key]
+
+    return profile
 
 
-def _compute_configuration_potential(theta: np.ndarray, params: Dict[str, Any]) -> float:
+def _compute_configuration_potential(theta: np.ndarray, params: Mapping[str, Any]) -> float:
     """Potential energy for a static angle configuration."""
     _, com_positions = _compute_numpy_kinematics(0.0, theta, params)
-    gravity = float(params["g"])
-    return float(sum(mass * gravity * position[1] for mass, position in zip(params["link_masses"], com_positions)))
+    gravity = float(_param_value(params, "g"))
+    link_masses = np.asarray(_param_value(params, "link_masses"), dtype=float)
+    return float(sum(mass * gravity * position[1] for mass, position in zip(link_masses, com_positions)))
 
 
-def _finalize_parameters(user_params: Dict[str, Any]) -> Dict[str, Any]:
+def _finalize_parameters(user_params: Dict[str, Any]) -> SimulationParams:
     """Normalize array-valued parameters and compute derived quantities."""
-    params = dict(user_params)
-    n_links = int(params["n_links"])
+    raw = dict(user_params)
+    n_links = int(raw["n_links"])
 
-    params["link_masses"] = _as_float_array(params["link_masses"], n_links, "link_masses")
-    params["link_lengths"] = _as_float_array(params["link_lengths"], n_links, "link_lengths")
-    params["joint_damping"] = _as_float_array(params["joint_damping"], n_links, "joint_damping")
+    link_masses = _as_float_array(raw["link_masses"], n_links, "link_masses")
+    link_lengths = _as_float_array(raw["link_lengths"], n_links, "link_lengths")
+    joint_damping = _as_float_array(raw["joint_damping"], n_links, "joint_damping")
+    com_positions = (
+        0.5 * link_lengths
+        if raw.get("com_positions") is None
+        else _as_float_array(raw["com_positions"], n_links, "com_positions")
+    )
+    link_inertias = (
+        link_masses * link_lengths ** 2 / 12.0
+        if raw.get("link_inertias") is None
+        else _as_float_array(raw["link_inertias"], n_links, "link_inertias")
+    )
+    initial_theta = _as_float_array(raw["initial_theta"], n_links, "initial_theta")
 
-    if params.get("com_positions") is None:
-        params["com_positions"] = 0.5 * params["link_lengths"]
-    else:
-        params["com_positions"] = _as_float_array(params["com_positions"], n_links, "com_positions")
-
-    if params.get("link_inertias") is None:
-        params["link_inertias"] = params["link_masses"] * params["link_lengths"] ** 2 / 12.0
-    else:
-        params["link_inertias"] = _as_float_array(params["link_inertias"], n_links, "link_inertias")
+    base_config = SimulationConfig(
+        n_links=n_links,
+        system_label=str(raw["system_label"]),
+        gif_filename=str(raw["gif_filename"]),
+        m_cart=float(raw["m_cart"]),
+        cart_damping=float(raw["cart_damping"]),
+        cart_position_limit=float(raw["cart_position_limit"]),
+        cart_velocity_limit=float(raw["cart_velocity_limit"]),
+        cart_width=float(raw["cart_width"]),
+        cart_height=float(raw["cart_height"]),
+        wheel_radius=float(raw["wheel_radius"]),
+        track_padding=float(raw["track_padding"]),
+        link_masses=link_masses,
+        link_lengths=link_lengths,
+        joint_damping=joint_damping,
+        com_positions=com_positions,
+        link_inertias=link_inertias,
+        g=float(raw["g"]),
+        input_regularization=float(raw["input_regularization"]),
+        w_energy_stage=float(raw["w_energy_stage"]),
+        w_upright_stage=float(raw["w_upright_stage"]),
+        w_angular_velocity_stage=float(raw["w_angular_velocity_stage"]),
+        w_cart_position_stage=float(raw["w_cart_position_stage"]),
+        w_cart_velocity_stage=float(raw["w_cart_velocity_stage"]),
+        w_energy_terminal=float(raw["w_energy_terminal"]),
+        w_upright_terminal=float(raw["w_upright_terminal"]),
+        w_angular_velocity_terminal=float(raw["w_angular_velocity_terminal"]),
+        w_cart_position_terminal=float(raw["w_cart_position_terminal"]),
+        w_cart_velocity_terminal=float(raw["w_cart_velocity_terminal"]),
+        force_limit=float(raw["force_limit"]),
+        angular_velocity_limit=float(raw["angular_velocity_limit"]),
+        mass_matrix_regularization=float(raw["mass_matrix_regularization"]),
+        upright_potential_energy=0.0,
+        hanging_potential_energy=0.0,
+        energy_scale=1.0,
+        initial_theta=initial_theta,
+        n_horizon=int(raw["n_horizon"]),
+        t_step=float(raw["t_step"]),
+        balance_hold_time_s=float(raw["balance_hold_time_s"]),
+        simulation_steps=int(raw["simulation_steps"]),
+        state_size=get_state_size(n_links),
+        sim_method_num_stages=4,
+        sim_method_num_steps=4,
+        code_export_directory=f"c_generated_code/pendulum_{n_links}link_ocp",
+        acados_source_dir=str(LOCAL_ACADOS_ROOT),
+        acados_lib_path=str(LOCAL_ACADOS_LIB),
+        acados_include_path=str(LOCAL_ACADOS_ROOT / "include"),
+    )
 
     upright_theta = np.zeros(n_links, dtype=float)
     hanging_theta = np.pi * np.ones(n_links, dtype=float)
-    params["upright_potential_energy"] = _compute_configuration_potential(upright_theta, params)
-    params["hanging_potential_energy"] = _compute_configuration_potential(hanging_theta, params)
-    params["energy_scale"] = max(abs(params["upright_potential_energy"] - params["hanging_potential_energy"]), 1.0)
-    params["state_size"] = get_state_size(n_links)
-    params["initial_theta"] = _as_float_array(params["initial_theta"], n_links, "initial_theta")
-    params["sim_method_num_stages"] = 4
-    params["sim_method_num_steps"] = 4
-    params["code_export_directory"] = f"c_generated_code/pendulum_{n_links}link_ocp"
-    params["acados_source_dir"] = str(LOCAL_ACADOS_ROOT)
-    params["acados_lib_path"] = str(LOCAL_ACADOS_LIB)
-    params["acados_include_path"] = str(LOCAL_ACADOS_ROOT / "include")
+    upright_potential_energy = _compute_configuration_potential(upright_theta, base_config)
+    hanging_potential_energy = _compute_configuration_potential(hanging_theta, base_config)
+    energy_scale = max(abs(upright_potential_energy - hanging_potential_energy), 1.0)
 
-    return params
+    return base_config.with_overrides(
+        upright_potential_energy=upright_potential_energy,
+        hanging_potential_energy=hanging_potential_energy,
+        energy_scale=energy_scale,
+    )
 
 
 def get_default_parameters(n_links: int = 3) -> SimulationParams:
-    """Return a shared parameter dictionary for the selected pendulum configuration."""
+    """Return a shared configuration object for the selected pendulum configuration."""
     n_links = int(n_links)
     common_params: Dict[str, Any] = {
         "n_links": n_links,
@@ -361,7 +442,11 @@ def pack_state(pos: float, theta: np.ndarray, dpos: float, dtheta: np.ndarray) -
     return np.concatenate(([float(pos)], theta_array, [float(dpos)], dtheta_array)).reshape(get_state_size(n_links), 1)
 
 
-def unpack_state(state: np.ndarray, params: Dict[str, Any] = None, n_links: int = None) -> Tuple[float, np.ndarray, float, np.ndarray]:
+def unpack_state(
+    state: np.ndarray,
+    params: Optional[Mapping[str, Any]] = None,
+    n_links: Optional[int] = None,
+) -> Tuple[float, np.ndarray, float, np.ndarray]:
     """Unpack the model state into scalar and vector components."""
     array = np.asarray(state, dtype=float).reshape(-1)
     inferred_n_links = int(n_links) if n_links is not None else _infer_n_links(params if params is not None else array)
@@ -376,10 +461,16 @@ def unpack_state(state: np.ndarray, params: Dict[str, Any] = None, n_links: int 
     return pos, theta, dpos, dtheta
 
 
-def _compute_numpy_kinematics(pos: float, theta: np.ndarray, params: Dict[str, Any]) -> Tuple[np.ndarray, np.ndarray]:
+def _compute_numpy_kinematics(
+    pos: float,
+    theta: np.ndarray,
+    params: Mapping[str, Any],
+) -> Tuple[np.ndarray, np.ndarray]:
     """Return joint end-points and link center-of-mass positions in Cartesian coordinates."""
-    n_links = int(params["n_links"])
+    n_links = int(_param_value(params, "n_links"))
     theta_array = _as_float_array(theta, n_links, "theta")
+    com_positions = np.asarray(_param_value(params, "com_positions"), dtype=float)
+    link_lengths = np.asarray(_param_value(params, "link_lengths"), dtype=float)
 
     joint_positions = np.zeros((n_links + 1, 2), dtype=float)
     com_cartesian = np.zeros((n_links, 2), dtype=float)
@@ -388,46 +479,57 @@ def _compute_numpy_kinematics(pos: float, theta: np.ndarray, params: Dict[str, A
     current_joint = joint_positions[0].copy()
     for idx in range(n_links):
         direction = np.array([np.sin(theta_array[idx]), np.cos(theta_array[idx])], dtype=float)
-        com_cartesian[idx] = current_joint + params["com_positions"][idx] * direction
-        current_joint = current_joint + params["link_lengths"][idx] * direction
+        com_cartesian[idx] = current_joint + com_positions[idx] * direction
+        current_joint = current_joint + link_lengths[idx] * direction
         joint_positions[idx + 1] = current_joint
 
     return joint_positions, com_cartesian
 
 
-def compute_link_points(pos: float, theta: np.ndarray, params: Dict[str, Any]) -> np.ndarray:
+def compute_link_points(pos: float, theta: np.ndarray, params: Mapping[str, Any]) -> np.ndarray:
     """Public helper for animation: pivot point plus all link end-points."""
     joint_positions, _ = _compute_numpy_kinematics(pos, theta, params)
     return joint_positions
 
 
-def evaluate_auxiliaries(state: np.ndarray, force: float, params: Dict[str, Any]) -> Dict[str, float]:
+def evaluate_auxiliaries(
+    state: np.ndarray,
+    force: float,
+    params: Mapping[str, Any],
+) -> Dict[str, float]:
     """Evaluate energy and cost-related diagnostics with NumPy."""
-    n_links = int(params["n_links"])
+    n_links = int(_param_value(params, "n_links"))
+    m_cart = float(_param_value(params, "m_cart"))
+    link_lengths = np.asarray(_param_value(params, "link_lengths"), dtype=float)
+    com_positions = np.asarray(_param_value(params, "com_positions"), dtype=float)
+    link_masses = np.asarray(_param_value(params, "link_masses"), dtype=float)
+    link_inertias = np.asarray(_param_value(params, "link_inertias"), dtype=float)
+    gravity = float(_param_value(params, "g"))
+    upright_potential_energy = float(_param_value(params, "upright_potential_energy"))
     pos, theta, dpos, dtheta = unpack_state(state, params=params)
 
-    kinetic_energy = 0.5 * float(params["m_cart"]) * dpos ** 2
+    kinetic_energy = 0.5 * m_cart * dpos ** 2
     potential_energy = 0.0
 
     for idx in range(n_links):
         dx = dpos
         dy = 0.0
         for parent_idx in range(idx):
-            dx += params["link_lengths"][parent_idx] * np.cos(theta[parent_idx]) * dtheta[parent_idx]
-            dy -= params["link_lengths"][parent_idx] * np.sin(theta[parent_idx]) * dtheta[parent_idx]
+            dx += link_lengths[parent_idx] * np.cos(theta[parent_idx]) * dtheta[parent_idx]
+            dy -= link_lengths[parent_idx] * np.sin(theta[parent_idx]) * dtheta[parent_idx]
 
-        dx += params["com_positions"][idx] * np.cos(theta[idx]) * dtheta[idx]
-        dy -= params["com_positions"][idx] * np.sin(theta[idx]) * dtheta[idx]
+        dx += com_positions[idx] * np.cos(theta[idx]) * dtheta[idx]
+        dy -= com_positions[idx] * np.sin(theta[idx]) * dtheta[idx]
 
-        kinetic_energy += 0.5 * params["link_masses"][idx] * (dx ** 2 + dy ** 2)
-        kinetic_energy += 0.5 * params["link_inertias"][idx] * dtheta[idx] ** 2
+        kinetic_energy += 0.5 * link_masses[idx] * (dx ** 2 + dy ** 2)
+        kinetic_energy += 0.5 * link_inertias[idx] * dtheta[idx] ** 2
 
     _, com_cartesian = _compute_numpy_kinematics(pos, theta, params)
     for idx in range(n_links):
-        potential_energy += params["link_masses"][idx] * float(params["g"]) * com_cartesian[idx, 1]
+        potential_energy += link_masses[idx] * gravity * com_cartesian[idx, 1]
 
     total_energy = kinetic_energy + potential_energy
-    energy_error = total_energy - float(params["upright_potential_energy"])
+    energy_error = total_energy - upright_potential_energy
 
     return {
         "kinetic_energy": float(kinetic_energy),
@@ -442,15 +544,15 @@ def evaluate_auxiliaries(state: np.ndarray, force: float, params: Dict[str, Any]
     }
 
 
-def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
+def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Build the shared CasADi symbolic dynamics and cost expressions."""
-    requested_n_links = int(params.get("n_links", 3)) if params is not None else 3
-    combined_params = get_default_parameters(requested_n_links)
+    requested_n_links = int(_param_value(params, "n_links", 3)) if params is not None else 3
+    combined_params: Dict[str, Any] = get_default_parameters(requested_n_links).to_dict()
     if params is not None:
         combined_params.update(params)
     params = _finalize_parameters(combined_params)
 
-    n_links = int(params["n_links"])
+    n_links = params.n_links
 
     pos = ca.SX.sym("pos")
     theta = ca.SX.sym("theta", n_links, 1)
@@ -465,18 +567,18 @@ def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
     dq = ca.vertcat(dpos, dtheta)
 
     current_joint = ca.vertcat(pos, 0.0)
-    kinetic_energy = 0.5 * float(params["m_cart"]) * dpos ** 2
+    kinetic_energy = 0.5 * params.m_cart * dpos ** 2
     potential_energy = 0.0
 
     for idx in range(n_links):
         direction = ca.vertcat(ca.sin(theta[idx]), ca.cos(theta[idx]))
-        com_position = current_joint + float(params["com_positions"][idx]) * direction
-        current_joint = current_joint + float(params["link_lengths"][idx]) * direction
+        com_position = current_joint + float(params.com_positions[idx]) * direction
+        current_joint = current_joint + float(params.link_lengths[idx]) * direction
 
         velocity = ca.jacobian(com_position, q) @ dq
-        kinetic_energy += 0.5 * float(params["link_masses"][idx]) * ca.dot(velocity, velocity)
-        kinetic_energy += 0.5 * float(params["link_inertias"][idx]) * dtheta[idx] ** 2
-        potential_energy += float(params["link_masses"][idx] * params["g"]) * com_position[1]
+        kinetic_energy += 0.5 * float(params.link_masses[idx]) * ca.dot(velocity, velocity)
+        kinetic_energy += 0.5 * float(params.link_inertias[idx]) * dtheta[idx] ** 2
+        potential_energy += float(params.link_masses[idx] * params.g) * com_position[1]
 
     lagrangian = kinetic_energy - potential_energy
     dL_ddq = ca.gradient(lagrangian, dq)
@@ -485,8 +587,8 @@ def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
     mass_matrix = ca.jacobian(dL_ddq, dq)
     bias_forces = ca.jacobian(dL_ddq, q) @ dq - dL_dq
 
-    damping_forces = ca.diag(ca.DM(params["joint_damping"])) @ dtheta
-    generalized_forces = ca.vertcat(force - float(params["cart_damping"]) * dpos, -damping_forces)
+    damping_forces = ca.diag(ca.DM(params.joint_damping)) @ dtheta
+    generalized_forces = ca.vertcat(force - params.cart_damping * dpos, -damping_forces)
 
     # ── Regularization note (N3) ─────────────────────────────────────────
     # 1e-9 is an intentionally negligible symbolic stabilizer for CasADi's LU
@@ -494,11 +596,11 @@ def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
     # are O(1e-4)–O(1e-2), so 1e-9 is effectively zero and will NOT protect
     # against physical near-singular configurations.  If true singularity
     # protection is needed, increase to >= 1e-6.
-    regularized_mass = mass_matrix + float(params["mass_matrix_regularization"]) * ca.SX.eye(q.shape[0])
+    regularized_mass = mass_matrix + params.mass_matrix_regularization * ca.SX.eye(q.shape[0])
     ddq = ca.solve(regularized_mass, generalized_forces - bias_forces)
 
     total_energy = kinetic_energy + potential_energy
-    energy_error = total_energy - float(params["upright_potential_energy"])
+    energy_error = total_energy - params.upright_potential_energy
     upright_angle_cost = ca.sum1(1.0 - ca.cos(theta))
     angular_velocity_cost = ca.dot(dtheta, dtheta)
     cart_position_cost = pos ** 2
@@ -522,40 +624,40 @@ def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
     # Both drive θ toward 0 (upright), so the difference affects only the
     # magnitude and curvature of the objective landscape near the extremes.
     stage_cost = (
-        float(params["w_energy_stage"]) * (energy_error / float(params["energy_scale"])) ** 2
-        + float(params["w_upright_stage"]) * upright_angle_cost
-        + float(params["w_angular_velocity_stage"]) * angular_velocity_cost
-        + float(params["w_cart_position_stage"]) * cart_position_cost
-        + float(params["w_cart_velocity_stage"]) * cart_velocity_cost
-        + float(params["input_regularization"]) * force ** 2
+        params.w_energy_stage * (energy_error / params.energy_scale) ** 2
+        + params.w_upright_stage * upright_angle_cost
+        + params.w_angular_velocity_stage * angular_velocity_cost
+        + params.w_cart_position_stage * cart_position_cost
+        + params.w_cart_velocity_stage * cart_velocity_cost
+        + params.input_regularization * force ** 2
     )
 
     terminal_cost = (
-        float(params["w_energy_terminal"]) * (energy_error / float(params["energy_scale"])) ** 2
-        + float(params["w_upright_terminal"]) * upright_angle_cost
-        + float(params["w_angular_velocity_terminal"]) * angular_velocity_cost
-        + float(params["w_cart_position_terminal"]) * cart_position_cost
-        + float(params["w_cart_velocity_terminal"]) * cart_velocity_cost
+        params.w_energy_terminal * (energy_error / params.energy_scale) ** 2
+        + params.w_upright_terminal * upright_angle_cost
+        + params.w_angular_velocity_terminal * angular_velocity_cost
+        + params.w_cart_position_terminal * cart_position_cost
+        + params.w_cart_velocity_terminal * cart_velocity_cost
     )
 
     # Nonlinear least-squares residuals keep the same qualitative objective while
     # enabling acados to exploit a Gauss-Newton Hessian approximation.
-    angle_stage_residual = ca.sqrt(2.0 * float(params["w_upright_stage"])) * ca.sin(theta / 2.0)
-    angle_terminal_residual = ca.sqrt(2.0 * float(params["w_upright_terminal"])) * ca.sin(theta / 2.0)
+    angle_stage_residual = ca.sqrt(2.0 * params.w_upright_stage) * ca.sin(theta / 2.0)
+    angle_terminal_residual = ca.sqrt(2.0 * params.w_upright_terminal) * ca.sin(theta / 2.0)
     stage_residual = ca.vertcat(
-        ca.sqrt(float(params["w_energy_stage"])) * energy_error / float(params["energy_scale"]),
+        ca.sqrt(params.w_energy_stage) * energy_error / params.energy_scale,
         angle_stage_residual,
-        ca.sqrt(float(params["w_angular_velocity_stage"])) * dtheta,
-        ca.sqrt(float(params["w_cart_position_stage"])) * pos,
-        ca.sqrt(float(params["w_cart_velocity_stage"])) * dpos,
-        ca.sqrt(float(params["input_regularization"])) * force,
+        ca.sqrt(params.w_angular_velocity_stage) * dtheta,
+        ca.sqrt(params.w_cart_position_stage) * pos,
+        ca.sqrt(params.w_cart_velocity_stage) * dpos,
+        ca.sqrt(params.input_regularization) * force,
     )
     terminal_residual = ca.vertcat(
-        ca.sqrt(float(params["w_energy_terminal"])) * energy_error / float(params["energy_scale"]),
+        ca.sqrt(params.w_energy_terminal) * energy_error / params.energy_scale,
         angle_terminal_residual,
-        ca.sqrt(float(params["w_angular_velocity_terminal"])) * dtheta,
-        ca.sqrt(float(params["w_cart_position_terminal"])) * pos,
-        ca.sqrt(float(params["w_cart_velocity_terminal"])) * dpos,
+        ca.sqrt(params.w_angular_velocity_terminal) * dtheta,
+        ca.sqrt(params.w_cart_position_terminal) * pos,
+        ca.sqrt(params.w_cart_velocity_terminal) * dpos,
     )
 
     f_expl = ca.vertcat(dpos, dtheta, ddq[0], ddq[1:])
@@ -583,14 +685,22 @@ def build_symbolic_model(params: Dict[str, Any] = None) -> Dict[str, Any]:
     }
 
 
-def template_model(params: Dict[str, Any] = None) -> AcadosModel:
+_SYMBOLIC_MODEL_CACHE: Dict[int, Dict[str, Any]] = {}
+
+
+def template_model(params: Optional[Mapping[str, Any]] = None) -> AcadosModel:
     """Build an acados-compatible continuous-time model."""
     if AcadosModel is None:
         raise ImportError("acados_template is not installed. Install acados and acados_template first.")
 
-    symbolic = build_symbolic_model(params)
+    n_links = int(_param_value(params, "n_links", 3)) if params else 3
+    if n_links not in _SYMBOLIC_MODEL_CACHE:
+        _SYMBOLIC_MODEL_CACHE[n_links] = build_symbolic_model(params)
+    
+    symbolic = _SYMBOLIC_MODEL_CACHE[n_links]
+
     model = AcadosModel()
-    model.name = f"cart_pendulum_{int(symbolic['params']['n_links'])}link"
+    model.name = f"cart_pendulum_{symbolic['params'].n_links}link"
     model.x = symbolic["x"]
     model.xdot = symbolic["xdot"]
     model.u = symbolic["u"]

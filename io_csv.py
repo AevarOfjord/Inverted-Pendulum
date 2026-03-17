@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
+from params_schema import SimulationParams
+
 logger = logging.getLogger(__name__)
 
 
@@ -31,7 +33,7 @@ def save_time_series_csv(rows: List[Dict[str, Any]], output_directory: Path) -> 
 
 def load_time_series_csv(
     csv_path: Path,
-    params: Dict[str, Any],
+    params: SimulationParams,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, List[Dict[str, Any]], Dict[str, np.ndarray]]:
     """Load a saved trajectory CSV and reconstruct arrays for post-processing."""
     from template_model import evaluate_auxiliaries  # local import avoids circular dep
@@ -54,8 +56,8 @@ def load_time_series_csv(
     if not rows:
         raise ValueError(f"No rows found in {csv_path}.")
 
-    n_links = int(params["n_links"])
-    state_size = int(params["state_size"])
+    n_links = params.n_links
+    state_size = params.state_size
     states = np.zeros((len(rows), state_size), dtype=float)
     for index, row in enumerate(rows):
         states[index, 0] = float(row["pos_m"])
@@ -149,4 +151,3 @@ def load_sweep_summary_csv(
     with resolved.open(newline="") as csv_file:
         reader = csv.DictReader(csv_file)
         return list(reader)
-

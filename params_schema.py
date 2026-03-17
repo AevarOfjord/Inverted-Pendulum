@@ -1,27 +1,23 @@
-"""TypedDict schema for the simulation parameter dictionary.
+"""Shared runtime configuration object for the pendulum toolchain.
 
-Usage — narrow the type of an existing params dict:
-    from params_schema import SimulationParams
-    params: SimulationParams = get_default_parameters(n_links)
+The repo historically passed a mutable ``dict[str, Any]`` across model
+generation, solver setup, simulation, reporting, and CSV I/O.  That made the
+active contract hard to reason about and easy to drift.
 
-This is intentionally definition-only: no runtime validation, no migration of
-existing Dict[str, Any] call sites needed.  A type checker (mypy, pyright)
-will flag typos in key names wherever SimulationParams is used as the
-annotation.
+``SimulationConfig`` replaces that with a frozen dataclass while still exposing
+mapping-style access (``params["n_links"]``) so the rest of the codebase can be
+converted incrementally instead of via one large rewrite.
 """
 from __future__ import annotations
 
-from typing import Any
+from dataclasses import dataclass, fields, replace
+from typing import Any, Dict, Iterator, Mapping
 
 import numpy as np
 
-try:
-    from typing import TypedDict
-except ImportError:  # Python < 3.8
-    from typing_extensions import TypedDict  # type: ignore[assignment]
 
-
-class SimulationParams(TypedDict, total=False):
+@dataclass(frozen=True, eq=False)
+class SimulationConfig(Mapping[str, Any]):
     # --- System identity ---
     n_links: int
     system_label: str
@@ -38,19 +34,30 @@ class SimulationParams(TypedDict, total=False):
     track_padding: float
 
     # --- Link physical parameters (per-link arrays) ---
-    link_masses: Any          # np.ndarray, shape (n_links,)
-    link_lengths: Any         # np.ndarray, shape (n_links,)
-    joint_damping: Any        # np.ndarray, shape (n_links,)
-    com_positions: Any        # np.ndarray, shape (n_links,) or None before finalization
-    link_inertias: Any        # np.ndarray, shape (n_links,) or None before finalization
+    link_masses: np.ndarray
+    link_lengths: np.ndarray
+    joint_damping: np.ndarray
+    com_positions: np.ndarray
+    link_inertias: np.ndarray
 
     # --- Gravity ---
     g: float
 
     # --- Cost function weights ---
     input_regularization: float
+    w_energy_stage: float
+    w_upright_stage: float
+    w_angular_velocity_stage: float
+    w_cart_position_stage: float
+    w_cart_velocity_stage: float
+    w_energy_terminal: float
+    w_upright_terminal: float
+    w_angular_velocity_terminal: float
+    w_cart_position_terminal: float
+    w_cart_velocity_terminal: float
     force_limit: float
     angular_velocity_limit: float
+    mass_matrix_regularization: float
 
     # --- Energy reference values (derived) ---
     upright_potential_energy: float
@@ -58,7 +65,7 @@ class SimulationParams(TypedDict, total=False):
     energy_scale: float
 
     # --- Initial condition ---
-    initial_theta: Any        # np.ndarray, shape (n_links,)
+    initial_theta: np.ndarray
 
     # --- MPC solver settings ---
     n_horizon: int
@@ -74,3 +81,33 @@ class SimulationParams(TypedDict, total=False):
     acados_source_dir: str
     acados_lib_path: str
     acados_include_path: str
+
+    def __getitem__(self, key: str) -> Any:
+        try:
+            return getattr(self, key)
+        except AttributeError as exc:
+            raise KeyError(key) from exc
+
+    def __iter__(self) -> Iterator[str]:
+        for field in fields(self):
+            yield field.name
+
+    def __len__(self) -> int:
+        return len(fields(self))
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Return a plain dict copy for JSON serialization or legacy APIs."""
+        return {field.name: getattr(self, field.name) for field in fields(self)}
+
+    def with_overrides(self, **overrides: Any) -> "SimulationConfig":
+        """Return a copy with a small number of explicit field overrides."""
+        return replace(self, **overrides)
+
+    @classmethod
+    def from_dict(cls, values: Mapping[str, Any]) -> "SimulationConfig":
+        """Build a config object from a fully normalized mapping."""
+        return cls(**{field.name: values[field.name] for field in fields(cls)})
+
+
+# Backwards-compatible name used throughout the current codebase.
+SimulationParams = SimulationConfig
