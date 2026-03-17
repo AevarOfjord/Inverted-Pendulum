@@ -1,11 +1,28 @@
 from __future__ import annotations
 
-from typing import Any, Mapping
+from pathlib import Path
+from typing import Any, Mapping, Optional
 
 import casadi as ca
 import numpy as np
 
-from template_model import build_symbolic_model
+from template_model import build_symbolic_model, template_model
+
+try:
+    from acados_template import AcadosSim, AcadosSimSolver
+except ImportError:  # pragma: no cover - handled at runtime when acados is not installed.
+    AcadosSim = None
+    AcadosSimSolver = None
+
+
+def _shared_lib_suffix() -> str:
+    import sys
+
+    if sys.platform == "darwin":
+        return ".dylib"
+    if sys.platform.startswith("win"):
+        return ".dll"
+    return ".so"
 
 
 class CasadiSimulator:
@@ -29,25 +46,65 @@ class CasadiSimulator:
         return self.current_state.copy()
 
 
-def template_simulator(params: Mapping[str, Any]) -> CasadiSimulator:
-    """Build a continuous-time simulator consistent with the acados model.
+class AcadosSimulator:
+    """Thin wrapper around the generated acados sim solver."""
 
-    Integrator mismatch note (N6):
-      This simulator uses CasADi CVODES — a variable-step, explicit Adams/BDF
-      solver with abstol=1e-9 and reltol=1e-9.  The OCP solver in template_mpc.py
-      uses acados IRK — a fixed-step, implicit Runge-Kutta method with 4 stages
-      × 4 steps per shooting interval.
+    def __init__(self, solver: Any, state_size: int):
+        self.solver = solver
+        self.state_size = state_size
+        self.x0 = np.zeros((state_size, 1), dtype=float)
+        self.current_state = self.x0.copy()
 
-      The two integrators are numerically different, especially for stiff near-
-      singular configurations (e.g., a 7-link pendulum near the upright).  For
-      most operating conditions the discrepancy is negligible in practice, but it
-      means the Python plant model and the OCP model are not the same dynamical
-      system at the integration level.
+    def set_initial_state(self, x0: np.ndarray) -> None:
+        """Set the current simulator state."""
+        self.x0 = np.asarray(x0, dtype=float).reshape(self.state_size, 1)
+        self.current_state = self.x0.copy()
 
-      The C++ runtime avoids this by using the acados sim solver export (acados_sim),
-      which runs precisely the IRK scheme used inside the OCP.  If exact consistency
-      is required here, replace this function with an acados AcadosSimSolver instance.
-    """
+    def make_step(self, u: np.ndarray) -> np.ndarray:
+        """Advance the system by one time step with the generated acados sim solver."""
+        x_next = self.solver.simulate(
+            x=np.asarray(self.current_state, dtype=float).reshape(self.state_size),
+            u=np.asarray(u, dtype=float).reshape(1),
+        )
+        self.current_state = np.asarray(x_next, dtype=float).reshape(self.state_size, 1)
+        return self.current_state.copy()
+
+
+def _build_acados_simulator(params: Mapping[str, Any], export_directory: Path) -> AcadosSimulator:
+    """Load or build the generated acados sim shared library for the current model."""
+    if AcadosSim is None or AcadosSimSolver is None:
+        raise ImportError("acados_template is not installed. Install acados and acados_template first.")
+
+    export_directory = export_directory.resolve()
+    model = template_model(params)
+    shared_lib_path = export_directory / f"libacados_sim_solver_{model.name}{_shared_lib_suffix()}"
+
+    acados_sim = AcadosSim(acados_path=str(params["acados_source_dir"]) if isinstance(params, dict) else str(params.acados_source_dir))
+    acados_sim.model = model
+    acados_sim.code_export_directory = str(export_directory)
+    acados_sim.acados_include_path = str(params["acados_include_path"]) if isinstance(params, dict) else str(params.acados_include_path)
+    acados_sim.acados_lib_path = str(params["acados_lib_path"]) if isinstance(params, dict) else str(params.acados_lib_path)
+    acados_sim.solver_options.integrator_type = "IRK"
+    acados_sim.solver_options.collocation_type = "GAUSS_LEGENDRE"
+    acados_sim.solver_options.num_stages = int(params["sim_method_num_stages"]) if isinstance(params, dict) else int(params.sim_method_num_stages)
+    acados_sim.solver_options.num_steps = int(params["sim_method_num_steps"]) if isinstance(params, dict) else int(params.sim_method_num_steps)
+    acados_sim.solver_options.newton_iter = 3
+    acados_sim.solver_options.newton_tol = 0.0
+    acados_sim.solver_options.T = float(params["t_step"]) if isinstance(params, dict) else float(params.t_step)
+    acados_sim.parameter_values = np.array([], dtype=float)
+
+    solver = AcadosSimSolver(
+        acados_sim,
+        generate=False,
+        build=not shared_lib_path.exists(),
+        verbose=False,
+    )
+    state_size = int(params["state_size"]) if isinstance(params, dict) else int(params.state_size)
+    return AcadosSimulator(solver=solver, state_size=state_size)
+
+
+def _build_cvodes_simulator(params: Mapping[str, Any]) -> CasadiSimulator:
+    """Build a CVODES plant model as a fallback when acados sim is unavailable."""
     symbolic = build_symbolic_model(params)
     integrator = ca.integrator(
         "pendulum_integrator",
@@ -60,5 +117,22 @@ def template_simulator(params: Mapping[str, Any]) -> CasadiSimulator:
             "reltol": 1.0e-9,
         },
     )
-
     return CasadiSimulator(integrator=integrator, state_size=int(symbolic["params"]["state_size"]))
+
+
+def template_simulator(params: Mapping[str, Any], export_directory: Optional[Path] = None) -> Any:
+    """Build a closed-loop plant simulator.
+
+    The default path now uses the generated acados sim solver so Python sweeps and
+    timing studies match the native runtime's integration scheme. CVODES remains a
+    fallback when the sim shared library cannot be loaded or built.
+    """
+    resolved_export_directory = (
+        export_directory.resolve()
+        if export_directory is not None
+        else Path(str(params["code_export_directory"]) if isinstance(params, dict) else str(params.code_export_directory)).resolve()
+    )
+    try:
+        return _build_acados_simulator(params, resolved_export_directory)
+    except Exception:
+        return _build_cvodes_simulator(params)

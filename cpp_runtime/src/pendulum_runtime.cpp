@@ -77,12 +77,34 @@ struct RuntimeConfig {
     double convergence_angle_threshold_rad = 0.05;
     double convergence_rate_threshold_rad_s = 0.25;
     double convergence_cart_position_threshold_m = 0.10;
+    struct SolverPhaseOptions {
+        int max_iter = 0;
+        double tol_stat = 0.0;
+        double tol_eq = 0.0;
+        double tol_ineq = 0.0;
+        double tol_comp = 0.0;
+    };
+    struct RuntimePhaseSchedule {
+        bool enabled = false;
+        SolverPhaseOptions transient;
+        SolverPhaseOptions tracking;
+    };
+    RuntimePhaseSchedule runtime_phase_schedule;
+};
+
+enum class RuntimePhase {
+    unknown,
+    transient,
+    tracking,
 };
 
 struct RuntimeOptions {
     int links = 3;
     int steps_override = -1;
     int warmup = 0;
+    bool quiet = false;
+    bool no_csv = false;
+    bool json_timing = false;
     std::filesystem::path output_dir;
 };
 
@@ -129,6 +151,23 @@ RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
     config.convergence_angle_threshold_rad     = j.at("convergence_angle_threshold_rad").get<double>();
     config.convergence_rate_threshold_rad_s    = j.at("convergence_rate_threshold_rad_s").get<double>();
     config.convergence_cart_position_threshold_m = j.at("convergence_cart_position_threshold_m").get<double>();
+    if (j.contains("runtime_phase_schedule") && j.at("runtime_phase_schedule").is_object()) {
+        const auto& schedule = j.at("runtime_phase_schedule");
+        auto parse_phase = [](const nlohmann::json& phase_json) {
+            RuntimeConfig::SolverPhaseOptions phase;
+            phase.max_iter = phase_json.at("max_iter").get<int>();
+            phase.tol_stat = phase_json.at("tol_stat").get<double>();
+            phase.tol_eq = phase_json.at("tol_eq").get<double>();
+            phase.tol_ineq = phase_json.at("tol_ineq").get<double>();
+            phase.tol_comp = phase_json.at("tol_comp").get<double>();
+            return phase;
+        };
+        if (schedule.contains("transient") && schedule.contains("tracking")) {
+            config.runtime_phase_schedule.transient = parse_phase(schedule.at("transient"));
+            config.runtime_phase_schedule.tracking = parse_phase(schedule.at("tracking"));
+            config.runtime_phase_schedule.enabled = true;
+        }
+    }
     return config;
 }
 
@@ -165,6 +204,19 @@ void validate_runtime_config(const RuntimeConfig& config, int requested_links) {
             "Runtime config initial_state length mismatch: expected " + std::to_string(config.state_size) +
             ", got " + std::to_string(config.initial_state.size()));
     }
+    if (config.runtime_phase_schedule.enabled) {
+        const auto validate_phase = [](const RuntimeConfig::SolverPhaseOptions& phase, const char* phase_name) {
+            if (phase.max_iter <= 0) {
+                throw std::runtime_error(std::string("Runtime phase schedule has invalid max_iter for ") + phase_name);
+            }
+            if (!(phase.tol_stat > 0.0) || !(phase.tol_eq > 0.0) ||
+                !(phase.tol_ineq > 0.0) || !(phase.tol_comp > 0.0)) {
+                throw std::runtime_error(std::string("Runtime phase schedule has non-positive tolerance for ") + phase_name);
+            }
+        };
+        validate_phase(config.runtime_phase_schedule.transient, "transient");
+        validate_phase(config.runtime_phase_schedule.tracking, "tracking");
+    }
 }
 
 RuntimeOptions parse_args(int argc, char** argv) {
@@ -185,6 +237,12 @@ RuntimeOptions parse_args(int argc, char** argv) {
             options.steps_override = std::stoi(require_value(argument));
         } else if (argument == "--warmup") {
             options.warmup = std::stoi(require_value(argument));
+        } else if (argument == "--quiet") {
+            options.quiet = true;
+        } else if (argument == "--no-csv") {
+            options.no_csv = true;
+        } else if (argument == "--json-timing") {
+            options.json_timing = true;
         } else if (argument == "--output-dir") {
             options.output_dir = require_value(argument);
         } else {
@@ -199,6 +257,49 @@ RuntimeOptions parse_args(int argc, char** argv) {
         throw std::runtime_error("--warmup must be >= 0");
     }
     return options;
+}
+
+struct TimingStats {
+    std::size_t samples = 0;
+    double avg_s = std::numeric_limits<double>::quiet_NaN();
+    double median_s = std::numeric_limits<double>::quiet_NaN();
+    double p95_s = std::numeric_limits<double>::quiet_NaN();
+    double p99_s = std::numeric_limits<double>::quiet_NaN();
+    double max_s = std::numeric_limits<double>::quiet_NaN();
+    int missed_deadlines = 0;
+    double deadline_s = 0.0;
+    bool real_time_safe = false;
+};
+
+TimingStats compute_timing_stats(const std::vector<double>& times, double deadline) {
+    TimingStats stats;
+    stats.deadline_s = deadline;
+    stats.samples = times.size();
+    if (times.empty()) {
+        return stats;
+    }
+
+    std::vector<double> sorted = times;
+    std::sort(sorted.begin(), sorted.end());
+
+    const auto percentile = [&](double p) {
+        const double position = p * static_cast<double>(sorted.size() - 1);
+        const auto lower = static_cast<std::size_t>(std::floor(position));
+        const auto upper = static_cast<std::size_t>(std::ceil(position));
+        const double fraction = position - static_cast<double>(lower);
+        return sorted[lower] + fraction * (sorted[upper] - sorted[lower]);
+    };
+
+    stats.avg_s = std::accumulate(times.begin(), times.end(), 0.0) / static_cast<double>(times.size());
+    stats.median_s = percentile(0.5);
+    stats.p95_s = percentile(0.95);
+    stats.p99_s = percentile(0.99);
+    stats.max_s = sorted.back();
+    stats.missed_deadlines = static_cast<int>(std::count_if(times.begin(), times.end(), [&](double value) {
+        return value > deadline;
+    }));
+    stats.real_time_safe = stats.missed_deadlines == 0;
+    return stats;
 }
 
 std::vector<double> wrapped_angles(const std::vector<double>& state, int n_links) {
@@ -230,34 +331,19 @@ void print_timing_summary(const std::vector<double>& solve_times, double deadlin
     }
 
     auto print_stats = [&](const std::vector<double>& times, const std::string& title) {
-        std::vector<double> sorted = times;
-        std::sort(sorted.begin(), sorted.end());
-
-        const auto percentile = [&](double p) {
-            const double position = p * static_cast<double>(sorted.size() - 1);
-            const auto lower = static_cast<std::size_t>(std::floor(position));
-            const auto upper = static_cast<std::size_t>(std::ceil(position));
-            const double fraction = position - static_cast<double>(lower);
-            return sorted[lower] + fraction * (sorted[upper] - sorted[lower]);
-        };
-
-        const double mean = std::accumulate(times.begin(), times.end(), 0.0) / static_cast<double>(times.size());
-        const double median = percentile(0.5);
-        const int missed = static_cast<int>(std::count_if(times.begin(), times.end(), [&](double value) {
-            return value > deadline;
-        }));
+        const TimingStats stats = compute_timing_stats(times, deadline);
 
         std::cout << title << ":\n";
         std::cout << "  samples          = " << times.size() << "\n";
         std::cout << std::fixed << std::setprecision(3);
-        std::cout << "  avg              = " << std::setw(8) << 1000.0 * mean << " ms\n";
-        std::cout << "  median           = " << std::setw(8) << 1000.0 * median << " ms\n";
-        std::cout << "  p95              = " << std::setw(8) << 1000.0 * percentile(0.95) << " ms\n";
-        std::cout << "  p99              = " << std::setw(8) << 1000.0 * percentile(0.99) << " ms\n";
-        std::cout << "  max              = " << std::setw(8) << 1000.0 * sorted.back() << " ms\n";
+        std::cout << "  avg              = " << std::setw(8) << 1000.0 * stats.avg_s << " ms\n";
+        std::cout << "  median           = " << std::setw(8) << 1000.0 * stats.median_s << " ms\n";
+        std::cout << "  p95              = " << std::setw(8) << 1000.0 * stats.p95_s << " ms\n";
+        std::cout << "  p99              = " << std::setw(8) << 1000.0 * stats.p99_s << " ms\n";
+        std::cout << "  max              = " << std::setw(8) << 1000.0 * stats.max_s << " ms\n";
         std::cout << "  deadline         = " << std::setw(8) << 1000.0 * deadline << " ms\n";
-        std::cout << "  missed deadlines = " << missed << "\n";
-        std::cout << "  real-time safe   = " << (missed == 0 ? "yes" : "no") << "\n";
+        std::cout << "  missed deadlines = " << stats.missed_deadlines << "\n";
+        std::cout << "  real-time safe   = " << (stats.real_time_safe ? "yes" : "no") << "\n";
     };
 
     std::cout << "\nCold-start solve time: " << std::fixed << std::setprecision(3) << 1000.0 * solve_times.front() << " ms\n";
@@ -377,6 +463,30 @@ bool state_within_balance_thresholds(
     return true;
 }
 
+bool state_near_upright_for_fast_phase(const std::vector<double>& state, const RuntimeConfig& config) {
+    const auto angles = wrapped_angles(state, config.n_links);
+    const double angle_threshold = std::max(4.0 * config.convergence_angle_threshold_rad, 0.20);
+    const double rate_threshold = std::max(4.0 * config.convergence_rate_threshold_rad_s, 1.00);
+    const double cart_position_threshold = std::max(2.0 * config.convergence_cart_position_threshold_m, 0.25);
+    const double pos = state[0];
+    const double dpos = state[1 + config.n_links];
+
+    for (double value : angles) {
+        if (std::abs(value) > angle_threshold) {
+            return false;
+        }
+    }
+    if (std::abs(pos) > cart_position_threshold || std::abs(dpos) > 1.50) {
+        return false;
+    }
+    for (int link_index = 0; link_index < config.n_links; ++link_index) {
+        if (std::abs(state[2 + config.n_links + link_index]) > rate_threshold) {
+            return false;
+        }
+    }
+    return true;
+}
+
 class Backend {
 public:
     virtual ~Backend() = default;
@@ -394,6 +504,7 @@ public:
     virtual ocp_nlp_dims* nlp_dims() const = 0;
     virtual ocp_nlp_in* nlp_in() const = 0;
     virtual ocp_nlp_out* nlp_out() const = 0;
+    virtual void* nlp_opts() const = 0;
     virtual sim_config* sim_config_ptr() const = 0;
     virtual void* sim_dims() const = 0;
     virtual sim_in* sim_in_ptr() const = 0;
@@ -455,6 +566,7 @@ public:                                                                         
     ocp_nlp_dims* nlp_dims() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_dims(solver_capsule_); } \
     ocp_nlp_in* nlp_in() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_in(solver_capsule_); }   \
     ocp_nlp_out* nlp_out() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_out(solver_capsule_); } \
+    void* nlp_opts() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_opts(solver_capsule_); }      \
     sim_config* sim_config_ptr() const override { return cart_pendulum_##LINK_ID##link_acados_get_sim_config(sim_capsule_); } \
     void* sim_dims() const override { return cart_pendulum_##LINK_ID##link_acados_get_sim_dims(sim_capsule_); }        \
     sim_in* sim_in_ptr() const override { return cart_pendulum_##LINK_ID##link_acados_get_sim_in(sim_capsule_); }      \
@@ -581,12 +693,51 @@ void shift_warm_start(Backend& backend) {
     set_stage_x(backend, backend.horizon(), temp_x);
 }
 
+void set_runtime_solver_option(Backend& backend, const char* field, int value) {
+    ocp_nlp_solver_opts_set(backend.nlp_config(), backend.nlp_opts(), field, &value);
+}
+
+void set_runtime_solver_option(Backend& backend, const char* field, double value) {
+    ocp_nlp_solver_opts_set(backend.nlp_config(), backend.nlp_opts(), field, &value);
+}
+
+void apply_runtime_phase_schedule(
+    Backend& backend,
+    const RuntimeConfig& config,
+    const std::vector<double>& x_current,
+    RuntimePhase& current_phase
+) {
+    if (!config.runtime_phase_schedule.enabled) {
+        return;
+    }
+
+    const RuntimePhase desired_phase = state_near_upright_for_fast_phase(x_current, config)
+        ? RuntimePhase::tracking
+        : RuntimePhase::transient;
+    if (desired_phase == current_phase) {
+        return;
+    }
+
+    const RuntimeConfig::SolverPhaseOptions& phase_options =
+        desired_phase == RuntimePhase::tracking
+            ? config.runtime_phase_schedule.tracking
+            : config.runtime_phase_schedule.transient;
+
+    set_runtime_solver_option(backend, "max_iter", phase_options.max_iter);
+    set_runtime_solver_option(backend, "tol_stat", phase_options.tol_stat);
+    set_runtime_solver_option(backend, "tol_eq", phase_options.tol_eq);
+    set_runtime_solver_option(backend, "tol_ineq", phase_options.tol_ineq);
+    set_runtime_solver_option(backend, "tol_comp", phase_options.tol_comp);
+    current_phase = desired_phase;
+}
+
 std::pair<std::vector<double>, double> timed_make_step(
     Backend& backend,
     const RuntimeConfig& config,
     const std::vector<double>& x_current,
     bool& initialized_guess,
-    std::vector<double>& last_successful_u) {
+    std::vector<double>& last_successful_u,
+    RuntimePhase& current_phase) {
     if (x_current.size() != static_cast<std::size_t>(backend.nx())) {
         throw std::runtime_error(
             "Current state size mismatch: expected " + std::to_string(backend.nx()) +
@@ -604,6 +755,7 @@ std::pair<std::vector<double>, double> timed_make_step(
         }
     }
 
+    apply_runtime_phase_schedule(backend, config, x_current, current_phase);
     set_state_bounds(backend, x_current);
     const auto tic = std::chrono::steady_clock::now();
     int status = backend.solve();
@@ -688,7 +840,10 @@ int main(int argc, char** argv) {
         std::filesystem::create_directories(output_directory);
 
         auto backend = make_backend(config.n_links);
+        const auto backend_create_start = std::chrono::steady_clock::now();
         const int create_status = backend->create();
+        const double backend_create_s =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - backend_create_start).count();
         if (create_status != 0) {
             throw std::runtime_error("Failed to create native acados runtime with status " + std::to_string(create_status));
         }
@@ -697,14 +852,17 @@ int main(int argc, char** argv) {
         std::vector<double> x_current = config.initial_state;
         std::vector<double> last_successful_u(static_cast<std::size_t>(backend->nu()), 0.0);
         bool initialized_guess = false;
+        RuntimePhase current_phase = RuntimePhase::unknown;
 
         const int total_steps = options.steps_override > 0 ? options.steps_override : config.max_simulation_steps;
         const int hold_steps_required =
             std::max(1, static_cast<int>(std::llround(config.balance_hold_time_s / config.t_step)));
         int balanced_steps = 0;
 
-        std::cout << "Running " << config.system_label << " with native C++ runtime...\n";
-        std::cout << "Saving outputs under: " << output_directory << "\n";
+        if (!options.quiet && !options.json_timing) {
+            std::cout << "Running " << config.system_label << " with native C++ runtime...\n";
+            std::cout << "Saving outputs under: " << output_directory << "\n";
+        }
 
         std::vector<StepRecord> records;
         records.push_back(
@@ -714,14 +872,17 @@ int main(int argc, char** argv) {
         const auto wall_clock_start = std::chrono::steady_clock::now();
 
         for (int step = 0; step < total_steps; ++step) {
-            const auto [u_current, solve_time] = timed_make_step(*backend, config, x_current, initialized_guess, last_successful_u);
+            const auto [u_current, solve_time] =
+                timed_make_step(*backend, config, x_current, initialized_guess, last_successful_u, current_phase);
             solve_times.push_back(solve_time);
 
             const double force = u_current.front();
             const double sim_time = static_cast<double>(step) * config.t_step;
             const double wall_elapsed_before_sim =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
-            print_step_status(step + 1, sim_time, wall_elapsed_before_sim, solve_time, force, x_current, config.n_links);
+            if (!options.quiet && !options.json_timing) {
+                print_step_status(step + 1, sim_time, wall_elapsed_before_sim, solve_time, force, x_current, config.n_links);
+            }
 
             x_current = simulate_step(*backend, x_current, u_current);
             const double wall_elapsed_after_sim =
@@ -743,13 +904,64 @@ int main(int argc, char** argv) {
             }
         }
 
-        summarize_final_behavior(records, config.n_links, config.t_step);
-        std::cout << "\n";
-        print_timing_summary(solve_times, config.t_step, options.warmup, "All solves");
+        const double total_wall_s =
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
+        const TimingStats all_stats = compute_timing_stats(solve_times, config.t_step);
+        std::vector<double> steady_times;
+        if (options.warmup < static_cast<int>(solve_times.size())) {
+            steady_times.assign(solve_times.begin() + options.warmup, solve_times.end());
+        }
+        const TimingStats steady_stats = compute_timing_stats(steady_times, config.t_step);
 
-        const std::filesystem::path csv_path = output_directory / "time_series.csv";
-        write_csv(csv_path, records, config.n_links, config.t_step);
-        std::cout << "Saved CSV data to " << csv_path << "\n";
+        if (options.json_timing) {
+            nlohmann::json summary = {
+                {"links", config.n_links},
+                {"control_interval_ms", 1000.0 * config.t_step},
+                {"steps", solve_times.size()},
+                {"warmup", options.warmup},
+                {"backend_create_ms", 1000.0 * backend_create_s},
+                {"total_wall_ms", 1000.0 * total_wall_s},
+                {"cold_solve_ms", solve_times.empty() ? std::numeric_limits<double>::quiet_NaN() : 1000.0 * solve_times.front()},
+                {"all", {
+                    {"samples", all_stats.samples},
+                    {"avg_ms", 1000.0 * all_stats.avg_s},
+                    {"median_ms", 1000.0 * all_stats.median_s},
+                    {"p95_ms", 1000.0 * all_stats.p95_s},
+                    {"p99_ms", 1000.0 * all_stats.p99_s},
+                    {"max_ms", 1000.0 * all_stats.max_s},
+                    {"deadline_ms", 1000.0 * all_stats.deadline_s},
+                    {"missed_deadlines", all_stats.missed_deadlines},
+                    {"real_time_safe", all_stats.real_time_safe},
+                }},
+                {"steady", {
+                    {"samples", steady_stats.samples},
+                    {"avg_ms", 1000.0 * steady_stats.avg_s},
+                    {"median_ms", 1000.0 * steady_stats.median_s},
+                    {"p95_ms", 1000.0 * steady_stats.p95_s},
+                    {"p99_ms", 1000.0 * steady_stats.p99_s},
+                    {"max_ms", 1000.0 * steady_stats.max_s},
+                    {"deadline_ms", 1000.0 * steady_stats.deadline_s},
+                    {"missed_deadlines", steady_stats.missed_deadlines},
+                    {"real_time_safe", steady_stats.real_time_safe},
+                }},
+            };
+            std::cout << summary.dump(2) << "\n";
+        } else {
+            summarize_final_behavior(records, config.n_links, config.t_step);
+            std::cout << "\nConstruction:\n";
+            std::cout << std::fixed << std::setprecision(3);
+            std::cout << "  backend create   = " << std::setw(8) << 1000.0 * backend_create_s << " ms\n";
+            std::cout << "  total wall       = " << std::setw(8) << 1000.0 * total_wall_s << " ms\n\n";
+            print_timing_summary(solve_times, config.t_step, options.warmup, "All solves");
+        }
+
+        if (!options.no_csv) {
+            const std::filesystem::path csv_path = output_directory / "time_series.csv";
+            write_csv(csv_path, records, config.n_links, config.t_step);
+            if (!options.json_timing) {
+                std::cout << "Saved CSV data to " << csv_path << "\n";
+            }
+        }
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";

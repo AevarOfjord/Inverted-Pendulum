@@ -15,6 +15,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from constants import (
+    CONVERGENCE_ANGLE_THRESHOLD_RAD,
+    CONVERGENCE_CART_POSITION_THRESHOLD_M,
+    CONVERGENCE_RATE_THRESHOLD_RAD_S,
+)
 from io_csv import load_time_series_csv, save_time_series_csv
 from metrics import (
     compute_control_metrics,
@@ -31,7 +36,7 @@ from template_model import (
     pack_state,
     unpack_state,
 )
-from template_mpc import template_mpc
+from template_mpc import build_runtime_phase_schedule, template_mpc
 from template_simulator import template_simulator
 from utils import pendulum_folder_name, s_to_ms
 from visualization.plots import save_visual_outputs
@@ -85,6 +90,8 @@ def initialize_closed_loop(
     control_interval_override_s: Optional[float] = None,
     code_export_directory_override: Optional[str] = None,
     verbose: bool = True,
+    solver_cache_root: Optional[Path] = None,
+    runtime_metadata_directory: Optional[Path] = None,
 ) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state.
 
@@ -96,8 +103,15 @@ def initialize_closed_loop(
         control_interval_override_s=control_interval_override_s,
         code_export_directory_override=code_export_directory_override,
     )
-    mpc = template_mpc(params, verbose=verbose)
-    simulator = template_simulator(params)
+    mpc = template_mpc(
+        params,
+        verbose=verbose,
+        cache_root=solver_cache_root,
+        runtime_metadata_directory=runtime_metadata_directory,
+    )
+    mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
+    mpc.runtime_phase_name = None
+    simulator = template_simulator(params, export_directory=getattr(mpc, "export_directory", None))
     x0 = build_initial_state(params)
     simulator.set_initial_state(x0)
     return params, mpc, simulator, x0
@@ -141,13 +155,48 @@ def _suppress_native_solver_output(enabled: bool):
         os.close(null_fd)
 
 
+def _build_runtime_phase_schedule(params: SimulationParams) -> Dict[str, Dict[str, float]]:
+    """Return per-phase runtime solver overrides for larger pendulum systems."""
+    return build_runtime_phase_schedule(params.n_links)
+
+
+def _state_near_upright_for_fast_phase(state: np.ndarray, params: SimulationParams) -> bool:
+    """Return True when the state is calm enough to use cheaper tracking options."""
+    pos, theta, dpos, dtheta = unpack_state(state, params=params)
+    wrapped_theta = _wrapped_angles(theta)
+    return bool(
+        np.max(np.abs(wrapped_theta)) <= max(4.0 * CONVERGENCE_ANGLE_THRESHOLD_RAD, 0.20)
+        and np.max(np.abs(dtheta)) <= max(4.0 * CONVERGENCE_RATE_THRESHOLD_RAD_S, 1.00)
+        and abs(pos) <= max(2.0 * CONVERGENCE_CART_POSITION_THRESHOLD_M, 0.25)
+        and abs(dpos) <= 1.50
+    )
+
+
+def _apply_runtime_phase_schedule(mpc: Any, x_current: np.ndarray, params: SimulationParams) -> None:
+    """Switch runtime-settable solver options between transient and tracking phases."""
+    schedule = getattr(mpc, "runtime_phase_schedule", {})
+    if not schedule:
+        return
+
+    desired_phase = "tracking" if _state_near_upright_for_fast_phase(x_current, params) else "transient"
+    if desired_phase == getattr(mpc, "runtime_phase_name", None):
+        return
+
+    for field, value in schedule[desired_phase].items():
+        if field == "max_iter":
+            mpc.options_set(field, int(value))
+        else:
+            mpc.options_set(field, float(value))
+    mpc.runtime_phase_name = desired_phase
+
+
 # N5: Solver failure behavior differs between Python and C++ runtimes.
 # Python: _timed_make_step raises RuntimeError on unrecoverable failure;
 #   sweep.py catches this and logs a "failed" row in the sweep CSV.
 # C++:    pendulum_runtime.cpp hard-exits (non-zero exit code) when
 #   reset_full_guess_on_failure is false.  Both behaviors are intentional
 #   and documented here so sweep analysis can interpret missing C++ rows.
-def _timed_make_step(mpc: Any, x_current: np.ndarray) -> Tuple[np.ndarray, float, bool]:
+def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[SimulationParams] = None) -> Tuple[np.ndarray, float, bool]:
     """Solve one acados MPC step and return (command, solve_time, retried).
 
     retried=True means the first solve failed and a warm-start reset was needed.
@@ -171,9 +220,14 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray) -> Tuple[np.ndarray, float
         for stage in range(mpc.N + 1):
             mpc.set(stage, "x", x_vector)
 
+    if params is not None:
+        _apply_runtime_phase_schedule(mpc, x_vector, params)
+
     mpc.set(0, "lbx", x_vector)
     mpc.set(0, "ubx", x_vector)
-    suppress_output = mpc.suppress_solver_output
+    suppress_output = bool(
+        mpc.suppress_solver_output and not getattr(mpc, "native_output_already_suppressed", False)
+    )
     tic = time.perf_counter()
     with _suppress_native_solver_output(suppress_output):
         status = int(mpc.solve())
@@ -353,7 +407,7 @@ def postprocess_saved_csv(
     if not resolved_csv.exists():
         raise FileNotFoundError(f"CSV file not found: {resolved_csv}")
 
-    states, inputs, time_grid, solve_times, _, aux_history = load_time_series_csv(resolved_csv, params)
+    states, inputs, time_grid, solve_times, rows, aux_history = load_time_series_csv(resolved_csv, params)
     total_retries = int(sum(int(float(row.get("retry_count", 0) or 0)) for row in rows[1:]))
     final_metrics = compute_final_behavior_metrics(states, params)
     trajectory_metrics = compute_trajectory_metrics(states)
@@ -390,7 +444,19 @@ def postprocess_saved_csv(
 
 def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup: int) -> None:
     """Measure wall-clock MPC solve time over a closed-loop rollout."""
-    params, mpc, simulator, x_current = initialize_closed_loop(n_links)
+    params = build_runtime_parameters(n_links)
+    solver_build_start = time.perf_counter()
+    mpc = template_mpc(params, verbose=False)
+    solver_build_time = time.perf_counter() - solver_build_start
+    mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
+    mpc.runtime_phase_name = None
+
+    simulator_build_start = time.perf_counter()
+    simulator = template_simulator(params, export_directory=getattr(mpc, "export_directory", None))
+    simulator_build_time = time.perf_counter() - simulator_build_start
+
+    x_current = build_initial_state(params)
+    simulator.set_initial_state(x_current)
     deadline = params.t_step
     benchmark_steps = max(1, int(benchmark_steps))
     benchmark_warmup = max(0, int(benchmark_warmup))
@@ -401,21 +467,48 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
     print(f"Warmup solves excluded from steady-state stats: {benchmark_warmup}")
 
     solve_times: List[float] = []
+    timed_make_step_times: List[float] = []
+    plant_step_times: List[float] = []
+    loop_times: List[float] = []
     for step in range(benchmark_steps):
-        u_current, solve_time, _retried = _timed_make_step(mpc, x_current)
+        timed_make_step_start = time.perf_counter()
+        u_current, solve_time, _retried = _timed_make_step(mpc, x_current, params=params)
+        timed_make_step_times.append(time.perf_counter() - timed_make_step_start)
         solve_times.append(solve_time)
+        plant_step_start = time.perf_counter()
         x_current = np.asarray(simulator.make_step(u_current), dtype=float).reshape(-1, 1)
+        plant_step_times.append(time.perf_counter() - plant_step_start)
+        loop_times.append(time.perf_counter() - timed_make_step_start)
         if not np.all(np.isfinite(x_current)):
             raise RuntimeError(f"Non-finite state encountered during timing benchmark at step {step}.")
 
     solve_times_array = np.asarray(solve_times, dtype=float)
+    timed_make_step_array = np.asarray(timed_make_step_times, dtype=float)
+    plant_step_array = np.asarray(plant_step_times, dtype=float)
+    loop_times_array = np.asarray(loop_times, dtype=float)
+
+    print("\nConstruction:")
+    print(f"  solver build      = {s_to_ms(solver_build_time):8.3f} ms")
+    print(f"  simulator build   = {s_to_ms(simulator_build_time):8.3f} ms")
     print(f"\nCold-start solve time: {s_to_ms(solve_times_array[0]):.3f} ms")
-    _print_timing_summary(solve_times_array, deadline, "All solves")
+    _print_timing_summary(solve_times_array, deadline, "Raw solver solves")
+    print()
+    _print_timing_summary(timed_make_step_array, deadline, "Full timed_make_step")
+    print()
+    _print_timing_summary(plant_step_array, deadline, "Plant integration")
+    print()
+    _print_timing_summary(loop_times_array, deadline, "Closed-loop iteration")
 
     steady_state_times = solve_times_array[benchmark_warmup:]
     if steady_state_times.size > 0:
         print()
-        _print_timing_summary(steady_state_times, deadline, "Steady-state solves")
+        _print_timing_summary(steady_state_times, deadline, "Steady-state raw solver solves")
+        print()
+        _print_timing_summary(timed_make_step_array[benchmark_warmup:], deadline, "Steady-state timed_make_step")
+        print()
+        _print_timing_summary(plant_step_array[benchmark_warmup:], deadline, "Steady-state plant integration")
+        print()
+        _print_timing_summary(loop_times_array[benchmark_warmup:], deadline, "Steady-state closed-loop iteration")
     else:
         print("\nSteady-state solves: no samples left after warmup exclusion.")
 
@@ -428,40 +521,58 @@ def execute_closed_loop(
     print_steps: bool = True,
     print_summary: bool = True,
     quiet: bool = False,
+    summary_only: bool = False,
+    save_csv: bool = True,
+    collect_aux: bool = True,
+    solver_cache_root: Optional[Path] = None,
+    runtime_metadata_directory: Optional[Path] = None,
 ) -> Dict[str, Any]:
     """Run one closed-loop simulation and return arrays plus summary metrics."""
+    if summary_only:
+        save_visuals = False
+        save_animation = False
+        save_csv = False
+        collect_aux = False
+
     params, mpc, simulator, x0 = initialize_closed_loop(
         params.n_links,
         horizon_override=params.n_horizon,
         control_interval_override_s=params.t_step,
         code_export_directory_override=params.code_export_directory,
         verbose=not quiet,
+        solver_cache_root=solver_cache_root,
+        runtime_metadata_directory=runtime_metadata_directory,
     )
 
     states_log: List[np.ndarray] = [x0.reshape(-1).copy()]
-    aux_log: List[Dict[str, float]] = [evaluate_auxiliaries(x0, 0.0, params)]
+    need_aux_history = bool(collect_aux or save_visuals or save_csv)
+    aux_log: List[Dict[str, float]] = [evaluate_auxiliaries(x0, 0.0, params)] if need_aux_history else []
     inputs_log: List[float] = []
+    need_trajectory_rows = bool(save_csv)
 
     if print_summary:
         print(f"Running {params.system_label}...")
         print("Solving the first open-loop NMPC step from the hanging initial condition...")
         print(f"Saving outputs under: {output_directory}")
     mpc.suppress_solver_output = not print_steps
+    mpc.native_output_already_suppressed = quiet
 
     wall_clock_start = time.perf_counter()
     solve_times: List[float] = []
-    trajectory_rows: List[Dict[str, Any]] = [
-        _build_log_row(
-            step=0,
-            sim_time=0.0,
-            wall_elapsed=0.0,
-            solve_time=float("nan"),
-            force=float("nan"),
-            state=x0,
-            aux=aux_log[0],
-            params=params,
-        )
-    ]
+    trajectory_rows: Optional[List[Dict[str, Any]]] = None
+    if need_trajectory_rows:
+        trajectory_rows = [
+            _build_log_row(
+                step=0,
+                sim_time=0.0,
+                wall_elapsed=0.0,
+                solve_time=float("nan"),
+                force=float("nan"),
+                state=x0,
+                aux=aux_log[0],
+                params=params,
+            )
+        ]
 
     x_current = x0.copy()
     max_steps = params.simulation_steps
@@ -471,7 +582,7 @@ def execute_closed_loop(
     total_retries = 0
 
     for step in range(max_steps):
-        u_current, solve_time, retried = _timed_make_step(mpc, x_current)
+        u_current, solve_time, retried = _timed_make_step(mpc, x_current, params=params)
         solve_times.append(solve_time)
         if retried:
             total_retries += 1
@@ -494,21 +605,24 @@ def execute_closed_loop(
 
         states_log.append(x_current.reshape(-1).copy())
         inputs_log.append(applied_force)
-        current_aux = evaluate_auxiliaries(x_current, applied_force, params)
-        aux_log.append(current_aux)
-        trajectory_rows.append(
-            _build_log_row(
-                step=step + 1,
-                sim_time=(step + 1) * params.t_step,
-                wall_elapsed=time.perf_counter() - wall_clock_start,
-                solve_time=solve_time,
-                force=applied_force,
-                state=x_current,
-                aux=current_aux,
-                params=params,
-                retried=retried,
+        current_aux: Optional[Dict[str, float]] = None
+        if need_aux_history:
+            current_aux = evaluate_auxiliaries(x_current, applied_force, params)
+            aux_log.append(current_aux)
+        if trajectory_rows is not None and current_aux is not None:
+            trajectory_rows.append(
+                _build_log_row(
+                    step=step + 1,
+                    sim_time=(step + 1) * params.t_step,
+                    wall_elapsed=time.perf_counter() - wall_clock_start,
+                    solve_time=solve_time,
+                    force=applied_force,
+                    state=x_current,
+                    aux=current_aux,
+                    params=params,
+                    retried=retried,
+                )
             )
-        )
 
         if _state_within_balance_thresholds(x_current, params):
             balanced_steps += 1
@@ -523,10 +637,13 @@ def execute_closed_loop(
     inputs = np.asarray(inputs_log, dtype=float)
     solve_times_array = np.asarray(solve_times, dtype=float)
     time_grid = np.arange(states.shape[0], dtype=float) * params.t_step
-    aux_history = {
-        key: np.asarray([entry[key] for entry in aux_log], dtype=float)
-        for key in aux_log[0].keys()
-    }
+    aux_history = (
+        {
+            key: np.asarray([entry[key] for entry in aux_log], dtype=float)
+            for key in aux_log[0].keys()
+        }
+        if aux_log else {}
+    )
     final_metrics = compute_final_behavior_metrics(states, params)
     trajectory_metrics = compute_trajectory_metrics(states)
     trajectory_metrics["max_cart_utilization"] = (
@@ -541,14 +658,18 @@ def execute_closed_loop(
         "retry_rate": float(total_retries / max(1, inputs.size)),
     }
 
-    output_directory.mkdir(parents=True, exist_ok=True)
-    csv_path = save_time_series_csv(trajectory_rows, output_directory)
+    csv_path: Optional[Path] = None
+    if save_csv and trajectory_rows is not None:
+        output_directory.mkdir(parents=True, exist_ok=True)
+        csv_path = save_time_series_csv(trajectory_rows, output_directory)
     if print_summary:
         summarize_final_behavior(states, params)
         print()
         _print_timing_summary(solve_times_array, params.t_step, "All solves")
-        print(f"Saved CSV data to {csv_path}")
+        if csv_path is not None:
+            print(f"Saved CSV data to {csv_path}")
     if save_visuals:
+        output_directory.mkdir(parents=True, exist_ok=True)
         save_visual_outputs(
             states,
             inputs,

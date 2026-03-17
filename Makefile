@@ -138,7 +138,7 @@ LINKS ?= 1
 benchmark-native:
 	@printf "\033[1;36m>> Running C++ benchmark for $(LINKS) link(s)\033[0m\n"
 	@if [ ! -f $(CPP_RUNTIME_BIN) ]; then echo "Runtime missing. Run 'make build-native' first."; exit 1; fi
-	$(CPP_RUNTIME_BIN) --links $(LINKS) --steps 20 --warmup 3
+	$(CPP_RUNTIME_BIN) --links $(LINKS) --steps 20 --warmup 3 --quiet --no-csv --json-timing
 
 postprocess-native:
 	@printf "\033[1;36m>> Running Python post-processor for $(LINKS) link(s)\033[0m\n"

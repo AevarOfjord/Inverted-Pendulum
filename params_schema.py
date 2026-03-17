@@ -46,6 +46,7 @@ class SimulationConfig(Mapping[str, Any]):
     # --- Cost function weights ---
     input_regularization: float
     w_energy_stage: float
+    include_energy_stage_residual: bool
     w_upright_stage: float
     w_angular_velocity_stage: float
     w_cart_position_stage: float

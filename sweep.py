@@ -40,6 +40,7 @@ from visualization.sweep_plots import (
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parent
+SWEEP_SOLVER_CACHE_ROOT = PROJECT_ROOT / ".cache" / "acados_solver_cache"
 
 
 # ---------------------------------------------------------------------------
@@ -242,9 +243,6 @@ def _run_sweep_job(
                 n_links,
                 horizon_override=horizon,
                 control_interval_override_s=control_interval_s,
-                code_export_directory_override=str(
-                    job_dir / "c_generated_code"
-                ),
             )
             result = execute_closed_loop(
                 params=params,
@@ -254,6 +252,11 @@ def _run_sweep_job(
                 print_steps=False,
                 print_summary=False,
                 quiet=True,
+                summary_only=True,
+                save_csv=False,
+                collect_aux=False,
+                solver_cache_root=SWEEP_SOLVER_CACHE_ROOT,
+                runtime_metadata_directory=job_dir / "c_generated_code",
             )
         except Exception as exc:
             error_msg = f"{type(exc).__name__}: {exc}"
@@ -305,7 +308,7 @@ def _run_sweep_job(
             "balance_entry_count": int(convergence["balance_entry_count"]),
             "balance_exit_count": int(convergence["balance_exit_count"]),
             "final_hold_duration_s": convergence["final_hold_duration_s"],
-            "csv_path": str(result["csv_path"]),
+            "csv_path": str(result["csv_path"]) if result["csv_path"] is not None else "",
             "failure_category": "none",
             "score": float("nan"),
             "rank": float("nan"),
