@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Mapping
+from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 
@@ -24,6 +25,7 @@ from constants import (
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
+from template_model import PROFILES_PATH
 from template_model import get_state_size, template_model
 
 try:
@@ -43,15 +45,20 @@ class AcadosSolverWrapper:
         reset_full_guess_on_failure: bool,
         suppress_solver_output: bool,
         horizon_steps: int,
+        export_directory: Path,
     ) -> None:
         self._solver = solver
         self.reset_state_guess_each_step = reset_state_guess_each_step
         self.reset_full_guess_on_failure = reset_full_guess_on_failure
         self.suppress_solver_output = suppress_solver_output
         self.N = horizon_steps
-        
+        self.export_directory = export_directory
+
         self.initialized_guess: bool = False
         self.last_successful_u: np.ndarray | None = None
+        self.native_output_already_suppressed: bool = False
+        self.runtime_phase_name: str | None = None
+        self.runtime_phase_schedule: Dict[str, Dict[str, float]] = {}
 
     def set(self, stage: int, field: str, value: Any) -> None:
         self._solver.set(stage, field, value)
@@ -82,7 +89,7 @@ def _shared_lib_suffix() -> str:
 def _solver_profile(n_links: int) -> Dict[str, Any]:
     """Select a speed/robustness tradeoff based on system size."""
     if n_links <= 3:
-        return {
+        profile = {
             "qp_solver": "PARTIAL_CONDENSING_HPIPM",
             "cost_type": "NONLINEAR_LS",
             "hessian_approx": "GAUSS_NEWTON",
@@ -100,6 +107,7 @@ def _solver_profile(n_links: int) -> Dict[str, Any]:
             "tol_ineq": 1.0e-4,
             "tol_comp": 1.0e-4,
         }
+        return _apply_solver_profile_overrides(n_links, profile)
 
     # Four to seven links need a more conservative configuration than the
     # smaller systems to avoid HPIPM MINSTEP failures during the most nonlinear
@@ -111,7 +119,7 @@ def _solver_profile(n_links: int) -> Dict[str, Any]:
         scaled_max_iter = {4: 4, 5: 6, 6: 8, 7: 8}[n_links]
         scaled_tol = {4: 1.0e-4, 5: 5.0e-4, 6: 1.0e-3, 7: 1.0e-3}[n_links]
         scaled_qp_iter = {4: 400, 5: 500, 6: 600, 7: 600}[n_links]
-        return {
+        profile = {
             "qp_solver": "PARTIAL_CONDENSING_HPIPM",
             "cost_type": "NONLINEAR_LS",
             "hessian_approx": "GAUSS_NEWTON",
@@ -131,15 +139,85 @@ def _solver_profile(n_links: int) -> Dict[str, Any]:
             "reset_state_guess_each_step": False,
             "reset_full_guess_on_failure": True,
         }
+        return _apply_solver_profile_overrides(n_links, profile)
 
     raise ValueError(f"Unsupported pendulum count for solver profile: {n_links}. Only 1-7 are supported.")
+
+
+def _apply_solver_profile_overrides(n_links: int, profile: Dict[str, Any]) -> Dict[str, Any]:
+    """Allow configs/profiles.json to override solver-profile settings per link count."""
+    if not PROFILES_PATH.exists():
+        return profile
+
+    try:
+        loaded_profiles = json.loads(PROFILES_PATH.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise RuntimeError(f"Failed to read solver profile overrides from {PROFILES_PATH}: {exc}") from exc
+
+    override = loaded_profiles.get(str(n_links))
+    if not isinstance(override, dict):
+        return profile
+
+    override_keys = (
+        "qp_solver",
+        "cost_type",
+        "hessian_approx",
+        "nlp_solver_type",
+        "nlp_solver_max_iter",
+        "globalization",
+        "globalization_line_search_use_sufficient_descent",
+        "regularize_method",
+        "levenberg_marquardt",
+        "qp_solver_iter_max",
+        "qp_solver_cond_N",
+        "tol",
+        "tol_stat",
+        "tol_eq",
+        "tol_ineq",
+        "tol_comp",
+        "reset_state_guess_each_step",
+        "reset_full_guess_on_failure",
+    )
+    merged = dict(profile)
+    for key in override_keys:
+        if key in override:
+            merged[key] = override[key]
+    return merged
+
+
+def build_runtime_phase_schedule(n_links: int, profile: Optional[Mapping[str, Any]] = None) -> Dict[str, Dict[str, float]]:
+    """Return runtime-settable phase overrides shared by Python and native runtimes."""
+    if n_links < 4:
+        return {}
+
+    resolved_profile = dict(profile) if profile is not None else _solver_profile(n_links)
+    if str(resolved_profile.get("nlp_solver_type", "")).upper() != "SQP":
+        return {}
+    transient = {
+        "max_iter": float(int(resolved_profile["nlp_solver_max_iter"])),
+        "tol_stat": float(resolved_profile.get("tol_stat", resolved_profile["tol"])),
+        "tol_eq": float(resolved_profile.get("tol_eq", resolved_profile["tol"])),
+        "tol_ineq": float(resolved_profile.get("tol_ineq", resolved_profile["tol"])),
+        "tol_comp": float(resolved_profile.get("tol_comp", resolved_profile["tol"])),
+    }
+    tracking = {
+        "max_iter": float(2 if n_links <= 5 else 3),
+        "tol_stat": max(4.0 * transient["tol_stat"], 1.0e-3),
+        "tol_eq": max(4.0 * transient["tol_eq"], 1.0e-3),
+        "tol_ineq": max(4.0 * transient["tol_ineq"], 1.0e-3),
+        "tol_comp": max(4.0 * transient["tol_comp"], 1.0e-3),
+    }
+    return {
+        "transient": transient,
+        "tracking": tracking,
+    }
 
 
 def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
     n_links = params.n_links
     profile = _solver_profile(n_links)
     return {
-        "cache_version": 12,
+        "cache_version": 13,
         "n_links": n_links,
         "t_step": params.t_step,
         "n_horizon": params.n_horizon,
@@ -151,6 +229,7 @@ def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
         "cart_velocity_limit": params.cart_velocity_limit,
         "angular_velocity_limit": params.angular_velocity_limit,
         "w_energy_stage": params.w_energy_stage,
+        "include_energy_stage_residual": bool(params.include_energy_stage_residual),
         "w_upright_stage": params.w_upright_stage,
         "w_angular_velocity_stage": params.w_angular_velocity_stage,
         "w_cart_position_stage": params.w_cart_position_stage,
@@ -255,17 +334,43 @@ def _build_runtime_config(params: SimulationParams, profile: Dict[str, Any]) -> 
         "convergence_angle_threshold_rad": float(CONVERGENCE_ANGLE_THRESHOLD_RAD),
         "convergence_rate_threshold_rad_s": float(CONVERGENCE_RATE_THRESHOLD_RAD_S),
         "convergence_cart_position_threshold_m": float(CONVERGENCE_CART_POSITION_THRESHOLD_M),
+        "runtime_phase_schedule": build_runtime_phase_schedule(n_links, profile),
     }
 
 
 def _write_runtime_config(export_directory: Path, params: SimulationParams, profile: Dict[str, Any]) -> None:
     """Persist the runtime manifest alongside the generated solver code."""
+    export_directory.mkdir(parents=True, exist_ok=True)
     runtime_config_path = export_directory / "runtime_config.json"
     runtime_config = _build_runtime_config(params, profile)
     runtime_config_path.write_text(json.dumps(runtime_config, indent=2, sort_keys=True))
 
 
-def template_mpc(params: SimulationParams, verbose: bool = True) -> Any:
+def _solver_cache_key(signature: Dict[str, Any]) -> str:
+    """Return a stable short cache key for a solver signature."""
+    signature_json = json.dumps(signature, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(signature_json.encode("utf-8")).hexdigest()[:16]
+
+
+def _resolve_export_directory(
+    params: SimulationParams,
+    model_name: str,
+    signature: Dict[str, Any],
+    cache_root: Optional[Path],
+) -> Path:
+    """Return the directory that should hold generated solver artifacts."""
+    if cache_root is None:
+        return Path(params.code_export_directory).resolve()
+    cache_key = _solver_cache_key(signature)
+    return cache_root.resolve() / model_name / cache_key
+
+
+def template_mpc(
+    params: SimulationParams,
+    verbose: bool = True,
+    cache_root: Optional[Path] = None,
+    runtime_metadata_directory: Optional[Path] = None,
+) -> Any:
     """
     Configure an acados OCP solver for swing-up, transition, and balancing.
 
@@ -282,13 +387,18 @@ def template_mpc(params: SimulationParams, verbose: bool = True) -> Any:
     nx = get_state_size(n_links)
     nu = 1
     horizon_steps = params.n_horizon
+    signature = _solver_signature(params)
+    export_directory = _resolve_export_directory(params, model.name, signature, cache_root)
+    runtime_directory = (
+        runtime_metadata_directory.resolve()
+        if runtime_metadata_directory is not None else export_directory
+    )
 
     ocp = AcadosOcp()
     ocp.model = model
     ocp.solver_options.N_horizon = horizon_steps
     ocp.solver_options.tf = horizon_steps * params.t_step
     ocp.acados_lib_path = params.acados_lib_path
-    export_directory = Path(params.code_export_directory).resolve()
     export_directory.mkdir(parents=True, exist_ok=True)
     ocp.code_export_directory = str(export_directory)
 
@@ -298,10 +408,12 @@ def template_mpc(params: SimulationParams, verbose: bool = True) -> Any:
     # build_symbolic_model() for the relationship between the two cost forms.
     ocp.cost.cost_type = "NONLINEAR_LS"
     ocp.cost.cost_type_e = "NONLINEAR_LS"
-    ocp.cost.W = np.eye(2 * n_links + 4)
-    ocp.cost.W_e = np.eye(2 * n_links + 3)
-    ocp.cost.yref = np.zeros(2 * n_links + 4)
-    ocp.cost.yref_e = np.zeros(2 * n_links + 3)
+    stage_residual_size = int(model.cost_y_expr.shape[0])
+    terminal_residual_size = int(model.cost_y_expr_e.shape[0])
+    ocp.cost.W = np.eye(stage_residual_size)
+    ocp.cost.W_e = np.eye(terminal_residual_size)
+    ocp.cost.yref = np.zeros(stage_residual_size)
+    ocp.cost.yref_e = np.zeros(terminal_residual_size)
 
     ocp.constraints.lbu = np.array([-params.force_limit], dtype=float)
     ocp.constraints.ubu = np.array([params.force_limit], dtype=float)
@@ -344,7 +456,6 @@ def template_mpc(params: SimulationParams, verbose: bool = True) -> Any:
         ocp.solver_options.qp_solver_cond_N = min(int(profile["qp_solver_cond_N"]), horizon_steps)
     ocp.solver_options.tol = profile["tol"]
 
-    signature = _solver_signature(params)
     rebuild_solver = _should_rebuild(export_directory, model.name, signature)
 
     json_file = str(export_directory / f"{model.name}.json")
@@ -360,7 +471,7 @@ def template_mpc(params: SimulationParams, verbose: bool = True) -> Any:
         generate=False,
         verbose=verbose,
     )
-    _write_runtime_config(export_directory, params, profile)
+    _write_runtime_config(runtime_directory, params, profile)
     if rebuild_solver:
         _write_signature(export_directory, model.name, signature)
 
@@ -376,6 +487,7 @@ def template_mpc(params: SimulationParams, verbose: bool = True) -> Any:
         reset_full_guess_on_failure=bool(profile.get("reset_full_guess_on_failure", False)),
         suppress_solver_output=bool(getattr(params, "suppress_solver_output", False)),
         horizon_steps=horizon_steps,
+        export_directory=export_directory,
     )
 
     _apply_runtime_solver_overrides(wrapper, params)
