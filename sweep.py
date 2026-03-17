@@ -14,7 +14,13 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from io_csv import load_sweep_summary_csv, save_sweep_summary_csv
+from io_csv import load_sweep_summary_csv, load_time_series_csv, save_sweep_summary_csv
+from metrics import (
+    compute_control_metrics,
+    compute_convergence_metrics,
+    compute_timing_metrics,
+    compute_trajectory_metrics,
+)
 from params_schema import SimulationParams
 from scoring import compute_control_interval_score
 from simulation import (
@@ -26,6 +32,8 @@ from template_mpc import template_mpc
 from utils import ms_to_s, pendulum_folder_name
 from visualization.reports import save_control_interval_sweep_summary_markdown
 from visualization.sweep_plots import (
+    plot_control_interval_sweep_landscape,
+    plot_control_interval_sweep_tradeoffs,
     plot_top10_metrics_vs_horizon,
     plot_top10_summary,
     save_top_control_interval_gif,
@@ -65,6 +73,7 @@ def _make_failed_row(
 ) -> Dict[str, Any]:
     """Return a minimal failure-row with all metrics set to their null defaults."""
     nan = float("nan")
+    failure_category = _classify_failure_reason(error_message)
     return {
         "control_interval_ms": control_interval_ms,
         "control_interval_s": ms_to_s(control_interval_ms),
@@ -80,13 +89,32 @@ def _make_failed_row(
         "cart_position_limit": nan,
         "avg_solve_ms": nan,
         "median_solve_ms": nan,
+        "solve_time_std_ms": nan,
         "p95_solve_ms": nan,
         "p99_solve_ms": nan,
         "max_solve_ms": nan,
+        "deadline_margin_min_ms": nan,
+        "p95_deadline_ratio": nan,
+        "max_deadline_ratio": nan,
         "missed_deadlines": 0,
+        "deadline_overrun_rate": 0.0,
+        "deadline_overrun_total_ms": 0.0,
         "real_time_safe": 0,
         "retry_count": 0,
+        "retry_rate": 0.0,
+        "peak_force_N": nan,
+        "rms_force_N": nan,
+        "control_effort_l1": nan,
+        "max_force_utilization": nan,
+        "rms_cart_position_m": nan,
+        "max_cart_utilization": nan,
+        "first_balance_time_s": nan,
+        "balance_fraction": nan,
+        "balance_entry_count": 0,
+        "balance_exit_count": 0,
+        "final_hold_duration_s": nan,
         "csv_path": "",
+        "failure_category": failure_category,
         "score": nan,
         "rank": nan,
         "is_recommended": 0,
@@ -95,6 +123,94 @@ def _make_failed_row(
         "exclusion_reason": "failed_run",
         "ranking_mode": "",
     }
+
+
+def _classify_failure_reason(error_message: str) -> str:
+    """Collapse detailed exception text into a compact failure category."""
+    message = error_message.lower().strip()
+    if not message:
+        return "none"
+    if "non-finite control" in message or "nonfinite" in message:
+        return "nonfinite_control"
+    if "status 4" in message:
+        return "solver_status_4"
+    if "status 3" in message:
+        return "solver_status_3"
+    if "status 2" in message:
+        return "solver_status_2"
+    if "status" in message and "solver failed" in message:
+        return "solver_failure"
+    if "filenotfounderror" in message:
+        return "missing_artifact"
+    if "timeout" in message:
+        return "timeout"
+    if "memory" in message:
+        return "memory_error"
+    return "unexpected_error"
+
+
+def _row_missing_metrics(row: Dict[str, Any]) -> bool:
+    """Return True when a sweep row predates the richer additive metrics."""
+    required = (
+        "solve_time_std_ms",
+        "p95_deadline_ratio",
+        "peak_force_N",
+        "max_cart_utilization",
+        "first_balance_time_s",
+        "failure_category",
+    )
+    return any(key not in row or row.get(key, "") in ("", None, "nan") for key in required)
+
+
+def _enrich_sweep_rows(rows: List[Dict[str, Any]], n_links: int) -> None:
+    """Backfill additive metrics for legacy sweep rows using saved time-series CSVs."""
+    for row in rows:
+        row.setdefault("failure_category", _classify_failure_reason(str(row.get("error_message", ""))))
+        if str(row.get("status")) != "success":
+            continue
+        if not _row_missing_metrics(row):
+            continue
+        csv_path = str(row.get("csv_path", "")).strip()
+        if not csv_path:
+            continue
+        try:
+            params = build_runtime_parameters(
+                n_links,
+                horizon_override=int(row["horizon"]),
+                control_interval_override_s=float(row["control_interval_s"]),
+            )
+            states, inputs, _time_grid, solve_times, _rows, _aux = load_time_series_csv(Path(csv_path), params)
+            timing = compute_timing_metrics(solve_times, params.t_step)
+            convergence = compute_convergence_metrics(states, params)
+            trajectory = compute_trajectory_metrics(states)
+            trajectory["max_cart_utilization"] = (
+                float(trajectory["max_cart_excursion_m"] / params.cart_position_limit)
+                if params.cart_position_limit > 0.0 else float("nan")
+            )
+            control = compute_control_metrics(inputs, params)
+            retry_count = int(float(row.get("retry_count", 0) or 0))
+
+            row["solve_time_std_ms"] = timing["solve_time_std_ms"]
+            row["deadline_margin_min_ms"] = timing["deadline_margin_min_ms"]
+            row["p95_deadline_ratio"] = timing["p95_deadline_ratio"]
+            row["max_deadline_ratio"] = timing["max_deadline_ratio"]
+            row["deadline_overrun_rate"] = timing["deadline_overrun_rate"]
+            row["deadline_overrun_total_ms"] = timing["deadline_overrun_total_ms"]
+            row["retry_rate"] = float(retry_count / max(1, inputs.size))
+            row["peak_force_N"] = control["peak_force_N"]
+            row["rms_force_N"] = control["rms_force_N"]
+            row["control_effort_l1"] = control["control_effort_l1"]
+            row["max_force_utilization"] = control["max_force_utilization"]
+            row["rms_cart_position_m"] = trajectory["rms_cart_position_m"]
+            row["max_cart_utilization"] = trajectory["max_cart_utilization"]
+            row["first_balance_time_s"] = convergence["first_balance_time_s"]
+            row["balance_fraction"] = convergence["balance_fraction"]
+            row["balance_entry_count"] = convergence["balance_entry_count"]
+            row["balance_exit_count"] = convergence["balance_exit_count"]
+            row["final_hold_duration_s"] = convergence["final_hold_duration_s"]
+            row["failure_category"] = "none"
+        except Exception:
+            row.setdefault("failure_category", "metrics_backfill_failed")
 
 
 def _run_sweep_job(
@@ -164,14 +280,33 @@ def _run_sweep_job(
             "cart_position_limit": params.cart_position_limit,
             "avg_solve_ms": timing["avg_ms"],
             "median_solve_ms": timing["median_ms"],
+            "solve_time_std_ms": timing["solve_time_std_ms"],
             "p95_solve_ms": timing["p95_ms"],
             "p99_solve_ms": timing["p99_ms"],
             "max_solve_ms": timing["max_ms"],
+            "deadline_margin_min_ms": timing["deadline_margin_min_ms"],
+            "p95_deadline_ratio": timing["p95_deadline_ratio"],
+            "max_deadline_ratio": timing["max_deadline_ratio"],
             "missed_deadlines": int(timing["missed_deadlines"]),
+            "deadline_overrun_rate": timing["deadline_overrun_rate"],
+            "deadline_overrun_total_ms": timing["deadline_overrun_total_ms"],
             "real_time_safe": int(timing["real_time_safe"]),
             # N4: total number of solver retries across the simulation
             "retry_count": int(result.get("total_retries", 0)),
+            "retry_rate": float(result.get("retry_metrics", {}).get("retry_rate", 0.0)),
+            "peak_force_N": result["control_metrics"]["peak_force_N"],
+            "rms_force_N": result["control_metrics"]["rms_force_N"],
+            "control_effort_l1": result["control_metrics"]["control_effort_l1"],
+            "max_force_utilization": result["control_metrics"]["max_force_utilization"],
+            "rms_cart_position_m": trajectory["rms_cart_position_m"],
+            "max_cart_utilization": trajectory["max_cart_utilization"],
+            "first_balance_time_s": convergence["first_balance_time_s"],
+            "balance_fraction": convergence["balance_fraction"],
+            "balance_entry_count": int(convergence["balance_entry_count"]),
+            "balance_exit_count": int(convergence["balance_exit_count"]),
+            "final_hold_duration_s": convergence["final_hold_duration_s"],
             "csv_path": str(result["csv_path"]),
+            "failure_category": "none",
             "score": float("nan"),
             "rank": float("nan"),
             "is_recommended": 0,
@@ -287,6 +422,7 @@ def analyze_control_interval_sweep(
         print(f"Sweep summary at {summary_csv} is empty.")
         return None
 
+    _enrich_sweep_rows(rows, n_links)
     scoring_metadata = compute_control_interval_score(rows)
     save_sweep_summary_csv(rows, sweep_dir)
 
@@ -298,6 +434,12 @@ def analyze_control_interval_sweep(
 
     summary_plot = plot_top10_summary(rows, sweep_dir, n_links, scoring_metadata)
     print(f"Summary plot saved to {summary_plot}")
+
+    landscape_plot = plot_control_interval_sweep_landscape(rows, sweep_dir, n_links, scoring_metadata)
+    print(f"Landscape plot saved to {landscape_plot}")
+
+    tradeoff_plot = plot_control_interval_sweep_tradeoffs(rows, sweep_dir, n_links, scoring_metadata)
+    print(f"Tradeoff plot saved to {tradeoff_plot}")
 
     gif_path = save_top_control_interval_gif(rows, sweep_dir, n_links, scoring_metadata)
     print(f"Animation saved to {gif_path}")
@@ -328,6 +470,7 @@ def get_best_sweep_parameters(n_links: int) -> Tuple[SimulationParams, Dict[str,
         raise FileNotFoundError(f"No sweep summary at {summary_csv}. Run `make test{n_links}` first.")
 
     rows = load_sweep_summary_csv(summary_csv)
+    _enrich_sweep_rows(rows, n_links)
     scoring_metadata = compute_control_interval_score(rows)
     best = scoring_metadata.get("recommended_row")
     if best is None:

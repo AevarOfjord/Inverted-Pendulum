@@ -2,26 +2,38 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Literal
+from typing import Dict, Iterable, Literal
 
 import matplotlib.pyplot as plt
+from matplotlib.ticker import FuncFormatter
 
 PALETTE: Dict[str, str] = {
-    "figure": "#eef1f5",
+    "figure": "#f3f5f8",
     "panel": "#ffffff",
-    "text": "#1d1d1f",
-    "muted": "#6e6e73",
-    "line": "#d9dde5",
-    "grid": "#e7ebf2",
-    "blue": "#0071e3",
-    "green": "#34c759",
-    "orange": "#ff9f0a",
-    "red": "#ff453a",
-    "teal": "#64d2ff",
-    "indigo": "#5856d6",
-    "pink": "#ff6482",
-    "brown": "#a2845e",
+    "panel_alt": "#f7f9fc",
+    "text": "#17202a",
+    "muted": "#5d6976",
+    "line": "#ced6e0",
+    "grid": "#e6ebf2",
     "shadow": "#d7dde8",
+    "blue": "#2f80ed",
+    "green": "#219653",
+    "orange": "#f2994a",
+    "red": "#d64545",
+    "teal": "#1597a5",
+    "indigo": "#4c5bd4",
+    "pink": "#ef5b8d",
+    "brown": "#9b6b43",
+    "slate": "#6b7280",
+    "gold": "#c48f00",
+    # Semantic roles used across plots and reports.
+    "nominal": "#2f80ed",
+    "feasible": "#219653",
+    "warning": "#f2994a",
+    "critical": "#d64545",
+    "failed": "#8f5b99",
+    "recommended": "#0e9f6e",
+    "threshold": "#6c757d",
 }
 
 LINK_COLORS = (
@@ -29,6 +41,9 @@ LINK_COLORS = (
     PALETTE["green"],
     PALETTE["orange"],
     PALETTE["pink"],
+    PALETTE["indigo"],
+    PALETTE["teal"],
+    PALETTE["brown"],
 )
 
 SHOW_FIGURE_HEADERS = True
@@ -70,7 +85,7 @@ def _y_from_top_inches(figure: plt.Figure, top_inches: float) -> float:
 
 
 def apply_theme() -> None:
-    """Apply a restrained, product-style Matplotlib theme."""
+    """Apply a restrained engineering dashboard theme."""
     plt.rcParams.update(
         {
             "figure.facecolor": PALETTE["figure"],
@@ -80,9 +95,10 @@ def apply_theme() -> None:
             "axes.labelcolor": PALETTE["muted"],
             "axes.titlecolor": PALETTE["text"],
             "axes.linewidth": 0.8,
-            "axes.titlepad": 14,
+            "axes.titlepad": 12,
             "font.family": "sans-serif",
             "font.sans-serif": [
+                "Avenir Next",
                 "SF Pro Display",
                 "SF Pro Text",
                 "Helvetica Neue",
@@ -90,7 +106,7 @@ def apply_theme() -> None:
                 "DejaVu Sans",
             ],
             "font.size": 11,
-            "axes.titlesize": 15,
+            "axes.titlesize": 14,
             "axes.titleweight": 600,
             "axes.labelsize": 10,
             "xtick.color": PALETTE["muted"],
@@ -99,10 +115,10 @@ def apply_theme() -> None:
             "ytick.labelsize": 9.5,
             "grid.color": PALETTE["grid"],
             "grid.linewidth": 0.8,
-            "grid.alpha": 0.7,
+            "grid.alpha": 0.8,
             "legend.frameon": False,
             "legend.fontsize": 9,
-            "lines.linewidth": 2.4,
+            "lines.linewidth": 2.3,
             "lines.solid_capstyle": "round",
             "lines.solid_joinstyle": "round",
         }
@@ -117,6 +133,21 @@ def link_color(index: int) -> str:
     return LINK_COLORS[index % len(LINK_COLORS)]
 
 
+def status_color(label: str) -> str:
+    mapping = {
+        "strict": PALETTE["feasible"],
+        "strict_feasible": PALETTE["feasible"],
+        "relaxed": PALETTE["warning"],
+        "relaxed_max_solve": PALETTE["warning"],
+        "relaxed_max_solve_and_track": PALETTE["failed"],
+        "warning": PALETTE["warning"],
+        "failed": PALETTE["critical"],
+        "none": PALETTE["nominal"],
+        "recommended": PALETTE["recommended"],
+    }
+    return mapping.get(label, PALETTE["nominal"])
+
+
 def style_axis(axis: plt.Axes, *, grid_axis: Literal["both", "x", "y"] = "y") -> None:
     axis.set_facecolor(PALETTE["panel"])
     axis.spines["top"].set_visible(False)
@@ -124,7 +155,7 @@ def style_axis(axis: plt.Axes, *, grid_axis: Literal["both", "x", "y"] = "y") ->
     axis.spines["left"].set_visible(False)
     axis.spines["bottom"].set_visible(False)
     axis.tick_params(length=0, pad=6)
-    axis.grid(True, axis=grid_axis, color=PALETTE["grid"], linewidth=0.8, alpha=0.75)
+    axis.grid(True, axis=grid_axis, color=PALETTE["grid"], linewidth=0.8, alpha=0.8)
     axis.set_axisbelow(True)
 
 
@@ -172,3 +203,30 @@ def reserve_header_space(
     top_inches = policy.content_top_in if has_subtitle else policy.content_top_no_subtitle_in
     top = _y_from_top_inches(figure, top_inches)
     figure.tight_layout(rect=(0.0, 0.0, 1.0, top))
+
+
+def format_seconds(value: float, decimals: int = 2) -> str:
+    return f"{value:.{decimals}f} s"
+
+
+def format_milliseconds(value: float, decimals: int = 1) -> str:
+    return f"{value:.{decimals}f} ms"
+
+
+def format_ratio(value: float, decimals: int = 2) -> str:
+    return f"{value:.{decimals}f}x"
+
+
+def format_percent(value: float, decimals: int = 1) -> str:
+    return f"{100.0 * value:.{decimals}f}%"
+
+
+def format_formatter(decimals: int = 1, suffix: str = "") -> FuncFormatter:
+    """Return a compact number formatter for axes."""
+    return FuncFormatter(lambda value, _pos: f"{value:.{decimals}f}{suffix}")
+
+
+def muted_table_colors(count: int) -> Iterable[str]:
+    """Alternate background colors for compact summary tables."""
+    for index in range(count):
+        yield PALETTE["panel"] if index % 2 == 0 else PALETTE["panel_alt"]

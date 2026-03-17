@@ -51,7 +51,7 @@ def _format_winner_note(link_count: int, scoring_mode: str) -> str:
 def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
     """Generate the 'Current Recommended Winners' markdown table for README.md."""
     lines = [
-        "| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 [ms] | Max [ms] | Max \\|cart\\| [m] | Notes |",
+        "| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate | Notes |",
         "| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |"
     ]
     for link_count in sorted(sweeps.keys()):
@@ -74,9 +74,9 @@ def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> st
             f"| {link_count} | {solver} | `{ci_ms} ms`, `H={h}` | `{mode}` | "
             f"{float(winner['convergence_time_s']):.3f} | "
             f"{float(winner['avg_solve_ms']):.3f} | "
-            f"{float(winner['p95_solve_ms']):.3f} | "
-            f"{float(winner['max_solve_ms']):.3f} | "
-            f"{float(winner['max_cart_excursion_m']):.3f} | {note} |"
+            f"{float(winner.get('p95_deadline_ratio', float('nan'))):.3f} | "
+            f"{float(winner.get('max_cart_utilization', float('nan'))):.3f} | "
+            f"{float(winner.get('retry_rate', float('nan'))):.3f} | {note} |"
         )
     return "\n".join(lines)
 
@@ -84,7 +84,7 @@ def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> st
 def generate_docs_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
     """Generate the 'Current Winners' markdown table for docs/sweep_results.md."""
     lines = [
-        "| Links | Winner | Mode | Score | Conv. [s] | Avg [ms] | P95 [ms] | Max [ms] | Max \\|cart\\| [m] |",
+        "| Links | Winner | Mode | Score | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate |",
         "| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
     ]
     for link_count in sorted(sweeps.keys()):
@@ -105,9 +105,9 @@ def generate_docs_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
             f"{float(winner['score']):.3f} | "
             f"{float(winner['convergence_time_s']):.3f} | "
             f"{float(winner['avg_solve_ms']):.3f} | "
-            f"{float(winner['p95_solve_ms']):.3f} | "
-            f"{float(winner['max_solve_ms']):.3f} | "
-            f"{float(winner['max_cart_excursion_m']):.3f} |"
+            f"{float(winner.get('p95_deadline_ratio', float('nan'))):.3f} | "
+            f"{float(winner.get('max_cart_utilization', float('nan'))):.3f} | "
+            f"{float(winner.get('retry_rate', float('nan'))):.3f} |"
         )
     return "\n".join(lines)
 

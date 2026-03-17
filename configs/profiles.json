@@ -8,8 +8,8 @@
     "t_step": 0.08
   },
   "3": {
-    "n_horizon": 30,
-    "t_step": 0.05
+    "n_horizon": 25,
+    "t_step": 0.08
   },
   "4": {
     "n_horizon": 10,
