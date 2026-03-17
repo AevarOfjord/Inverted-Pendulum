@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 from io import BytesIO
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -14,7 +14,6 @@ from PIL import Image
 
 from constants import (
     FIG_SIZE_ANIMATION,
-    FIG_SIZE_HORIZON_SWEEP,
     FIG_SIZE_TOP10_GIF,
     GRID_ALPHA,
     PLOT_DPI,
@@ -108,96 +107,6 @@ def save_placeholder_gif(message: str, output_path: Path) -> Path:
     image.close()
     buffer.close()
     return output_path
-
-
-def plot_horizon_sweep_results(
-    rows: List[Dict[str, Any]],
-    output_directory: Path,
-    n_links: int,
-    title: Optional[str] = None,
-    filename: str = "horizon_sweep_comparison.png",
-) -> Path:
-    """Create one comparison plot for all tested horizons."""
-    if not rows:
-        raise ValueError("No sweep rows available to plot.")
-    apply_theme()
-
-    horizons = np.asarray([int(row["horizon"]) for row in rows], dtype=int)
-    success_mask = np.asarray([row["status"] == "success" for row in rows], dtype=bool)
-    failed_mask = ~success_mask
-    converged_mask = np.asarray([int(row["converged"]) == 1 for row in rows], dtype=bool)
-
-    convergence_metric = np.asarray([float(row["convergence_time_s"]) for row in rows], dtype=float)
-    max_cart_metric = np.asarray([float(row["max_cart_excursion_m"]) for row in rows], dtype=float)
-    avg_solve_metric = np.asarray([float(row["avg_solve_ms"]) for row in rows], dtype=float)
-    max_solve_metric = np.asarray([float(row["max_solve_ms"]) for row in rows], dtype=float)
-    deadline_ms = float(rows[0]["deadline_ms"])
-
-    figure, axes = plt.subplots(4, 1, figsize=FIG_SIZE_HORIZON_SWEEP, sharex=True)
-    add_figure_header(
-        figure,
-        title if title is not None else f"Horizon Sweep Comparison: {_pendulum_label(n_links)}",
-        "Convergence and runtime tradeoffs across prediction horizons.",
-        layout="default",
-    )
-
-    finite_convergence = convergence_metric[np.isfinite(convergence_metric)]
-    fallback_level = float(np.max(finite_convergence) + 0.5) if finite_convergence.size else 1.0
-    axes[0].plot(
-        horizons[success_mask & converged_mask],
-        convergence_metric[success_mask & converged_mask],
-        marker="o", linewidth=2.0, color=color("blue"),
-    )
-    if np.any(success_mask & ~converged_mask):
-        axes[0].scatter(
-            horizons[success_mask & ~converged_mask],
-            np.full(np.sum(success_mask & ~converged_mask), fallback_level),
-            marker="x", s=80, color=color("orange"), label="Not converged",
-        )
-    if np.any(failed_mask):
-        axes[0].scatter(
-            horizons[failed_mask],
-            np.full(np.sum(failed_mask), fallback_level + 0.5),
-            marker="x", s=80, color=color("red"), label="Failed",
-        )
-    axes[0].set_ylabel("Convergence time [s]")
-    style_axis(axes[0])
-    if np.any(success_mask & ~converged_mask) or np.any(failed_mask):
-        axes[0].legend(loc="upper right")
-
-    axes[1].plot(horizons[success_mask], max_cart_metric[success_mask], marker="o", linewidth=2.0, color=color("orange"))
-    if np.any(failed_mask):
-        axes[1].scatter(
-            horizons[failed_mask],
-            np.full(np.sum(failed_mask), np.nanmax(max_cart_metric[success_mask]) if np.any(success_mask) else 0.0),
-            marker="x", s=80, color=color("red"), label="Failed",
-        )
-    axes[1].set_ylabel("Max |cart pos| [m]")
-    style_axis(axes[1])
-    if np.any(failed_mask):
-        axes[1].legend(loc="upper right")
-
-    axes[2].plot(horizons[success_mask], max_solve_metric[success_mask], marker="o", linewidth=2.0, color=color("indigo"))
-    if np.any(failed_mask):
-        axes[2].scatter(horizons[failed_mask], np.full(np.sum(failed_mask), deadline_ms), marker="x", s=80, color=color("red"))
-    axes[2].axhline(deadline_ms, color=color("red"), linestyle="--", linewidth=1.2, label="Deadline")
-    axes[2].set_ylabel("Max solve time [ms]")
-    style_axis(axes[2])
-    axes[2].legend(loc="upper left")
-
-    axes[3].plot(horizons[success_mask], avg_solve_metric[success_mask], marker="o", linewidth=2.0, color=color("green"))
-    if np.any(failed_mask):
-        axes[3].scatter(horizons[failed_mask], np.full(np.sum(failed_mask), deadline_ms), marker="x", s=80, color=color("red"))
-    axes[3].axhline(deadline_ms, color=color("red"), linestyle="--", linewidth=1.2, label="Deadline")
-    axes[3].set_xlabel("Prediction horizon")
-    axes[3].set_ylabel("Avg solve time [ms]")
-    style_axis(axes[3])
-    axes[3].legend(loc="upper left")
-    reserve_header_space(figure, layout="default")
-    plot_path = output_directory / filename
-    figure.savefig(plot_path, dpi=PLOT_DPI)
-    plt.close(figure)
-    return plot_path
 
 
 def _create_pendulum_animation_panel(

@@ -1,4 +1,4 @@
-"""Markdown report generation for horizon and control-interval sweeps."""
+"""Markdown report generation for control-interval sweeps."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -15,91 +15,6 @@ from visualization.sweep_plots import _format_markdown_value
 
 def _pendulum_label(n_links: int) -> str:
     return f"{n_links} Pendulum" if n_links == 1 else f"{n_links} Pendulums"
-
-
-def save_sweep_summary_markdown(
-    rows: List[Dict[str, Any]],
-    output_directory: Path,
-    n_links: int,
-) -> Path:
-    """Write a human-readable markdown report for the horizon sweep."""
-    if not rows:
-        raise ValueError("No sweep rows available to save.")
-
-    report_path = output_directory / "horizon_sweep_summary.md"
-    successes = [row for row in rows if row["status"] == "success"]
-    real_time_safe = [row for row in successes if int(row["real_time_safe"]) == 1]
-    converged = [row for row in successes if int(row["converged"]) == 1]
-    best_success = min(successes, key=lambda row: float(row["max_wrapped_angle_rad"])) if successes else None
-    fastest_real_time = min(real_time_safe, key=lambda row: float(row["avg_solve_ms"])) if real_time_safe else None
-    converged_rt = [row for row in real_time_safe if int(row["converged"]) == 1]
-    recommended_horizon = (
-        min(converged_rt, key=lambda row: float(row["convergence_time_s"])) if converged_rt else None
-    )
-
-    lines = [
-        f"# Horizon Sweep Summary for {_pendulum_label(n_links)}",
-        "",
-        "## Overview",
-        "",
-        f"- Horizons tested: {rows[0]['horizon']} to {rows[-1]['horizon']} in fixed increments",
-        f"- Successful runs: {len(successes)} / {len(rows)}",
-        f"- Real-time-safe runs: {len(real_time_safe)} / {len(rows)}",
-        f"- Converged runs: {len(converged)} / {len(rows)}",
-        f"- Converged and real-time-safe runs: {len(converged_rt)} / {len(rows)}",
-        (
-            f"- Balance thresholds: |theta| <= {CONVERGENCE_ANGLE_THRESHOLD_RAD:.3f} rad, "
-            f"|dtheta| <= {CONVERGENCE_RATE_THRESHOLD_RAD_S:.3f} rad/s, "
-            f"|cart pos| <= {CONVERGENCE_CART_POSITION_THRESHOLD_M:.3f} m"
-        ),
-    ]
-
-    if recommended_horizon is not None:
-        lines.append(
-            f"- Recommended horizon: {int(recommended_horizon['horizon'])} "
-            f"(converges in {_format_markdown_value(recommended_horizon['convergence_time_s'], 3)} s, "
-            f"p95 solve {_format_markdown_value(recommended_horizon['p95_solve_ms'], 3)} ms)"
-        )
-    if best_success is not None:
-        lines.append(
-            f"- Best final-angle result: horizon {int(best_success['horizon'])} "
-            f"with max wrapped angle {_format_markdown_value(best_success['max_wrapped_angle_rad'], 4)} rad"
-        )
-    if fastest_real_time is not None:
-        lines.append(
-            f"- Fastest real-time-safe result: horizon {int(fastest_real_time['horizon'])} "
-            f"with average solve time {_format_markdown_value(fastest_real_time['avg_solve_ms'], 3)} ms"
-        )
-
-    lines.extend([
-        "",
-        "## Results",
-        "",
-        "| Horizon | Status | Converged | Convergence Time [s] | Max Wrapped Angle [rad] | Max Angular Rate [rad/s] | Max |cart pos| over run [m] | Avg Solve [ms] | P95 [ms] | Max [ms] | Missed Deadlines | Real-Time Safe | Error |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
-    ])
-
-    for row in rows:
-        lines.append(
-            "| " + " | ".join([
-                _format_markdown_value(row["horizon"], 0),
-                str(row["status"]),
-                "yes" if int(row["converged"]) == 1 else "no",
-                _format_markdown_value(row["convergence_time_s"], 3),
-                _format_markdown_value(row["max_wrapped_angle_rad"], 4),
-                _format_markdown_value(row["max_angular_rate_rad_s"], 4),
-                _format_markdown_value(row["max_cart_excursion_m"], 4),
-                _format_markdown_value(row["avg_solve_ms"], 3),
-                _format_markdown_value(row["p95_solve_ms"], 3),
-                _format_markdown_value(row["max_solve_ms"], 3),
-                _format_markdown_value(row["missed_deadlines"], 0),
-                "yes" if int(row["real_time_safe"]) == 1 else "no",
-                str(row["error_message"]) if row["error_message"] else "-",
-            ]) + " |"
-        )
-
-    report_path.write_text("\n".join(lines) + "\n")
-    return report_path
 
 
 def save_control_interval_sweep_summary_markdown(
