@@ -13,6 +13,17 @@ CONVERGENCE_ANGLE_THRESHOLD_RAD: float = 0.05
 CONVERGENCE_RATE_THRESHOLD_RAD_S: float = 0.25
 CONVERGENCE_CART_POSITION_THRESHOLD_M: float = 0.10
 
+# ── Physics simulation fidelity ────────────────────────────────────────────
+# Fixed plant integration timestep.  The MPC control interval (t_step) is a
+# multiple of this.  Between control updates the last commanded force is held
+# constant (zero-order hold), matching real actuator behavior.
+PHYSICS_DT_S: float = 0.001  # 1 ms → 1 kHz physics rate
+
+# Minimum balance fraction for a sweep config to be considered viable.
+# The fraction of simulation steps where all angles and rates are within
+# convergence thresholds.  Configs below this are excluded from scoring.
+MIN_BALANCE_FRACTION: float = 0.5
+
 # Visualization-only track half-length — used to draw the physical track in
 # animations and plots.  This is NOT the OCP cart-position constraint; each
 # link count has its own `cart_position_limit` in template_model.py that the
@@ -26,6 +37,7 @@ PLOT_DPI: int = 180
 GRID_ALPHA: float = 0.16
 FIG_SIZE_DIAGNOSTIC = (12.5, 13.0)   # 5-panel closed-loop plots
 FIG_SIZE_ANIMATION = (12.5, 5.8)     # single-pendulum animation
+FIG_SIZE_ANIMATION_3D = (10, 8)      # 3D perspective animation
 FIG_SIZE_TIMING = (12.5, 4.8)        # solver timing plot
 FIG_SIZE_SCORE = (13, 7)             # top-10 score metrics
 FIG_SIZE_TOP10 = (12, 13)            # top-10 overlay scatter

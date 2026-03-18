@@ -24,6 +24,7 @@ from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
+    PHYSICS_DT_S,
 )
 from template_model import PROFILES_PATH
 from template_model import get_state_size, template_model
@@ -177,6 +178,8 @@ def _apply_solver_profile_overrides(n_links: int, profile: Dict[str, Any]) -> Di
         "tol_comp",
         "reset_state_guess_each_step",
         "reset_full_guess_on_failure",
+        "slack_zl",
+        "slack_Zl",
     )
     merged = dict(profile)
     for key in override_keys:
@@ -193,12 +196,14 @@ def build_runtime_phase_schedule(n_links: int, profile: Optional[Mapping[str, An
     resolved_profile = dict(profile) if profile is not None else _solver_profile(n_links)
     if str(resolved_profile.get("nlp_solver_type", "")).upper() != "SQP":
         return {}
+    qp_iter_full = int(resolved_profile["qp_solver_iter_max"])
     transient = {
         "max_iter": float(int(resolved_profile["nlp_solver_max_iter"])),
         "tol_stat": float(resolved_profile.get("tol_stat", resolved_profile["tol"])),
         "tol_eq": float(resolved_profile.get("tol_eq", resolved_profile["tol"])),
         "tol_ineq": float(resolved_profile.get("tol_ineq", resolved_profile["tol"])),
         "tol_comp": float(resolved_profile.get("tol_comp", resolved_profile["tol"])),
+        "qp_iter_max": float(qp_iter_full),
     }
     tracking = {
         "max_iter": float(2 if n_links <= 5 else 3),
@@ -206,6 +211,7 @@ def build_runtime_phase_schedule(n_links: int, profile: Optional[Mapping[str, An
         "tol_eq": max(4.0 * transient["tol_eq"], 1.0e-3),
         "tol_ineq": max(4.0 * transient["tol_ineq"], 1.0e-3),
         "tol_comp": max(4.0 * transient["tol_comp"], 1.0e-3),
+        "qp_iter_max": float(max(100, qp_iter_full // 3)),
     }
     return {
         "transient": transient,
@@ -217,7 +223,7 @@ def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
     n_links = params.n_links
     profile = _solver_profile(n_links)
     return {
-        "cache_version": 13,
+        "cache_version": 16,
         "n_links": n_links,
         "t_step": params.t_step,
         "n_horizon": params.n_horizon,
@@ -252,6 +258,7 @@ def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
         "qp_solver_cond_N": profile["qp_solver_cond_N"],
         "sim_method_num_stages": params.sim_method_num_stages,
         "sim_method_num_steps": params.sim_method_num_steps,
+        "sim_method_jac_reuse": n_links <= 3,
         "tol": profile["tol"],
         "reset_state_guess_each_step": bool(profile.get("reset_state_guess_each_step", False)),
         "reset_full_guess_on_failure": bool(profile.get("reset_full_guess_on_failure", False)),
@@ -320,7 +327,9 @@ def _build_runtime_config(params: SimulationParams, profile: Dict[str, Any]) -> 
         "n_horizon": params.n_horizon,
         "t_step": params.t_step,
         "max_simulation_steps": params.simulation_steps,
+        "max_swingup_time_s": params.max_swingup_time_s,
         "balance_hold_time_s": params.balance_hold_time_s,
+        "physics_dt": float(PHYSICS_DT_S),
         "force_limit": params.force_limit,
         "cart_position_limit": params.cart_position_limit,
         "cart_velocity_limit": params.cart_velocity_limit,
@@ -434,6 +443,27 @@ def template_mpc(
     ocp.constraints.lbx_e = lower_state_bounds.copy()
     ocp.constraints.ubx_e = upper_state_bounds.copy()
 
+    # Soft constraints on angular velocities for 4+ link systems.
+    # Hard angular velocity bounds cause QP infeasibility (HPIPM status 3)
+    # during swing-up when the solver needs to transiently exceed limits.
+    if n_links >= 4:
+        slack_zl = float(profile.get("slack_zl", 100.0))
+        slack_Zl = float(profile.get("slack_Zl", 50.0))
+        # Indices 2..n_links+1 within idxbx are the angular velocity entries
+        idxsbx = np.arange(2, n_links + 2, dtype=int)
+        ns = len(idxsbx)
+        ocp.constraints.idxsbx = idxsbx
+        ocp.cost.zl = slack_zl * np.ones(ns)
+        ocp.cost.zu = slack_zl * np.ones(ns)
+        ocp.cost.Zl = slack_Zl * np.ones(ns)
+        ocp.cost.Zu = slack_Zl * np.ones(ns)
+        # Terminal soft constraints
+        ocp.constraints.idxsbx_e = idxsbx.copy()
+        ocp.cost.zl_e = slack_zl * np.ones(ns)
+        ocp.cost.zu_e = slack_zl * np.ones(ns)
+        ocp.cost.Zl_e = slack_Zl * np.ones(ns)
+        ocp.cost.Zu_e = slack_Zl * np.ones(ns)
+
     zero_state = np.zeros(nx)
     ocp.constraints.x0 = zero_state
 
@@ -452,8 +482,12 @@ def template_mpc(
     ocp.solver_options.print_level = 0
     ocp.solver_options.sim_method_num_stages = params.sim_method_num_stages
     ocp.solver_options.sim_method_num_steps = params.sim_method_num_steps
+    if n_links <= 3:
+        ocp.solver_options.sim_method_jac_reuse = np.array([1] * horizon_steps)
     if profile["qp_solver_cond_N"] is not None:
-        ocp.solver_options.qp_solver_cond_N = min(int(profile["qp_solver_cond_N"]), horizon_steps)
+        effective_cond_N = min(max(2, horizon_steps // 3), int(profile["qp_solver_cond_N"]))
+        effective_cond_N = min(effective_cond_N, horizon_steps)
+        ocp.solver_options.qp_solver_cond_N = effective_cond_N
     ocp.solver_options.tol = profile["tol"]
 
     rebuild_solver = _should_rebuild(export_directory, model.name, signature)

@@ -85,7 +85,7 @@ class TestConvergenceFullyConverged:
     def test_convergence_fully_converged(self):
         n_links = 1
         n_steps = 30
-        params = {"n_links": n_links, "t_step": 0.1}
+        params = {"n_links": n_links, "t_step": 0.1, "balance_hold_time_s": 10.0}
 
         states = np.zeros((n_steps, 2 * (1 + n_links)))
         # First 10 steps: pendulum hanging down (theta=pi)
@@ -107,7 +107,7 @@ class TestConvergenceNeverConverges:
     def test_convergence_never_converges(self):
         n_links = 1
         n_steps = 20
-        params = {"n_links": n_links, "t_step": 0.1}
+        params = {"n_links": n_links, "t_step": 0.1, "balance_hold_time_s": 10.0}
 
         # All steps have theta=pi (hanging, never upright)
         states = _make_states(n_steps, n_links, theta=math.pi)
@@ -124,7 +124,7 @@ class TestConvergenceThresholdBoundary:
         """A state exactly at each threshold value should count as balanced (<= not <)."""
         n_links = 1
         n_steps = 5
-        params = {"n_links": n_links, "t_step": 0.1}
+        params = {"n_links": n_links, "t_step": 0.1, "balance_hold_time_s": 10.0}
 
         states = np.zeros((n_steps, 2 * (1 + n_links)))
         # Set every step to exactly the threshold values

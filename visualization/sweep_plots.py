@@ -24,6 +24,7 @@ from params_schema import SimulationParams
 from scoring import get_no_scored_rows_message, get_plot_title_suffix, get_top_rows
 from utils import pendulum_folder_name as _pendulum_label
 from visualization.theme import (
+    HEADER_LAYOUTS,
     add_figure_header,
     apply_theme,
     color,
@@ -59,13 +60,16 @@ def _candidate_label(row: Dict[str, Any]) -> str:
 def _row_mode(row: Dict[str, Any]) -> str:
     if _int(row.get("strict_feasible")) == 1:
         return "strict"
-    if _int(row.get("relaxed_feasible")) == 1:
-        return "relaxed_max_solve"
     if str(row.get("status")) != "success":
         return "failed"
-    if str(row.get("exclusion_reason")) == "track_limit_exceeded":
-        return "relaxed_max_solve_and_track"
-    return str(row.get("exclusion_reason", "warning"))
+    reason = str(row.get("exclusion_reason", ""))
+    if reason == "nonfinite_convergence":
+        return "nonfinite_convergence"
+    if reason == "track_limit_exceeded":
+        return "track_limit_exceeded"
+    if reason == "insufficient_balance_fraction":
+        return "insufficient_balance_fraction"
+    return reason or "warning"
 
 
 def _sort_key(row: Dict[str, Any]) -> Tuple[float, float, float]:
@@ -164,17 +168,15 @@ def plot_control_interval_sweep_landscape(
 
     category_grid = np.full_like(score_grid, np.nan)
     category_labels = [
-        "strict",
-        "relaxed",
-        "deadline_exceeded",
+        "feasible",
+        "low_balance_frac",
         "track_exceeded",
-        "nonfinite_convergence",
+        "no_convergence",
         "failed",
     ]
     category_colors = [
         color("recommended"),
         color("warning"),
-        color("orange"),
         color("pink"),
         color("brown"),
         color("critical"),
@@ -182,19 +184,17 @@ def plot_control_interval_sweep_landscape(
     for row in rows:
         i = intervals.index(_int(row.get("control_interval_ms")))
         j = horizons.index(_int(row.get("horizon")))
-        mode = _row_mode(row)
-        if mode == "strict":
+        reason = str(row.get("exclusion_reason", ""))
+        if reason == "feasible":
             category_grid[i, j] = 0
-        elif mode == "relaxed_max_solve":
+        elif reason == "insufficient_balance_fraction":
             category_grid[i, j] = 1
-        elif str(row.get("exclusion_reason")) == "max_solve_exceeds_interval":
+        elif reason == "track_limit_exceeded":
             category_grid[i, j] = 2
-        elif str(row.get("exclusion_reason")) == "track_limit_exceeded":
+        elif reason == "nonfinite_convergence":
             category_grid[i, j] = 3
-        elif str(row.get("exclusion_reason")) == "nonfinite_convergence":
-            category_grid[i, j] = 4
         else:
-            category_grid[i, j] = 5
+            category_grid[i, j] = 4
 
     heatmaps = [
         (axes[0], score_grid, "Score", "viridis_r"),
@@ -574,12 +574,21 @@ def _create_pendulum_animation_panel(
     axis.set_aspect("equal")
     axis.set_facecolor(color("panel"))
     axis.set_title(title, fontsize=14, loc="left", color=color("text"))
+    # Show distance markers (metres) just below the track line (y=0)
+    track_limit = params.cart_position_limit
+    tick_step = 0.5 if track_limit <= 1.5 else 1.0
+    y_range = y_bounds[1] - y_bounds[0]
+    label_y = -0.04 * y_range  # just below the track
+    tick_values = np.arange(-np.floor(x_limit / tick_step) * tick_step, x_limit + tick_step * 0.1, tick_step)
+    for v in tick_values:
+        label = f"{v:.1f} m" if v != 0 else "0"
+        axis.text(v, label_y, label, ha="center", va="top", fontsize=6.5, color=color("muted"))
+        axis.plot([v, v], [0.0, -0.015 * y_range], color=color("muted"), linewidth=0.5)
     axis.set_xticks([])
     axis.set_yticks([])
     for side in axis.spines.values():
         side.set_visible(False)
     axis.plot([-x_limit, x_limit], [0.0, 0.0], color=color("line"), linewidth=1.5)
-    track_limit = params.cart_position_limit
     if track_limit < x_limit:
         axis.axvline(-track_limit, color=color("grid"), linestyle="--", linewidth=0.8)
         axis.axvline(track_limit, color=color("grid"), linestyle="--", linewidth=0.8)
@@ -713,7 +722,10 @@ def save_top_control_interval_gif(
     width, base_height = FIG_SIZE_TOP10_GIF
     figure_height = base_height * (0.34 + 0.20 * len(row_sizes))
     figure = plt.figure(figsize=(width, figure_height))
-    top_margin = 0.035
+    # Reserve room for figure header (title + subtitle) plus the first row's
+    # per-panel title (single line + time label ≈ 0.35 in extra).
+    header_inches = HEADER_LAYOUTS["default"].content_top_in + 0.35
+    top_margin = header_inches / figure_height
     bottom_margin = 0.035
     side_margin = 0.03
     row_gap = 0.015
@@ -750,10 +762,7 @@ def save_top_control_interval_gif(
     for index, axis in enumerate(row_axes):
         row = clip_data[index]["row"]
         params = clip_data[index]["params"]
-        title = (
-            f"#{index + 1} {_candidate_label(row)} | {_row_mode(row)}\n"
-            f"score={_float(row.get('score')):.2f} | p95={_float(row.get('p95_deadline_ratio')):.2f}x | cart={_float(row.get('max_cart_utilization')):.2f}"
-        )
+        title = f"#{index + 1} {_candidate_label(row)} | {_row_mode(row)} | score={_float(row.get('score')):.2f}"
         panels.append(
             _create_pendulum_animation_panel(
                 axis,
@@ -770,7 +779,8 @@ def save_top_control_interval_gif(
         f"Best runs ranked by conservative score{get_plot_title_suffix(scoring_metadata)}.",
         layout="default",
     )
-    reserve_header_space(figure, layout="default")
+    # Skip reserve_header_space — panels are manually positioned via add_axes
+    # and top_margin already accounts for the header.
 
     def initialize() -> List[Any]:
         artists: List[Any] = []

@@ -37,7 +37,7 @@ def make_row():
             "balance_fraction": 0.55,
             "balance_entry_count": 1,
             "balance_exit_count": 0,
-            "final_hold_duration_s": 2.5,
+            "final_hold_duration_s": 12.0,
             "control_interval_ms": 20,
             "control_interval_s": 0.02,
             "horizon": 30,

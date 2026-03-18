@@ -10,6 +10,7 @@ This module owns:
 from __future__ import annotations
 
 import concurrent.futures
+import math
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -41,6 +42,9 @@ from visualization.sweep_plots import (
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 SWEEP_SOLVER_CACHE_ROOT = PROJECT_ROOT / ".cache" / "acados_solver_cache"
+SWEEP_EARLY_ABORT_GRACE_S = 3.0
+SWEEP_EARLY_ABORT_CAP_S = 10.0
+SWEEP_MAX_SOLVE_TIME_S = 5.0
 
 
 # ---------------------------------------------------------------------------
@@ -147,7 +151,49 @@ def _classify_failure_reason(error_message: str) -> str:
         return "timeout"
     if "memory" in message:
         return "memory_error"
+    if "early_abort_slow_convergence" in message:
+        return "early_abort_slow_convergence"
+    if "early_abort_max_solve_time" in message:
+        return "early_abort_max_solve_time"
     return "unexpected_error"
+
+
+def _update_best_convergence_time(
+    sweep_abort_state: Optional[Any],
+    row: Dict[str, Any],
+) -> None:
+    """Update the shared best convergence time from a finished sweep row."""
+    if sweep_abort_state is None:
+        return
+    if str(row.get("status")) != "success":
+        return
+    if int(row.get("converged", 0) or 0) != 1:
+        return
+    try:
+        max_cart_excursion = float(row["max_cart_excursion_m"])
+        cart_position_limit = float(row["cart_position_limit"])
+        convergence_time_s = float(row["convergence_time_s"])
+    except (KeyError, TypeError, ValueError):
+        return
+    if not math.isfinite(max_cart_excursion) or not math.isfinite(cart_position_limit) or not math.isfinite(convergence_time_s):
+        return
+    if max_cart_excursion > cart_position_limit:
+        return
+
+    if isinstance(sweep_abort_state, Path):
+        try:
+            current_best = float(sweep_abort_state.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            current_best = float("nan")
+        if not math.isfinite(current_best) or convergence_time_s < current_best:
+            temp_path = sweep_abort_state.with_suffix(".tmp")
+            temp_path.write_text(f"{convergence_time_s:.12f}\n", encoding="utf-8")
+            temp_path.replace(sweep_abort_state)
+        return
+
+    current_best = float(sweep_abort_state.get("best_conv_s", float("nan")))
+    if not math.isfinite(current_best) or convergence_time_s < current_best:
+        sweep_abort_state["best_conv_s"] = convergence_time_s
 
 
 def _row_missing_metrics(row: Dict[str, Any]) -> bool:
@@ -219,6 +265,10 @@ def _run_sweep_job(
     control_interval_ms: int,
     horizon: int,
     sweep_root: Path,
+    sweep_abort_state: Optional[Any] = None,
+    sweep_early_abort_grace_s: Optional[float] = None,
+    sweep_early_abort_cap_s: Optional[float] = None,
+    sweep_max_solve_time_s: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Execute one (control_interval, horizon) cell and return a summary row.
 
@@ -257,6 +307,10 @@ def _run_sweep_job(
                 collect_aux=False,
                 solver_cache_root=SWEEP_SOLVER_CACHE_ROOT,
                 runtime_metadata_directory=job_dir / "c_generated_code",
+                sweep_abort_state=sweep_abort_state,
+                sweep_early_abort_grace_s=sweep_early_abort_grace_s,
+                sweep_early_abort_cap_s=sweep_early_abort_cap_s,
+                sweep_max_solve_time_s=sweep_max_solve_time_s,
             )
         except Exception as exc:
             error_msg = f"{type(exc).__name__}: {exc}"
@@ -266,13 +320,23 @@ def _run_sweep_job(
         convergence = result["convergence_metrics"]
         trajectory = result["trajectory_metrics"]
 
+        early_abort_reason = str(result.get("early_abort_reason") or "")
+        if early_abort_reason:
+            status = "aborted"
+            error_message = early_abort_reason
+            failure_category = _classify_failure_reason(early_abort_reason)
+        else:
+            status = "success"
+            error_message = ""
+            failure_category = "none"
+
         return {
             "control_interval_ms": control_interval_ms,
             "control_interval_s": control_interval_s,
             "horizon": horizon,
             "horizon_time_s": horizon_time_s,
-            "status": "success",
-            "error_message": "",
+            "status": status,
+            "error_message": error_message,
             "converged": int(convergence["converged"]),
             "convergence_time_s": convergence["convergence_time_s"],
             "max_wrapped_angle_rad": result["final_metrics"]["max_wrapped_angle_rad"],
@@ -309,7 +373,7 @@ def _run_sweep_job(
             "balance_exit_count": int(convergence["balance_exit_count"]),
             "final_hold_duration_s": convergence["final_hold_duration_s"],
             "csv_path": str(result["csv_path"]) if result["csv_path"] is not None else "",
-            "failure_category": "none",
+            "failure_category": failure_category,
             "score": float("nan"),
             "rank": float("nan"),
             "is_recommended": 0,
@@ -360,25 +424,50 @@ def sweep_control_intervals(
 
     rows: List[Dict[str, Any]] = []
     completed = 0
+    sweep_abort_state = sweep_root / ".best_conv_s.txt"
+    try:
+        sweep_abort_state.unlink()
+    except FileNotFoundError:
+        pass
+
+    def _format_conv(row: Dict[str, Any]) -> str:
+        conv_t = float(row.get("convergence_time_s", float("nan")))
+        if math.isnan(conv_t):
+            return "no conv"
+        return f"conv={conv_t:.2f}s"
 
     if workers <= 1:
         for job_args in jobs:
-            row = _run_sweep_job(*job_args)
+            row = _run_sweep_job(
+                *job_args,
+                sweep_abort_state=sweep_abort_state,
+                sweep_early_abort_grace_s=SWEEP_EARLY_ABORT_GRACE_S,
+                sweep_early_abort_cap_s=SWEEP_EARLY_ABORT_CAP_S,
+                sweep_max_solve_time_s=SWEEP_MAX_SOLVE_TIME_S,
+            )
             rows.append(row)
+            _update_best_convergence_time(sweep_abort_state, row)
             completed += 1
-            status = "OK" if row["status"] == "success" else "FAIL"
+            status = "OK" if row["status"] == "success" else "ABRT" if row["status"] == "aborted" else "FAIL"
             display_index = progress_offset + completed
             print(
-                f"  [{display_index:3d}/{displayed_total}] {status}  "
+                f"  [{display_index:3d}/{displayed_total}] {status:4s}  "
                 f"ci={job_args[1]:3d}ms  h={job_args[2]:2d}  "
-                f"conv={row.get('convergence_time_s', float('nan')):.2f}s",
+                f"{_format_conv(row)}",
                 flush=True,
             )
     else:
         futures: Dict[concurrent.futures.Future[Any], Tuple[int, int]] = {}
         with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
             for job_args in jobs:
-                future = pool.submit(_run_sweep_job, *job_args)
+                future = pool.submit(
+                    _run_sweep_job,
+                    *job_args,
+                    sweep_abort_state,
+                    SWEEP_EARLY_ABORT_GRACE_S,
+                    SWEEP_EARLY_ABORT_CAP_S,
+                    SWEEP_MAX_SOLVE_TIME_S,
+                )
                 futures[future] = (job_args[1], job_args[2])
             for future in concurrent.futures.as_completed(futures):
                 ci_ms, h = futures[future]
@@ -387,18 +476,78 @@ def sweep_control_intervals(
                 except Exception as exc:
                     row = _make_failed_row(ci_ms, h, ms_to_s(ci_ms) * h, str(exc))
                 rows.append(row)
+                _update_best_convergence_time(sweep_abort_state, row)
                 completed += 1
-                status = "OK" if row["status"] == "success" else "FAIL"
+                status = "OK" if row["status"] == "success" else "ABRT" if row["status"] == "aborted" else "FAIL"
                 display_index = progress_offset + completed
                 print(
-                    f"  [{display_index:3d}/{displayed_total}] {status}  "
+                    f"  [{display_index:3d}/{displayed_total}] {status:4s}  "
                     f"ci={ci_ms:3d}ms  h={h:2d}  "
-                    f"conv={row.get('convergence_time_s', float('nan')):.2f}s"
+                    f"{_format_conv(row)}"
                 )
 
     summary_csv = save_sweep_summary_csv(rows, sweep_root)
+    try:
+        sweep_abort_state.unlink()
+    except FileNotFoundError:
+        pass
     print(f"Sweep complete. Summary written to {summary_csv}")
     return summary_csv
+
+
+# ---------------------------------------------------------------------------
+# Re-run top rows to generate CSVs for GIF rendering
+# ---------------------------------------------------------------------------
+
+def _ensure_top_row_csvs(
+    rows: List[Dict[str, Any]],
+    n_links: int,
+    sweep_dir: Path,
+) -> None:
+    """Re-simulate the top scored rows that lack a saved time-series CSV.
+
+    Sweep jobs run with save_csv=False for speed.  The GIF generator needs
+    time-series data, so we re-run only the handful of winners here.
+    """
+    from scoring import get_top_rows
+
+    top = get_top_rows(rows, limit=10)
+    missing = [r for r in top if not str(r.get("csv_path", "")).strip() or not Path(str(r["csv_path"])).is_file()]
+    if not missing:
+        return
+
+    print(f"Re-running {len(missing)} top rows to generate time-series CSVs for animation...")
+    for index, row in enumerate(missing, 1):
+        ci_ms = int(row["control_interval_ms"])
+        horizon = int(row["horizon"])
+        job_dir = sweep_dir / format_control_interval_directory_name(ci_ms, horizon)
+        job_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            params = build_runtime_parameters(
+                n_links,
+                horizon_override=horizon,
+                control_interval_override_s=ms_to_s(ci_ms),
+            )
+            result = execute_closed_loop(
+                params=params,
+                output_directory=job_dir,
+                save_visuals=False,
+                save_animation=False,
+                print_steps=False,
+                print_summary=False,
+                quiet=True,
+                summary_only=False,
+                save_csv=True,
+                collect_aux=False,
+                solver_cache_root=SWEEP_SOLVER_CACHE_ROOT,
+            )
+            if result["csv_path"] is not None:
+                row["csv_path"] = str(result["csv_path"])
+                print(f"  [{index}/{len(missing)}] ci={ci_ms}ms h={horizon} — CSV saved")
+            else:
+                print(f"  [{index}/{len(missing)}] ci={ci_ms}ms h={horizon} — no CSV produced")
+        except Exception as exc:
+            print(f"  [{index}/{len(missing)}] ci={ci_ms}ms h={horizon} — failed: {exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -444,6 +593,8 @@ def analyze_control_interval_sweep(
     tradeoff_plot = plot_control_interval_sweep_tradeoffs(rows, sweep_dir, n_links, scoring_metadata)
     print(f"Tradeoff plot saved to {tradeoff_plot}")
 
+    _ensure_top_row_csvs(rows, n_links, sweep_dir)
+    save_sweep_summary_csv(rows, sweep_dir)  # persist updated csv_path values
     gif_path = save_top_control_interval_gif(rows, sweep_dir, n_links, scoring_metadata)
     print(f"Animation saved to {gif_path}")
 

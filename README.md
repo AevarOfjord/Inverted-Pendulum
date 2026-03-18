@@ -1,112 +1,27 @@
 # N-Link Inverted Pendulum on a Cart
 
-Nonlinear MPC swing-up and balance for 1 to 7 linked inverted pendulums on a cart, using CasADi for symbolic dynamics, acados for NMPC, and a native C++ runtime for the fast closed-loop path.
+Nonlinear Model Predictive Control (NMPC) for swing-up and balance of 1 to 7 linked inverted pendulums on a cart. Built with CasADi for symbolic Lagrangian dynamics, acados for real-time NMPC solvers, and a native C++ runtime for the closed-loop control path.
 
 <p align="center">
-  <img src="data/7 Pendulums/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="600">
+  <img src="data/7%20Pendulums/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
 </p>
 
-## What The Repo Does
+## Gallery
 
-- Models the full nonlinear cart-pendulum dynamics for 1 to 7 links.
-- Builds acados MPC solvers with a fast SQP_RTI profile for 1 to 3 links and a more conservative SQP profile for 4 to 7 links.
-- Sweeps control interval and horizon over a 2D grid to find the best configuration for each link count.
-- Exports plots, GIFs, CSV trajectories, and markdown sweep reports under `data/` and `data/tests/`.
-
-The current sweep is a 2D matrix:
-
-- Control interval: `10 ms` to `100 ms` in `10 ms` steps
-- Horizon: `5` to `75` in `5` step increments
-- Total combinations per link count: `150`
-
-There is no tolerance-multiplier axis in the current workflow.
-
-## Current Recommended Winners
-
-These values come from the current `data/tests/*/control_interval_sweep_summary.csv` files.
-
-<!-- WINNERS_TABLE_START -->
-| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate | Notes |
-| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 1 | SQP_RTI | `100 ms`, `H=5` | `strict` | 3.300 | 0.327 | 0.006 | 0.613 | 0.000 | Fully strict-feasible with wide real-time margin |
-| 2 | SQP_RTI | `80 ms`, `H=10` | `strict` | 2.880 | 0.876 | 0.017 | 0.759 | 0.000 | Fully strict-feasible with wide real-time margin |
-| 4 | SQP | `100 ms`, `H=10` | `strict` | 5.300 | 25.399 | 0.446 | 0.649 | 0.000 | Strict-feasible, but with much less solve-time headroom |
-<!-- WINNERS_TABLE_END -->
-
-## How Ranking Works
-
-Each sweep row is scored only after feasibility filtering.
-
-1. `strict`
-   Keep successful runs with finite convergence, `max_solve_ms < control_interval_ms`, and `max_cart_excursion_m <= 1.0`.
-2. `relaxed_max_solve`
-   If `strict` yields no candidates, keep successful in-track rows with finite convergence and ignore the deadline filter.
-3. `relaxed_max_solve_and_track`
-   If that still yields no candidates, keep all successful rows with finite convergence and ignore both hard filters.
-
-The final score is:
-
-```text
-score = norm(convergence_time_s) + norm(p95_solve_ms)
-```
-
-Lower is better. The normalization is min-max normalization over the final scored subset only.
-
-This is why 5 to 7 links still get ranked outputs even though those winners are not deployable as strict real-time configurations.
-
-## Workflow
-
-### 1. Run a sweep
-
-```bash
-make test3
-```
-
-This runs the 150-combination control-interval × horizon matrix for 3 links and writes raw trajectories plus `control_interval_sweep_summary.csv` under `data/tests/3 Pendulums/`.
-
-### 2. Score and generate reports
-
-```bash
-make results3
-```
-
-This re-reads the CSV, applies the current ranking pipeline, and writes:
-
-- `control_interval_sweep_summary.md`
-- `control_interval_sweep_landscape.png`
-- `control_interval_sweep_tradeoffs.png`
-- `control_interval_sweep_top10_metrics.png`
-- `control_interval_sweep_top10_summary.png`
-- `control_interval_sweep_top10.gif`
-
-### 3. Update code defaults if the winner changed
-
-```bash
-make update3
-```
-
-This only updates `configs/profiles.json` when the recommended sweep winner differs from the current default profile for that link count.
-
-### 4. Run the current best scored configuration
-
-```bash
-make run3
-```
-
-`runN` now reads the scored sweep winner from `data/tests/<N Pendulum(s)>/control_interval_sweep_summary.csv` when available.
-
-Each run also writes:
-
-- `run_summary.md`
-- `run_metrics.json`
-
-### 5. Run the native default-runtime path explicitly
-
-```bash
-make run-native3
-```
-
-Use this when you want the plain C++ runtime with the currently prepared default assets rather than the scored sweep winner path.
+<table>
+<tr>
+<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/single_inverted_pendulum.gif" alt="1-link swing-up" width="200"></td>
+<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/double_inverted_pendulum.gif" alt="2-link swing-up" width="200"></td>
+<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/triple_inverted_pendulum.gif" alt="3-link swing-up" width="200"></td>
+<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="200"></td>
+</tr>
+<tr>
+<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="200"></td>
+<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/sextuple_inverted_pendulum.gif" alt="6-link swing-up" width="200"></td>
+<td align="center"><strong>7 Links</strong><br><img src="data/7%20Pendulums/septuple_inverted_pendulum.gif" alt="7-link swing-up" width="200"></td>
+<td align="center"><strong>3D View</strong><br><img src="data/3%20Pendulums/triple_inverted_pendulum_3d.gif" alt="3-link 3D perspective" width="200"></td>
+</tr>
+</table>
 
 ## Quick Start
 
@@ -129,56 +44,109 @@ source .venv/bin/activate
 make build-native
 ```
 
-### Common Commands
+### Run It
 
 ```bash
-make run1            # run the scored sweep winner for 1 link
-make run-native1     # run the native default-runtime path for 1 link
-make test1           # execute the 150-combination sweep
-make results1        # regenerate sweep reports from existing CSVs
-make update1         # patch template defaults if the winner changed
+make run3              # run the best-tuned 3-link controller
+make run-native3       # same thing, but through the C++ runtime
+make test3             # run the full 150-config parameter sweep
+make full3             # sweep + score + update defaults + run
+```
 
-make test-all
-make results-all
-make update-all
+## How It Works
+
+### Dynamics
+
+Full nonlinear Lagrangian mechanics for an N-link pendulum on a cart. The equations of motion are derived symbolically with CasADi and compiled into efficient C code by acados. Joint and cart damping are included. The plant simulator runs at a **1 kHz physics rate** (1 ms timestep), decoupled from the MPC control interval, with zero-order hold on the commanded force between updates.
+
+### Control
+
+The MPC controller solves a nonlinear optimal control problem at each timestep, minimizing a cost that balances swing-up energy shaping with upright stabilization:
+
+- **1-3 links**: SQP_RTI (single-iteration real-time) — solves in < 2 ms
+- **4-7 links**: Full SQP with multiple iterations — trades latency for convergence on harder problems
+
+### Parameter Tuning
+
+Each link count is tuned via an automated 2D sweep over **150 configurations**:
+
+| Axis | Range |
+| --- | --- |
+| Control interval | 10 ms to 100 ms in 10 ms steps |
+| Prediction horizon | 5 to 75 in 5 step increments |
+
+Winners are ranked by a strict feasibility pipeline (real-time safe, track limits, convergence) then scored by `norm(convergence_time) + norm(p95_solve_time)`.
+
+## Results
+
+### Sweep Winners
+
+All 7 link counts converge from a hanging start to sustained upright balance:
+
+<!-- WINNERS_TABLE_START -->
+| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate | Notes |
+| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | SQP_RTI | `100 ms`, `H=15` | `strict` | 2.700 | 0.332 | 0.006 | 1.000 | 0.000 | Converged with sustained balance and wide real-time margin |
+| 2 | SQP_RTI | `50 ms`, `H=30` | `strict` | 2.550 | 1.074 | 0.038 | 0.645 | 0.000 | Converged with sustained balance and wide real-time margin |
+| 3 | SQP_RTI | `50 ms`, `H=30` | `strict` | 2.350 | 2.010 | 0.070 | 0.533 | 0.000 | Converged with sustained balance |
+| 4 | SQP | `20 ms`, `H=45` | `strict` | 2.220 | 14.471 | 2.670 | 0.865 | 0.000 | Converged with sustained balance |
+| 5 | SQP | `30 ms`, `H=35` | `strict` | 2.370 | 17.834 | 2.246 | 0.830 | 0.000 | Converged with sustained balance, challenging solve times |
+| 6 | SQP | `60 ms`, `H=40` | `strict` | 3.360 | 580.139 | 19.049 | 0.967 | 0.000 | Converged with sustained balance, challenging solve times |
+| 7 | SQP | `60 ms`, `H=35` | `strict` | 3.660 | 577.823 | 21.279 | 0.904 | 0.000 | Converged with sustained balance, challenging solve times |
+<!-- WINNERS_TABLE_END -->
+
+**P95 Ratio** = p95 solve time / control interval. Values < 1.0 are real-time safe. 1-3 links run comfortably within deadline; 6-7 links converge but exceed real-time budgets.
+
+### Sweep Landscape (3-Link Example)
+
+<p align="center">
+  <img src="data/tests/3%20Pendulums/control_interval_sweep_landscape.png" alt="3-link sweep heatmap" width="700">
+</p>
+
+## Architecture
+
+```text
+main.py                  CLI entry point: runs, sweeps, scoring, report generation
+template_model.py        Symbolic N-link Lagrangian dynamics (CasADi)
+template_mpc.py          acados OCP solver setup and solver profiles
+template_simulator.py    1 kHz decoupled plant simulator (acados IRK + CVODES fallback)
+scoring.py               Strict/relaxed sweep ranking pipeline
+params_schema.py         Typed SimulationConfig dataclass
+constants.py             Shared thresholds and physics constants
+visualization/           Plots, GIF layouts, markdown report generation
+cpp_runtime/             Native C++ closed-loop runtime (no Python overhead)
+configs/profiles.json    Per-link-count tuned solver parameters
 ```
 
 ## Make Targets
 
 | Target | Description |
 | --- | --- |
-| `install` | Create `.venv`, install Python dependencies, build acados |
-| `build-native` | Generate runtime assets for all link counts and build the C++ runtime |
-| `run1` … `run7` | Run one scored sweep winner when available |
-| `run-native1` … `run-native7` | Run the native C++ runtime with the prepared default runtime config |
-| `test1` … `test7` | Run the 150-combination control-interval × horizon sweep |
-| `results1` … `results7` | Re-score an existing sweep and regenerate markdown/plots/GIFs |
-| `update1` … `update7` | Apply the recommended sweep winner to `configs/profiles.json` if it changed |
-| `test-all` | Run every sweep, then run `results-all` |
-| `results-all` | Re-score all existing sweep CSVs |
-| `update-all` | Apply best sweep defaults for all supported link counts |
-| `full1` … `full7` | Sweep → results → update → rebuild runtime → run |
-| `help` | Print the target list |
+| `install` | Create `.venv`, install Python deps, build acados |
+| `build-native` | Generate runtime assets + build C++ runtime |
+| `run1` ... `run7` | Run the sweep winner for N links |
+| `run-native1` ... `run-native7` | Run via the C++ runtime |
+| `test1` ... `test7` | Run the 150-config parameter sweep |
+| `results1` ... `results7` | Re-score and regenerate reports from existing CSVs |
+| `update1` ... `update7` | Update `configs/profiles.json` if the winner changed |
+| `full1` ... `full7` | Sweep + score + update + rebuild + run |
+| `test-all` / `results-all` / `update-all` | Batch versions |
 
-## Project Layout
+## Tech Stack
 
-```text
-main.py                  CLI, single-run execution, sweep orchestration
-template_model.py        N-link dynamics and per-link default profiles
-template_mpc.py          acados OCP setup and solver profiles
-template_simulator.py    Python-side integrator wrapper
-scoring.py               strict/relaxed sweep ranking logic
-visualization/           plots, GIF layouts, markdown report generation
-cpp_runtime/             native C++ closed-loop runtime
-data/                    best-run outputs
-data/tests/              sweep CSVs, plots, GIFs, markdown summaries
-```
+- **[CasADi](https://web.casadi.org/)** — symbolic framework for automatic differentiation and nonlinear optimization
+- **[acados](https://docs.acados.org/)** — fast embedded optimal control solvers with code generation
+- **C++ runtime** — zero-overhead closed-loop execution via generated shared libraries
+- **Python** — orchestration, parameter sweeps, visualization, scoring
 
-## Related Docs
+## Docs
 
+- [Pendulum model derivation](docs/pendulum_model.md)
+- [Cost function design](docs/cost_function.md)
+- [Solver design and profiles](docs/solver_design.md)
 - [Sweep methodology](docs/sweep_methodology.md)
 - [Current sweep results](docs/sweep_results.md)
-- [Solver design](docs/solver_design.md)
+- [MPC speed optimization](docs/mpc_speed_optimization_report.md)
 - [Hardware deployment notes](docs/hardware_deployment.md)
 - [Extending to more links](docs/extending.md)
 

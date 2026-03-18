@@ -251,10 +251,8 @@ def save_control_interval_sweep_summary_markdown(
             lines.append("- It also has the best p95 deadline ratio among scored rows.")
         if recommended_row is not best_convergence_row and recommended_row is not best_p95_ratio_row:
             lines.append("- It offers the best conservative tradeoff between convergence speed and p95 latency.")
-        if scoring_mode == "relaxed_max_solve":
-            lines.append("- Strict-feasible candidates were absent, so the recommendation is the best in-track fallback.")
-        elif scoring_mode == "relaxed_max_solve_and_track":
-            lines.append("- Neither strict nor in-track rows survived, so the recommendation is comparison-only rather than deployment-ready.")
+        if scoring_mode == "no_viable_config":
+            lines.append("- No config passed all hard gates — this recommendation should not be used.")
     else:
         lines.append("- No row remained scoreable after feasibility filtering.")
 
