@@ -34,18 +34,12 @@ def _format_winner_note(link_count: int, scoring_mode: str) -> str:
     """Provide a human-readable note explaining the score mode context."""
     if scoring_mode == "strict":
         if link_count <= 2:
-            return "Fully strict-feasible with wide real-time margin"
-        elif link_count == 3:
-            return "Fully strict-feasible"
+            return "Converged with sustained balance and wide real-time margin"
+        elif link_count <= 4:
+            return "Converged with sustained balance"
         else:
-            return "Strict-feasible, but with much less solve-time headroom"
-    elif scoring_mode == "relaxed_max_solve":
-        if link_count == 5:
-            return "In-track and converged, but not real-time safe"
-        else:
-            return "In-track and converged, but far beyond the deadline"
-    else:
-        return "Best available converged run, but neither real-time-safe nor in-track"
+            return "Converged with sustained balance, challenging solve times"
+    return "No viable config found"
 
 
 def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:

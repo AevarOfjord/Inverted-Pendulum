@@ -13,6 +13,7 @@ from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     FIG_SIZE_ANIMATION,
+    FIG_SIZE_ANIMATION_3D,
     FIG_SIZE_DIAGNOSTIC,
     FIG_SIZE_TIMING,
     PLOT_DPI,
@@ -389,6 +390,262 @@ def animate_closed_loop(
     )
 
 
+def _make_box_faces(
+    cx: float, cy: float, cz: float,
+    sx: float, sy: float, sz: float,
+) -> list:
+    """Return 6 face vertex lists for an axis-aligned box.
+
+    (cx, cy, cz) is the centre; (sx, sy, sz) are full side lengths.
+    """
+    hx, hy, hz = sx / 2, sy / 2, sz / 2
+    x0, x1 = cx - hx, cx + hx
+    y0, y1 = cy - hy, cy + hy
+    z0, z1 = cz - hz, cz + hz
+    return [
+        [(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)],  # bottom
+        [(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)],  # top
+        [(x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)],  # front
+        [(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)],  # back
+        [(x0, y0, z0), (x0, y1, z0), (x0, y1, z1), (x0, y0, z1)],  # left
+        [(x1, y0, z0), (x1, y1, z0), (x1, y1, z1), (x1, y0, z1)],  # right
+    ]
+
+
+def animate_closed_loop_3d(
+    states: np.ndarray,
+    inputs: np.ndarray,
+    params: SimulationParams,
+    solve_times: Optional[np.ndarray] = None,
+) -> animation.FuncAnimation:
+    """Render a 3D perspective animation of the cart-pendulum on an aluminium rail.
+
+    The physics is planar (x-z plane).  The y-axis provides depth for
+    perspective only.  Visual style: 2020 aluminium extrusion rail (silver),
+    blue cart block, orange pendulum links with dark joint dots.
+    """
+    from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+    from template_model import compute_link_points, unpack_state
+
+    apply_theme()
+
+    # ── Geometry constants ────────────────────────────────────────────────
+    n_links = params.n_links
+    total_length = float(np.sum(params.link_lengths))
+    track_limit = params.cart_position_limit
+    x_limit = track_limit + total_length + params.track_padding
+    z_limit = total_length + 0.35
+
+    # Rail cross-section (20 × 20 mm aluminium extrusion, scaled to model)
+    rail_h = 0.020          # height of the rail profile
+    rail_d = 0.020          # depth (y-axis) of the rail
+    rail_slot_h = 0.005     # T-slot groove height
+    rail_slot_d = 0.006     # T-slot groove depth
+    rail_z = -rail_h / 2    # rail sits on z=0 plane, cart rides on top
+
+    # Cart block
+    cw = params.cart_width * 1.1   # slightly wider than 2D for visual weight
+    cd = rail_d * 2.5              # depth — wider than rail
+    ch = params.cart_height * 0.9  # height
+    cart_z_centre = rail_h / 2 + ch / 2  # sits on top of the rail
+
+    # Link rendering
+    link_radius = 0.008  # half-width of the link "rod" cross-section
+
+    # Aluminium colours
+    alu_light = "#c8cdd3"
+    alu_mid = "#a8b0b8"
+    alu_dark = "#8a939e"
+    alu_edge = "#9aa3ad"
+
+    # ── Figure setup ──────────────────────────────────────────────────────
+    figure = plt.figure(figsize=FIG_SIZE_ANIMATION_3D)
+    ax = figure.add_subplot(111, projection="3d", computed_zorder=False)
+    figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
+    figure.patch.set_facecolor(color("figure"))
+    ax.set_facecolor(color("figure"))
+
+    ax.set_xlim(-x_limit, x_limit)
+    ax.set_ylim(-0.35, 0.35)
+    ax.set_zlim(-z_limit * 0.6, z_limit)
+    ax.set_box_aspect([2 * x_limit, 0.7, 1.6 * z_limit])
+    ax.view_init(elev=22, azim=-68)
+
+    # Hide all 3D chrome
+    for pane in (ax.xaxis.pane, ax.yaxis.pane, ax.zaxis.pane):
+        pane.fill = False
+        pane.set_edgecolor("none")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_zticks([])
+    ax.grid(False)
+
+    # ── Aluminium extrusion rail ──────────────────────────────────────────
+    # Main rail body
+    rail_faces = _make_box_faces(0.0, 0.0, rail_z, x_limit * 2, rail_d, rail_h)
+    rail_poly = Poly3DCollection(
+        rail_faces, facecolors=[alu_light, alu_mid, alu_light, alu_light, alu_dark, alu_dark],
+        edgecolor=alu_edge, linewidth=0.3, alpha=0.92,
+    )
+    ax.add_collection3d(rail_poly)
+
+    # T-slot groove (dark channel along the top centre)
+    slot_faces = _make_box_faces(
+        0.0, 0.0, rail_z + rail_h / 2 - rail_slot_h / 2,
+        x_limit * 2, rail_slot_d, rail_slot_h,
+    )
+    slot_poly = Poly3DCollection(
+        slot_faces, facecolor=alu_dark, edgecolor="none", alpha=0.55,
+    )
+    ax.add_collection3d(slot_poly)
+
+    # End caps (darker blocks at rail ends)
+    for x_end in (-x_limit + 0.01, x_limit - 0.01):
+        cap = _make_box_faces(x_end, 0.0, rail_z, 0.018, rail_d * 1.15, rail_h * 1.15)
+        ax.add_collection3d(Poly3DCollection(
+            cap, facecolor=alu_dark, edgecolor=alu_edge, linewidth=0.2, alpha=0.85,
+        ))
+
+    # Track limit markers — small red blocks on the rail
+    for x_mark in (-track_limit, track_limit):
+        stop = _make_box_faces(x_mark, 0.0, rail_z + rail_h / 2 + 0.004, 0.008, rail_d * 1.1, 0.008)
+        ax.add_collection3d(Poly3DCollection(
+            stop, facecolor=color("red"), edgecolor="none", alpha=0.7,
+        ))
+
+    # ── Cart block (blue) ─────────────────────────────────────────────────
+    cart_blue = color("blue")
+    cart_blue_dark = "#2468c2"
+
+    cart_poly = Poly3DCollection(
+        _make_box_faces(0.0, 0.0, cart_z_centre, cw, cd, ch),
+        facecolors=[cart_blue_dark, cart_blue, cart_blue, cart_blue, cart_blue_dark, cart_blue_dark],
+        edgecolor=cart_blue_dark, linewidth=0.4, alpha=0.95,
+    )
+    ax.add_collection3d(cart_poly)
+
+    # Pivot point — centre of the cart's front face
+    pivot_z = cart_z_centre  # vertically centred on the cart
+    pivot_y = -cd / 2        # front face of the cart
+
+    # ── Pendulum links (orange rods with dark joints) ─────────────────────
+    orange = color("orange")
+    orange_dark = "#d07830"
+    joint_color = "#333333"
+
+    # Each link is a thin rectangular rod rendered as a Poly3DCollection
+    link_polys: List[Poly3DCollection] = []
+    joint_polys: List[Poly3DCollection] = []
+    for _ in range(n_links):
+        lp = Poly3DCollection([], facecolor=orange, edgecolor=orange_dark, linewidth=0.3, alpha=0.95)
+        ax.add_collection3d(lp)
+        link_polys.append(lp)
+
+    for _ in range(n_links + 1):
+        jp = Poly3DCollection([], facecolor=joint_color, edgecolor="none", alpha=0.9)
+        ax.add_collection3d(jp)
+        joint_polys.append(jp)
+
+    # ── Info overlays ─────────────────────────────────────────────────────
+    info_box = dict(boxstyle="round,pad=0.4", facecolor=color("panel"), edgecolor=color("line"), alpha=0.92)
+    time_text = ax.text2D(
+        0.03, 0.97, "", transform=figure.transFigure,
+        va="top", fontsize=10.5, color=color("text"), fontfamily="monospace", bbox=info_box,
+    )
+    title_text = ax.text2D(
+        0.03, 0.03, params.system_label, transform=figure.transFigure,
+        va="bottom", fontsize=14, fontweight=600, color=color("text"),
+    )
+
+    # pivot_z is set above when the cart geometry is defined
+
+    def _link_rod_faces(p0: np.ndarray, p1: np.ndarray, radius: float) -> list:
+        """Build a flat rectangular rod between two 3D points (in x-z plane).
+
+        The rod sits at pivot_y (front face of the cart) in the y-axis.
+        """
+        dx = p1[0] - p0[0]
+        dz = p1[2] - p0[2]
+        length = np.sqrt(dx * dx + dz * dz)
+        if length < 1e-9:
+            return []
+        # Normal perpendicular to the link in x-z plane
+        nx, nz = -dz / length * radius, dx / length * radius
+        hw = radius  # half-width in y
+        yf = pivot_y - hw  # front
+        yb = pivot_y + hw  # back
+        # Four corners of the front face
+        a = (p0[0] + nx, yf, p0[2] + nz)
+        b = (p1[0] + nx, yf, p1[2] + nz)
+        c = (p1[0] - nx, yf, p1[2] - nz)
+        d = (p0[0] - nx, yf, p0[2] - nz)
+        # Back face
+        e = (p0[0] + nx, yb, p0[2] + nz)
+        f = (p1[0] + nx, yb, p1[2] + nz)
+        g = (p1[0] - nx, yb, p1[2] - nz)
+        h = (p0[0] - nx, yb, p0[2] - nz)
+        return [
+            [a, b, c, d],  # front
+            [e, f, g, h],  # back
+            [a, b, f, e],  # side 1
+            [d, c, g, h],  # side 2
+            [a, d, h, e],  # end 1
+            [b, c, g, f],  # end 2
+        ]
+
+    def _joint_cube(x: float, z: float, size: float) -> list:
+        """Small cube at a joint location, centred on pivot_y."""
+        return _make_box_faces(x, pivot_y, z, size, size, size)
+
+    def update(frame: int) -> list:
+        state = states[frame]
+        pos, theta, _, _ = unpack_state(state, params=params)
+        points = compute_link_points(pos, theta, params)
+
+        # Cart follows the rail
+        cart_poly.set_verts(_make_box_faces(float(pos), 0.0, cart_z_centre, cw, cd, ch))
+
+        # Pendulum links — points[:, 0]=x, points[:, 1]=height
+        # Pivot at centre of cart front face
+        pts_3d = np.zeros((n_links + 1, 3))
+        pts_3d[0] = [float(pos), 0.0, pivot_z]
+        for i in range(n_links):
+            dx = points[i + 1, 0] - points[i, 0]
+            dz = points[i + 1, 1] - points[i, 1]
+            pts_3d[i + 1] = [pts_3d[i, 0] + dx, 0.0, pts_3d[i, 2] + dz]
+
+        for i in range(n_links):
+            faces = _link_rod_faces(pts_3d[i], pts_3d[i + 1], link_radius)
+            if faces:
+                link_polys[i].set_verts(faces)
+
+        # Joint cubes
+        joint_size = link_radius * 2.5
+        for i in range(n_links + 1):
+            joint_polys[i].set_verts(_joint_cube(pts_3d[i, 0], pts_3d[i, 2], joint_size))
+
+        # Info text
+        t = frame * params.t_step
+        f_val = inputs[min(frame, inputs.size - 1)] if inputs.size else 0.0
+        solve_ms = _s_to_ms(solve_times[frame]) if solve_times is not None and frame < len(solve_times) else 0.0
+        time_text.set_text(
+            f"t = {t:.2f} s   F = {f_val:+.1f} N   "
+            f"cart = {pos:+.2f} m   solver = {solve_ms:.1f} ms"
+        )
+
+        artists = [cart_poly, time_text, title_text] + link_polys + joint_polys
+        return artists
+
+    return animation.FuncAnimation(
+        figure,
+        update,
+        frames=states.shape[0],
+        interval=_s_to_ms(params.t_step),
+        blit=False,
+        repeat=False,
+    )
+
+
 def save_visual_outputs(
     states: np.ndarray,
     inputs: np.ndarray,
@@ -456,17 +713,33 @@ def save_visual_outputs(
         plt.close("all")
         return
 
+    fps = int(round(1.0 / params.t_step))
+    pillow_writer = animation.PillowWriter(fps=fps)
+
     if not quiet:
-        print(f"Saving animation to {params.gif_filename} if PillowWriter is available...")
+        print(f"Saving 2D animation to {params.gif_filename}...")
     animation_object = animate_closed_loop(states, inputs, params, solve_times=solve_times)
     try:
         gif_path = output_directory / params.gif_filename
-        animation_object.save(str(gif_path), writer=animation.PillowWriter(fps=int(round(1.0 / params.t_step))))
+        animation_object.save(str(gif_path), writer=pillow_writer)
         if not quiet:
-            print(f"Animation saved to {gif_path}")
+            print(f"2D animation saved to {gif_path}")
     except Exception as exc:
         if not quiet:
-            print(f"GIF export failed: {exc}")
-            print("GIF export failed; plots and CSV were still saved.")
+            print(f"2D GIF export failed: {exc}")
+    plt.close("all")
+
+    gif_3d_name = params.gif_filename.replace(".gif", "_3d.gif")
+    if not quiet:
+        print(f"Saving 3D animation to {gif_3d_name}...")
+    try:
+        anim_3d = animate_closed_loop_3d(states, inputs, params, solve_times=solve_times)
+        gif_3d_path = output_directory / gif_3d_name
+        anim_3d.save(str(gif_3d_path), writer=animation.PillowWriter(fps=fps))
+        if not quiet:
+            print(f"3D animation saved to {gif_3d_path}")
+    except Exception as exc:
+        if not quiet:
+            print(f"3D GIF export failed: {exc}")
 
     plt.close("all")

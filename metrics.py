@@ -163,30 +163,48 @@ def compute_control_metrics(
 def compute_convergence_metrics(
     states: np.ndarray,
     params: SimulationParams | Mapping[str, Any],
+    *,
+    convergence_step: int | None = None,
 ) -> Dict[str, float]:
-    """Find the earliest time the system enters a balanced region and stays there."""
+    """Compute convergence timing and hold-phase balance quality.
+
+    If *convergence_step* is provided (from the live simulation loop), it is used
+    directly.  Otherwise the function detects the first balanced sample from the
+    state trajectory.  ``balance_fraction`` is computed over the hold phase only
+    (samples after convergence) so it measures sustained balance quality.
+    """
     balanced_mask = _balance_mask(states, params)
     t_step = float(_param_value(params, "t_step"))
+    balance_hold_time_s = float(_param_value(params, "balance_hold_time_s"))
+    hold_steps = max(1, int(round(balance_hold_time_s / t_step)))
 
-    sustained_mask = np.zeros_like(balanced_mask, dtype=bool)
-    sustained = True
-    for index in range(balanced_mask.size - 1, -1, -1):
-        sustained = sustained and bool(balanced_mask[index])
-        sustained_mask[index] = sustained
-
-    if np.any(sustained_mask):
-        first_index = int(np.argmax(sustained_mask))
-        convergence_time_s = first_index * t_step
+    # Determine convergence step (first balanced sample)
+    if convergence_step is not None:
         converged = True
+        convergence_time_s = float(convergence_step * t_step)
+    elif np.any(balanced_mask):
+        convergence_step = int(np.argmax(balanced_mask))
+        converged = True
+        convergence_time_s = float(convergence_step * t_step)
     else:
-        convergence_time_s = float("nan")
         converged = False
+        convergence_time_s = float("nan")
 
+    # First balance time (may differ from convergence_step when called post-hoc)
     if np.any(balanced_mask):
         first_balance_index = int(np.argmax(balanced_mask))
         first_balance_time_s = float(first_balance_index * t_step)
     else:
         first_balance_time_s = float("nan")
+
+    # Hold-phase balance fraction: only samples after convergence
+    if converged and convergence_step is not None:
+        hold_start = convergence_step
+        hold_end = min(hold_start + hold_steps, len(balanced_mask))
+        hold_mask = balanced_mask[hold_start:hold_end]
+        balance_fraction = float(np.mean(hold_mask.astype(float))) if hold_mask.size else 0.0
+    else:
+        balance_fraction = 0.0
 
     balance_entry_count, balance_exit_count = _count_transitions(balanced_mask)
     trailing_balance_steps = 0
@@ -199,7 +217,7 @@ def compute_convergence_metrics(
         "converged": int(converged),
         "convergence_time_s": float(convergence_time_s),
         "first_balance_time_s": first_balance_time_s,
-        "balance_fraction": float(np.mean(balanced_mask.astype(float))) if balanced_mask.size else 0.0,
+        "balance_fraction": balance_fraction,
         "balance_entry_count": int(balance_entry_count),
         "balance_exit_count": int(balance_exit_count),
         "final_hold_duration_s": float(trailing_balance_steps * t_step),

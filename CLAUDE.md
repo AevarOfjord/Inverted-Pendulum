@@ -81,6 +81,10 @@ The active sweep is 2D, not 3D:
 
 The generated markdown summaries under `data/tests/*/control_interval_sweep_summary.md` should be treated as artifacts from `visualization/reports.py`, not hand-edited docs.
 
+## Physics Simulation Fidelity
+
+The plant simulator runs at a fixed 1 kHz (1 ms) physics tick, decoupled from the MPC control interval. Between MPC updates the last commanded force is held constant (zero-order hold). The constant `PHYSICS_DT_S` in `constants.py` sets the tick rate; `PhysicsSimulator` in `template_simulator.py` wraps the acados sim solver with a substep loop. The C++ runtime mirrors this via a `sim_in_set("T", physics_dt)` override and an identical substep loop.
+
 ## Solver Split
 
 - `1–3` links use `SQP_RTI`

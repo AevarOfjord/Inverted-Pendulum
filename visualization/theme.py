@@ -137,11 +137,13 @@ def status_color(label: str) -> str:
     mapping = {
         "strict": PALETTE["feasible"],
         "strict_feasible": PALETTE["feasible"],
-        "relaxed": PALETTE["warning"],
-        "relaxed_max_solve": PALETTE["warning"],
-        "relaxed_max_solve_and_track": PALETTE["failed"],
+        "feasible": PALETTE["feasible"],
+        "nonfinite_convergence": PALETTE["critical"],
+        "track_limit_exceeded": PALETTE["failed"],
+        "insufficient_balance_fraction": PALETTE["warning"],
         "warning": PALETTE["warning"],
         "failed": PALETTE["critical"],
+        "failed_run": PALETTE["critical"],
         "none": PALETTE["nominal"],
         "recommended": PALETTE["recommended"],
     }

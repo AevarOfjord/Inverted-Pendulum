@@ -120,6 +120,97 @@ def _build_cvodes_simulator(params: Mapping[str, Any]) -> CasadiSimulator:
     return CasadiSimulator(integrator=integrator, state_size=int(symbolic["params"]["state_size"]))
 
 
+class PhysicsSimulator:
+    """Decoupled plant simulator: takes N substeps of PHYSICS_DT_S per control tick.
+
+    Each call to make_step(u) advances the plant by params.t_step seconds,
+    internally performing ``substeps`` integration steps of PHYSICS_DT_S each,
+    all with the same force u (zero-order hold).
+
+    The inner sim solver's integration period T is overridden to PHYSICS_DT_S
+    at runtime — no code regeneration is needed.
+    """
+
+    def __init__(self, inner_sim: Any, state_size: int, substeps: int):
+        self.inner_sim = inner_sim
+        self.state_size = state_size
+        self.substeps = substeps
+
+    def set_initial_state(self, x0: np.ndarray) -> None:
+        self.inner_sim.set_initial_state(np.asarray(x0, dtype=float).reshape(self.state_size, 1))
+
+    def make_step(self, u: np.ndarray) -> np.ndarray:
+        """Advance by one control interval (substeps × physics_dt) under constant u."""
+        result = None
+        for _ in range(self.substeps):
+            result = self.inner_sim.make_step(u)
+        return result
+
+    @classmethod
+    def build(cls, params: Mapping[str, Any], export_directory: Optional[Path] = None) -> "PhysicsSimulator":
+        """Build a 1ms physics simulator for the given model parameters.
+
+        Uses the existing sim solver but overrides its integration period T
+        to PHYSICS_DT_S at runtime, then loops substeps times per control tick.
+        """
+        import logging
+        import warnings
+
+        from constants import PHYSICS_DT_S
+
+        logger = logging.getLogger(__name__)
+        physics_dt = PHYSICS_DT_S
+        t_step = float(params["t_step"]) if isinstance(params, dict) else float(params.t_step)
+        state_size = int(params["state_size"]) if isinstance(params, dict) else int(params.state_size)
+
+        if t_step < physics_dt:
+            warnings.warn(
+                f"t_step={t_step} is below PHYSICS_DT_S={physics_dt}; "
+                f"using substeps=1 (physics runs at t_step).",
+                UserWarning,
+                stacklevel=2,
+            )
+            substeps = 1
+            effective_dt = t_step
+        else:
+            substeps = max(1, round(t_step / physics_dt))
+            effective_dt = physics_dt
+
+        resolved_export_directory = (
+            export_directory.resolve()
+            if export_directory is not None
+            else Path(
+                str(params["code_export_directory"]) if isinstance(params, dict)
+                else str(params.code_export_directory)
+            ).resolve()
+        )
+
+        # Build the inner simulator using the existing code-gen (at t_step),
+        # then override T to effective_dt at runtime.
+        inner_sim = None
+
+        # Path A: acados sim solver with runtime T override
+        try:
+            acados_sim = _build_acados_simulator(params, resolved_export_directory)
+            acados_sim.solver.set("T", effective_dt)
+            inner_sim = acados_sim
+        except Exception as exc:
+            logger.debug("acados sim T override failed (%s), trying CVODES fallback", exc)
+
+        # Path B: CVODES fallback — build a new integrator at effective_dt
+        if inner_sim is None:
+            physics_params = (
+                params.with_overrides(t_step=effective_dt)
+                if hasattr(params, "with_overrides")
+                else dict(params)
+            )
+            if isinstance(physics_params, dict):
+                physics_params["t_step"] = effective_dt
+            inner_sim = _build_cvodes_simulator(physics_params)
+
+        return cls(inner_sim=inner_sim, state_size=state_size, substeps=substeps)
+
+
 def template_simulator(params: Mapping[str, Any], export_directory: Optional[Path] = None) -> Any:
     """Build a closed-loop plant simulator.
 

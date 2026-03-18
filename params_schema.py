@@ -71,6 +71,7 @@ class SimulationConfig(Mapping[str, Any]):
     # --- MPC solver settings ---
     n_horizon: int
     t_step: float
+    max_swingup_time_s: float
     balance_hold_time_s: float
     simulation_steps: int
     state_size: int

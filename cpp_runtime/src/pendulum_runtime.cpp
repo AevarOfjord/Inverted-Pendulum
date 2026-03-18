@@ -63,7 +63,9 @@ struct RuntimeConfig {
     int n_horizon = 0;
     int max_simulation_steps = 0;
     double t_step = 0.05;
-    double balance_hold_time_s = 5.0;
+    double max_swingup_time_s = 20.0;
+    double balance_hold_time_s = 10.0;
+    double physics_dt = 0.001;
     double force_limit = 0.0;
     double cart_position_limit = 0.0;
     double cart_velocity_limit = 0.0;
@@ -79,6 +81,7 @@ struct RuntimeConfig {
     double convergence_cart_position_threshold_m = 0.10;
     struct SolverPhaseOptions {
         int max_iter = 0;
+        int qp_iter_max = 0;
         double tol_stat = 0.0;
         double tol_eq = 0.0;
         double tol_ineq = 0.0;
@@ -137,6 +140,7 @@ RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
     config.n_horizon                           = j.at("n_horizon").get<int>();
     config.max_simulation_steps                = j.at("max_simulation_steps").get<int>();
     config.t_step                              = j.at("t_step").get<double>();
+    config.max_swingup_time_s                  = j.value("max_swingup_time_s", 20.0);
     config.balance_hold_time_s                 = j.at("balance_hold_time_s").get<double>();
     config.force_limit                         = j.at("force_limit").get<double>();
     config.cart_position_limit                 = j.at("cart_position_limit").get<double>();
@@ -148,6 +152,7 @@ RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
     config.initial_state                       = j.at("initial_state").get<std::vector<double>>();
     config.reset_state_guess_each_step         = j.at("reset_state_guess_each_step").get<bool>();
     config.reset_full_guess_on_failure         = j.at("reset_full_guess_on_failure").get<bool>();
+    config.physics_dt                          = j.value("physics_dt", 0.001);
     config.convergence_angle_threshold_rad     = j.at("convergence_angle_threshold_rad").get<double>();
     config.convergence_rate_threshold_rad_s    = j.at("convergence_rate_threshold_rad_s").get<double>();
     config.convergence_cart_position_threshold_m = j.at("convergence_cart_position_threshold_m").get<double>();
@@ -160,6 +165,9 @@ RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
             phase.tol_eq = phase_json.at("tol_eq").get<double>();
             phase.tol_ineq = phase_json.at("tol_ineq").get<double>();
             phase.tol_comp = phase_json.at("tol_comp").get<double>();
+            if (phase_json.contains("qp_iter_max")) {
+                phase.qp_iter_max = phase_json.at("qp_iter_max").get<int>();
+            }
             return phase;
         };
         if (schedule.contains("transient") && schedule.contains("tracking")) {
@@ -724,6 +732,9 @@ void apply_runtime_phase_schedule(
             : config.runtime_phase_schedule.transient;
 
     set_runtime_solver_option(backend, "max_iter", phase_options.max_iter);
+    if (phase_options.qp_iter_max > 0) {
+        set_runtime_solver_option(backend, "qp_iter_max", phase_options.qp_iter_max);
+    }
     set_runtime_solver_option(backend, "tol_stat", phase_options.tol_stat);
     set_runtime_solver_option(backend, "tol_eq", phase_options.tol_eq);
     set_runtime_solver_option(backend, "tol_ineq", phase_options.tol_ineq);
@@ -849,15 +860,28 @@ int main(int argc, char** argv) {
         }
         validate_backend_layout(config, *backend);
 
+        // Override the sim solver integration period to physics_dt for substep loop.
+        double physics_dt_val = config.physics_dt;
+        sim_in_set(backend->sim_config_ptr(), backend->sim_dims(),
+                   backend->sim_in_ptr(), "T", &physics_dt_val);
+        const int physics_substeps = std::max(1,
+            static_cast<int>(std::llround(config.t_step / config.physics_dt)));
+
         std::vector<double> x_current = config.initial_state;
         std::vector<double> last_successful_u(static_cast<std::size_t>(backend->nu()), 0.0);
         bool initialized_guess = false;
         RuntimePhase current_phase = RuntimePhase::unknown;
 
-        const int total_steps = options.steps_override > 0 ? options.steps_override : config.max_simulation_steps;
-        const int hold_steps_required =
+        const int max_swingup_steps =
+            std::max(1, static_cast<int>(std::llround(config.max_swingup_time_s / config.t_step)));
+        const int hold_steps_total =
             std::max(1, static_cast<int>(std::llround(config.balance_hold_time_s / config.t_step)));
-        int balanced_steps = 0;
+        const int total_steps = options.steps_override > 0
+            ? options.steps_override
+            : (max_swingup_steps + hold_steps_total);
+        int convergence_step = -1;
+        int hold_steps_elapsed = 0;
+        int hold_balanced_steps = 0;
 
         if (!options.quiet && !options.json_timing) {
             std::cout << "Running " << config.system_label << " with native C++ runtime...\n";
@@ -884,23 +908,37 @@ int main(int argc, char** argv) {
                 print_step_status(step + 1, sim_time, wall_elapsed_before_sim, solve_time, force, x_current, config.n_links);
             }
 
-            x_current = simulate_step(*backend, x_current, u_current);
+            for (int sub = 0; sub < physics_substeps; ++sub) {
+                x_current = simulate_step(*backend, x_current, u_current);
+            }
             const double wall_elapsed_after_sim =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
             records.push_back(StepRecord{step + 1, static_cast<double>(step + 1) * config.t_step, wall_elapsed_after_sim, solve_time, force,
                                          x_current});
 
-            if (state_within_balance_thresholds(x_current, config.n_links,
+            const bool in_balance = state_within_balance_thresholds(x_current, config.n_links,
                     config.convergence_angle_threshold_rad,
                     config.convergence_rate_threshold_rad_s,
-                    config.convergence_cart_position_threshold_m)) {
-                balanced_steps += 1;
-            } else {
-                balanced_steps = 0;
-            }
+                    config.convergence_cart_position_threshold_m);
 
-            if (options.steps_override <= 0 && balanced_steps >= hold_steps_required) {
-                break;
+            if (options.steps_override <= 0) {
+                if (convergence_step < 0) {
+                    // Phase 1: swing-up — looking for first balanced step
+                    if (in_balance) {
+                        convergence_step = step + 1;
+                    } else if (step + 1 >= max_swingup_steps) {
+                        break;  // never converged within swing-up budget
+                    }
+                } else {
+                    // Phase 2: hold — measure balance quality
+                    hold_steps_elapsed += 1;
+                    if (in_balance) {
+                        hold_balanced_steps += 1;
+                    }
+                    if (hold_steps_elapsed >= hold_steps_total) {
+                        break;  // hold phase complete
+                    }
+                }
             }
         }
 

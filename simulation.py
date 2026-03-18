@@ -37,7 +37,7 @@ from template_model import (
     unpack_state,
 )
 from template_mpc import build_runtime_phase_schedule, template_mpc
-from template_simulator import template_simulator
+from template_simulator import PhysicsSimulator, template_simulator
 from utils import pendulum_folder_name, s_to_ms
 from visualization.plots import save_visual_outputs
 
@@ -111,7 +111,7 @@ def initialize_closed_loop(
     )
     mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
     mpc.runtime_phase_name = None
-    simulator = template_simulator(params, export_directory=getattr(mpc, "export_directory", None))
+    simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
     x0 = build_initial_state(params)
     simulator.set_initial_state(x0)
     return params, mpc, simulator, x0
@@ -129,6 +129,23 @@ def prepare_runtime_assets(n_links: int) -> None:
 # ---------------------------------------------------------------------------
 # Solver step helpers
 # ---------------------------------------------------------------------------
+
+
+def _read_sweep_best_convergence_time(sweep_abort_state: Optional[Any]) -> float:
+    """Return the best convergence time shared across sweep workers."""
+    if sweep_abort_state is None:
+        return float("nan")
+    if isinstance(sweep_abort_state, (str, Path)):
+        try:
+            raw = Path(sweep_abort_state).read_text(encoding="utf-8").strip()
+            return float(raw) if raw else float("nan")
+        except (OSError, ValueError):
+            return float("nan")
+    try:
+        value = sweep_abort_state.get("best_conv_s", float("nan"))
+        return float(value)
+    except Exception:
+        return float("nan")
 
 @contextmanager
 def _suppress_native_solver_output(enabled: bool):
@@ -183,6 +200,9 @@ def _apply_runtime_phase_schedule(mpc: Any, x_current: np.ndarray, params: Simul
         return
 
     for field, value in schedule[desired_phase].items():
+        if field == "qp_iter_max":
+            # Only settable via C API; skipped in Python runtime.
+            continue
         if field == "max_iter":
             mpc.options_set(field, int(value))
         else:
@@ -452,7 +472,7 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
     mpc.runtime_phase_name = None
 
     simulator_build_start = time.perf_counter()
-    simulator = template_simulator(params, export_directory=getattr(mpc, "export_directory", None))
+    simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
     simulator_build_time = time.perf_counter() - simulator_build_start
 
     x_current = build_initial_state(params)
@@ -526,6 +546,10 @@ def execute_closed_loop(
     collect_aux: bool = True,
     solver_cache_root: Optional[Path] = None,
     runtime_metadata_directory: Optional[Path] = None,
+    sweep_abort_state: Optional[Any] = None,
+    sweep_early_abort_grace_s: Optional[float] = None,
+    sweep_early_abort_cap_s: Optional[float] = None,
+    sweep_max_solve_time_s: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Run one closed-loop simulation and return arrays plus summary metrics."""
     if summary_only:
@@ -575,17 +599,43 @@ def execute_closed_loop(
         ]
 
     x_current = x0.copy()
-    max_steps = params.simulation_steps
-    hold_steps_required = max(1, int(round(params.balance_hold_time_s / params.t_step)))
-    balanced_steps = 0
-    terminated_on_balance_hold = False
+    max_swingup_steps = max(1, int(round(params.max_swingup_time_s / params.t_step)))
+    hold_steps_total = max(1, int(round(params.balance_hold_time_s / params.t_step)))
+    max_steps = max_swingup_steps + hold_steps_total
+    convergence_step: Optional[int] = None
+    hold_balanced_steps = 0
+    hold_steps_elapsed = 0
     total_retries = 0
+    early_abort_reason: Optional[str] = None
 
     for step in range(max_steps):
+        if convergence_step is None and sweep_early_abort_grace_s is not None:
+            best_conv_s = _read_sweep_best_convergence_time(sweep_abort_state)
+            current_sim_time = step * params.t_step
+            cutoff_s = (
+                best_conv_s + float(sweep_early_abort_grace_s)
+                if np.isfinite(best_conv_s)
+                else float(sweep_early_abort_cap_s)
+                if sweep_early_abort_cap_s is not None
+                else float("inf")
+            )
+            if np.isfinite(cutoff_s) and current_sim_time > cutoff_s:
+                early_abort_reason = (
+                    f"early_abort_slow_convergence: sim_time={current_sim_time:.2f}s "
+                    f"exceeded cutoff={cutoff_s:.2f}s"
+                )
+                break
+
         u_current, solve_time, retried = _timed_make_step(mpc, x_current, params=params)
         solve_times.append(solve_time)
         if retried:
             total_retries += 1
+        if sweep_max_solve_time_s is not None and solve_time > float(sweep_max_solve_time_s):
+            early_abort_reason = (
+                f"early_abort_max_solve_time: solve_time={solve_time:.2f}s "
+                f"exceeded cutoff={float(sweep_max_solve_time_s):.2f}s"
+            )
+            break
 
         applied_force = float(u_current[0, 0])
         wall_elapsed_before_sim = time.perf_counter() - wall_clock_start
@@ -624,14 +674,21 @@ def execute_closed_loop(
                 )
             )
 
-        if _state_within_balance_thresholds(x_current, params):
-            balanced_steps += 1
-        else:
-            balanced_steps = 0
+        in_balance = _state_within_balance_thresholds(x_current, params)
 
-        if balanced_steps >= hold_steps_required:
-            terminated_on_balance_hold = True
-            break
+        # Phase 1 → Phase 2 transition: first balanced step triggers hold phase
+        if convergence_step is None:
+            if in_balance:
+                convergence_step = step + 1  # 1-indexed step count
+            elif step + 1 >= max_swingup_steps:
+                break  # never converged within swing-up budget
+        else:
+            # Phase 2: count hold-phase balance quality
+            hold_steps_elapsed += 1
+            if in_balance:
+                hold_balanced_steps += 1
+            if hold_steps_elapsed >= hold_steps_total:
+                break  # hold phase complete
 
     states = np.asarray(states_log, dtype=float)
     inputs = np.asarray(inputs_log, dtype=float)
@@ -651,7 +708,14 @@ def execute_closed_loop(
         if params.cart_position_limit > 0.0 else float("nan")
     )
     control_metrics = compute_control_metrics(inputs, params)
-    convergence_metrics = compute_convergence_metrics(states, params)
+    convergence_metrics = compute_convergence_metrics(
+        states, params, convergence_step=convergence_step,
+    )
+    # Override balance_fraction with the hold-phase measurement
+    if convergence_step is not None and hold_steps_elapsed > 0:
+        convergence_metrics["balance_fraction"] = float(hold_balanced_steps / hold_steps_elapsed)
+    elif convergence_step is None:
+        convergence_metrics["balance_fraction"] = 0.0
     timing_metrics = compute_timing_metrics(solve_times_array, params.t_step)
     retry_metrics = {
         "retry_count": int(total_retries),
@@ -703,7 +767,9 @@ def execute_closed_loop(
         "timing_metrics": timing_metrics,
         "control_metrics": control_metrics,
         "retry_metrics": retry_metrics,
-        "terminated_on_balance_hold": terminated_on_balance_hold,
-        "hold_steps_required": hold_steps_required,
+        "convergence_step": convergence_step,
+        "hold_steps_elapsed": hold_steps_elapsed,
+        "hold_balanced_steps": hold_balanced_steps,
         "total_retries": total_retries,
+        "early_abort_reason": early_abort_reason,
     }

@@ -38,7 +38,9 @@ def update_defaults_from_sweep(n_links: int) -> None:
     scoring_metadata = compute_control_interval_score(rows)
     best = scoring_metadata.get("recommended_row")
     if best is None:
-        print(f"No scoreable winner found for {n_links} links — skipping defaults update.")
+        from scoring import get_no_scored_rows_message
+        print(f"Skipping defaults update for {n_links} links: {get_no_scored_rows_message(scoring_metadata)}")
+        print("Keeping current profile — run `make test{n_links}` with different settings to find a viable config.")
         return
 
     new_horizon = int(best["horizon"])
