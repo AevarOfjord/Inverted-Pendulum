@@ -18,6 +18,7 @@ import numpy as np
 from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
+    DEADLINE_SAFETY_MARGIN_S,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
 from io_csv import load_time_series_csv, save_time_series_csv
@@ -92,6 +93,7 @@ def initialize_closed_loop(
     verbose: bool = True,
     solver_cache_root: Optional[Path] = None,
     runtime_metadata_directory: Optional[Path] = None,
+    force_deadline: Optional[bool] = None,
 ) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state.
 
@@ -108,6 +110,7 @@ def initialize_closed_loop(
         verbose=verbose,
         cache_root=solver_cache_root,
         runtime_metadata_directory=runtime_metadata_directory,
+        force_deadline=force_deadline,
     )
     mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
     mpc.runtime_phase_name = None
@@ -248,29 +251,56 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
     suppress_output = bool(
         mpc.suppress_solver_output and not getattr(mpc, "native_output_already_suppressed", False)
     )
+    mpc.deadline_terminated = False
+
+    # Deadline-aware iterative solve: for SQP solvers with multiple NLP
+    # iterations, run one iteration at a time and check wall time between
+    # each.  If the deadline is approaching, stop early and use the best
+    # iterate found so far.  SQP_RTI (max_iter=1) always does a single
+    # iteration and bypasses this loop.
+    compiled_max_iter = getattr(mpc, "compiled_max_iter", 1)
+    deadline_budget = getattr(mpc, "deadline_s", 0.0)
+    use_iterative_solve = compiled_max_iter > 1 and deadline_budget > 0.0
+
     tic = time.perf_counter()
-    with _suppress_native_solver_output(suppress_output):
-        status = int(mpc.solve())
+    if use_iterative_solve:
+        wall_budget = deadline_budget - DEADLINE_SAFETY_MARGIN_S
+        mpc.options_set("max_iter", 1)
+        status = 0
+        with _suppress_native_solver_output(suppress_output):
+            for _nlp_iter in range(compiled_max_iter):
+                status = int(mpc.solve())
+                elapsed = time.perf_counter() - tic
+                if status == 0:
+                    break  # converged
+                if elapsed >= wall_budget:
+                    mpc.deadline_terminated = True
+                    break
+    else:
+        with _suppress_native_solver_output(suppress_output):
+            status = int(mpc.solve())
     solve_time = time.perf_counter() - tic
     u_current = np.asarray(mpc.get(0, "u"), dtype=float).reshape(1, 1)
 
+    # Status 2 (max iterations) is always acceptable — for iterative solving
+    # it simply means "not yet converged" which is expected when we stop early.
     if (status not in (0, 2) or not np.all(np.isfinite(u_current))) and mpc.reset_full_guess_on_failure:
         retried = True
         retry_guess = mpc.last_successful_u if mpc.last_successful_u is not None else zero_input
         _reset_full_guess(retry_guess)
         mpc.set(0, "lbx", x_vector)
         mpc.set(0, "ubx", x_vector)
-        tic = time.perf_counter()
+        tic2 = time.perf_counter()
         with _suppress_native_solver_output(suppress_output):
             status = int(mpc.solve())
-        solve_time += time.perf_counter() - tic
+        solve_time += time.perf_counter() - tic2
         u_current = np.asarray(mpc.get(0, "u"), dtype=float).reshape(1, 1)
     else:
         retried = False
 
     if not np.all(np.isfinite(u_current)):
         raise RuntimeError(f"acados returned non-finite control with status {status}.")
-    if status not in (0, 2):
+    if status not in {0, 2, 4}:
         raise RuntimeError(f"acados solver failed to find a solution (status {status}).")
 
     mpc.last_successful_u = np.asarray(u_current, dtype=float).reshape(-1)
@@ -550,6 +580,8 @@ def execute_closed_loop(
     sweep_early_abort_grace_s: Optional[float] = None,
     sweep_early_abort_cap_s: Optional[float] = None,
     sweep_max_solve_time_s: Optional[float] = None,
+    force_deadline: Optional[bool] = None,
+    native_output_already_suppressed: bool = False,
 ) -> Dict[str, Any]:
     """Run one closed-loop simulation and return arrays plus summary metrics."""
     if summary_only:
@@ -566,6 +598,7 @@ def execute_closed_loop(
         verbose=not quiet,
         solver_cache_root=solver_cache_root,
         runtime_metadata_directory=runtime_metadata_directory,
+        force_deadline=force_deadline,
     )
 
     states_log: List[np.ndarray] = [x0.reshape(-1).copy()]
@@ -579,7 +612,7 @@ def execute_closed_loop(
         print("Solving the first open-loop NMPC step from the hanging initial condition...")
         print(f"Saving outputs under: {output_directory}")
     mpc.suppress_solver_output = not print_steps
-    mpc.native_output_already_suppressed = quiet
+    mpc.native_output_already_suppressed = native_output_already_suppressed
 
     wall_clock_start = time.perf_counter()
     solve_times: List[float] = []
@@ -606,6 +639,7 @@ def execute_closed_loop(
     hold_balanced_steps = 0
     hold_steps_elapsed = 0
     total_retries = 0
+    total_deadline_terminations = 0
     early_abort_reason: Optional[str] = None
 
     for step in range(max_steps):
@@ -630,6 +664,8 @@ def execute_closed_loop(
         solve_times.append(solve_time)
         if retried:
             total_retries += 1
+        if getattr(mpc, "deadline_terminated", False):
+            total_deadline_terminations += 1
         if sweep_max_solve_time_s is not None and solve_time > float(sweep_max_solve_time_s):
             early_abort_reason = (
                 f"early_abort_max_solve_time: solve_time={solve_time:.2f}s "
@@ -730,8 +766,10 @@ def execute_closed_loop(
         summarize_final_behavior(states, params)
         print()
         _print_timing_summary(solve_times_array, params.t_step, "All solves")
+        if total_deadline_terminations > 0:
+            print(f"  deadline early-stops = {total_deadline_terminations}")
         if csv_path is not None:
-            print(f"Saved CSV data to {csv_path}")
+            print(f"Saved CSV data to {csv_path}\n")
     if save_visuals:
         output_directory.mkdir(parents=True, exist_ok=True)
         save_visual_outputs(

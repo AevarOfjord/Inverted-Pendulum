@@ -45,6 +45,8 @@ SWEEP_SOLVER_CACHE_ROOT = PROJECT_ROOT / ".cache" / "acados_solver_cache"
 SWEEP_EARLY_ABORT_GRACE_S = 3.0
 SWEEP_EARLY_ABORT_CAP_S = 10.0
 SWEEP_MAX_SOLVE_TIME_S = 5.0
+# Minimum link count that gets dual-mode (feasible + nonfeasible) sweeps.
+DUAL_MODE_MIN_LINKS: int = 4
 
 
 # ---------------------------------------------------------------------------
@@ -75,6 +77,7 @@ def _make_failed_row(
     horizon: int,
     horizon_time_s: float,
     error_message: str,
+    mode: str = "nonfeasible",
 ) -> Dict[str, Any]:
     """Return a minimal failure-row with all metrics set to their null defaults."""
     nan = float("nan")
@@ -84,6 +87,7 @@ def _make_failed_row(
         "control_interval_s": ms_to_s(control_interval_ms),
         "horizon": horizon,
         "horizon_time_s": horizon_time_s,
+        "mode": mode,
         "status": "failed",
         "error_message": error_message,
         "converged": 0,
@@ -128,6 +132,15 @@ def _make_failed_row(
         "exclusion_reason": "failed_run",
         "ranking_mode": "",
     }
+
+
+def _resolve_sweep_mode(n_links: int, force_deadline: Optional[bool]) -> str:
+    """Return the logical mode label for a sweep row."""
+    if force_deadline is True:
+        return "feasible"
+    if force_deadline is False:
+        return "nonfeasible"
+    return "feasible" if n_links < DUAL_MODE_MIN_LINKS else "nonfeasible"
 
 
 def _classify_failure_reason(error_message: str) -> str:
@@ -269,6 +282,7 @@ def _run_sweep_job(
     sweep_early_abort_grace_s: Optional[float] = None,
     sweep_early_abort_cap_s: Optional[float] = None,
     sweep_max_solve_time_s: Optional[float] = None,
+    force_deadline: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Execute one (control_interval, horizon) cell and return a summary row.
 
@@ -311,10 +325,13 @@ def _run_sweep_job(
                 sweep_early_abort_grace_s=sweep_early_abort_grace_s,
                 sweep_early_abort_cap_s=sweep_early_abort_cap_s,
                 sweep_max_solve_time_s=sweep_max_solve_time_s,
+                force_deadline=force_deadline,
+                native_output_already_suppressed=False,
             )
         except Exception as exc:
             error_msg = f"{type(exc).__name__}: {exc}"
-            return _make_failed_row(control_interval_ms, horizon, horizon_time_s, error_msg)
+            mode = _resolve_sweep_mode(n_links, force_deadline)
+            return _make_failed_row(control_interval_ms, horizon, horizon_time_s, error_msg, mode=mode)
 
         timing = result["timing_metrics"]
         convergence = result["convergence_metrics"]
@@ -330,11 +347,13 @@ def _run_sweep_job(
             error_message = ""
             failure_category = "none"
 
+        mode = _resolve_sweep_mode(n_links, force_deadline)
         return {
             "control_interval_ms": control_interval_ms,
             "control_interval_s": control_interval_s,
             "horizon": horizon,
             "horizon_time_s": horizon_time_s,
+            "mode": mode,
             "status": status,
             "error_message": error_message,
             "converged": int(convergence["converged"]),
@@ -393,6 +412,165 @@ def _run_sweep_job(
 # Multi-job sweep runner
 # ---------------------------------------------------------------------------
 
+def _format_conv(row: Dict[str, Any]) -> str:
+    conv_t = float(row.get("convergence_time_s", float("nan")))
+    if math.isnan(conv_t):
+        return "no conv"
+    return f"conv={conv_t:.2f}s"
+
+
+def _progress_line(
+    display_index: int,
+    displayed_total: int,
+    status: str,
+    ci_ms: int,
+    horizon: int,
+    row: Dict[str, Any],
+    mode_suffix: str,
+) -> str:
+    """Format one per-job progress line."""
+    return (
+        f"  [{display_index:3d}/{displayed_total}] {status:4s}  "
+        f"ci={ci_ms:3d}ms  h={horizon:2d}  "
+        f"{_format_conv(row)}{mode_suffix}"
+    )
+
+
+def _compact_progress_line(
+    display_index: int,
+    displayed_total: int,
+    ok_count: int,
+    aborted_count: int,
+    failed_count: int,
+    ci_ms: int,
+    horizon: int,
+    row: Dict[str, Any],
+    mode_suffix: str,
+) -> str:
+    """Format one compact sweep progress summary line."""
+    return (
+        f"  [{display_index:3d}/{displayed_total}]"
+        f" ok={ok_count:3d} abrt={aborted_count:3d} fail={failed_count:3d}"
+        f"  last=ci={ci_ms:3d}ms h={horizon:2d} {_format_conv(row)}{mode_suffix}"
+    )
+
+
+def _run_sweep_pass(
+    jobs: List[Tuple[int, int, int, Path]],
+    workers: int,
+    sweep_abort_state: Path,
+    displayed_total: int,
+    progress_offset: int,
+    force_deadline: Optional[bool] = None,
+    mode_label: str = "",
+    progress_style: str = "full",
+) -> List[Dict[str, Any]]:
+    """Execute one pass of sweep jobs (all configs with a fixed force_deadline setting).
+
+    Returns the list of result rows.
+    """
+    rows: List[Dict[str, Any]] = []
+    completed = 0
+    ok_count = 0
+    aborted_count = 0
+    failed_count = 0
+    try:
+        sweep_abort_state.unlink()
+    except FileNotFoundError:
+        pass
+
+    mode_suffix = f"  ({mode_label})" if mode_label else ""
+
+    if workers <= 1:
+        for job_args in jobs:
+            row = _run_sweep_job(
+                *job_args,
+                sweep_abort_state=sweep_abort_state,
+                sweep_early_abort_grace_s=SWEEP_EARLY_ABORT_GRACE_S,
+                sweep_early_abort_cap_s=SWEEP_EARLY_ABORT_CAP_S,
+                sweep_max_solve_time_s=SWEEP_MAX_SOLVE_TIME_S,
+                force_deadline=force_deadline,
+            )
+            rows.append(row)
+            _update_best_convergence_time(sweep_abort_state, row)
+            completed += 1
+            status = "OK" if row["status"] == "success" else "ABRT" if row["status"] == "aborted" else "FAIL"
+            ok_count += int(status == "OK")
+            aborted_count += int(status == "ABRT")
+            failed_count += int(status == "FAIL")
+            display_index = progress_offset + completed
+            if progress_style == "full":
+                print(
+                    _progress_line(display_index, displayed_total, status, job_args[1], job_args[2], row, mode_suffix),
+                    flush=True,
+                )
+            elif completed % 10 == 0 or completed == len(jobs):
+                print(
+                    _compact_progress_line(
+                        display_index,
+                        displayed_total,
+                        ok_count,
+                        aborted_count,
+                        failed_count,
+                        job_args[1],
+                        job_args[2],
+                        row,
+                        mode_suffix,
+                    ),
+                    flush=True,
+                )
+    else:
+        mode = _resolve_sweep_mode(jobs[0][0], force_deadline) if jobs else "nonfeasible"
+        futures: Dict[concurrent.futures.Future[Any], Tuple[int, int]] = {}
+        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
+            for job_args in jobs:
+                future = pool.submit(
+                    _run_sweep_job,
+                    *job_args,
+                    sweep_abort_state,
+                    SWEEP_EARLY_ABORT_GRACE_S,
+                    SWEEP_EARLY_ABORT_CAP_S,
+                    SWEEP_MAX_SOLVE_TIME_S,
+                    force_deadline,
+                )
+                futures[future] = (job_args[1], job_args[2])
+            for future in concurrent.futures.as_completed(futures):
+                ci_ms, h = futures[future]
+                try:
+                    row = future.result()
+                except Exception as exc:
+                    row = _make_failed_row(ci_ms, h, ms_to_s(ci_ms) * h, str(exc), mode=mode)
+                rows.append(row)
+                _update_best_convergence_time(sweep_abort_state, row)
+                completed += 1
+                status = "OK" if row["status"] == "success" else "ABRT" if row["status"] == "aborted" else "FAIL"
+                ok_count += int(status == "OK")
+                aborted_count += int(status == "ABRT")
+                failed_count += int(status == "FAIL")
+                display_index = progress_offset + completed
+                if progress_style == "full":
+                    print(_progress_line(display_index, displayed_total, status, ci_ms, h, row, mode_suffix))
+                elif completed % 10 == 0 or completed == len(jobs):
+                    print(
+                        _compact_progress_line(
+                            display_index,
+                            displayed_total,
+                            ok_count,
+                            aborted_count,
+                            failed_count,
+                            ci_ms,
+                            h,
+                            row,
+                            mode_suffix,
+                        )
+                    )
+
+    try:
+        sweep_abort_state.unlink()
+    except FileNotFoundError:
+        pass
+    return rows
+
 def sweep_control_intervals(
     n_links: int,
     control_interval_start_ms: int,
@@ -404,10 +582,15 @@ def sweep_control_intervals(
     workers: int = 1,
     progress_total: int | None = None,
     progress_offset: int = 0,
+    progress_style: str = "full",
 ) -> Path:
-    """Run the 2D control-interval × horizon sweep and save a summary CSV.
+    """Run the 2D control-interval × horizon sweep and save summary CSVs.
 
-    Returns the path to the written sweep summary CSV.
+    For n_links < DUAL_MODE_MIN_LINKS, produces one CSV (single-mode).
+    For n_links >= DUAL_MODE_MIN_LINKS, produces two CSVs: one with deadline
+    enforcement (feasible) and one without (nonfeasible).
+
+    Returns the path to the sweep output directory.
     """
     sweep_root = get_sweep_output_directory(n_links)
     sweep_root.mkdir(parents=True, exist_ok=True)
@@ -415,84 +598,61 @@ def sweep_control_intervals(
     control_intervals = list(range(control_interval_start_ms, control_interval_stop_ms + 1, control_interval_step_ms))
     horizons = list(range(horizon_start, horizon_stop + 1, horizon_step))
     jobs = [(n_links, ci, h, sweep_root) for ci in control_intervals for h in horizons]
-    total = len(jobs)
-    displayed_total = int(progress_total) if progress_total is not None else total
+    jobs_per_pass = len(jobs)
+    dual_mode = n_links >= DUAL_MODE_MIN_LINKS
+    total_jobs = jobs_per_pass * 2 if dual_mode else jobs_per_pass
+    displayed_total = int(progress_total) if progress_total is not None else total_jobs
     progress_offset = max(0, int(progress_offset))
 
-    print(f"Sweep: {pendulum_folder_name(n_links)} — {len(control_intervals)} intervals × {len(horizons)} horizons = {total} jobs")
-    print(f"Workers: {workers}")
-
-    rows: List[Dict[str, Any]] = []
-    completed = 0
     sweep_abort_state = sweep_root / ".best_conv_s.txt"
-    try:
-        sweep_abort_state.unlink()
-    except FileNotFoundError:
-        pass
 
-    def _format_conv(row: Dict[str, Any]) -> str:
-        conv_t = float(row.get("convergence_time_s", float("nan")))
-        if math.isnan(conv_t):
-            return "no conv"
-        return f"conv={conv_t:.2f}s"
+    if dual_mode:
+        print(
+            f"Sweep: {pendulum_folder_name(n_links)} — "
+            f"{len(control_intervals)} intervals × {len(horizons)} horizons × 2 modes = {total_jobs} jobs"
+        )
+        print(f"Workers: {workers}")
 
-    if workers <= 1:
-        for job_args in jobs:
-            row = _run_sweep_job(
-                *job_args,
-                sweep_abort_state=sweep_abort_state,
-                sweep_early_abort_grace_s=SWEEP_EARLY_ABORT_GRACE_S,
-                sweep_early_abort_cap_s=SWEEP_EARLY_ABORT_CAP_S,
-                sweep_max_solve_time_s=SWEEP_MAX_SOLVE_TIME_S,
-            )
-            rows.append(row)
-            _update_best_convergence_time(sweep_abort_state, row)
-            completed += 1
-            status = "OK" if row["status"] == "success" else "ABRT" if row["status"] == "aborted" else "FAIL"
-            display_index = progress_offset + completed
-            print(
-                f"  [{display_index:3d}/{displayed_total}] {status:4s}  "
-                f"ci={job_args[1]:3d}ms  h={job_args[2]:2d}  "
-                f"{_format_conv(row)}",
-                flush=True,
-            )
+        # Pass 1: feasible (deadline-enforced)
+        print(f"\n── Feasible pass (deadline-enforced) ──")
+        feasible_rows = _run_sweep_pass(
+            jobs, workers, sweep_abort_state, displayed_total, progress_offset,
+            force_deadline=True, mode_label="feasible",
+            progress_style=progress_style,
+        )
+        feasible_csv = save_sweep_summary_csv(
+            feasible_rows, sweep_root, filename="control_interval_sweep_summary_feasible.csv",
+        )
+        print(f"Feasible sweep saved to {feasible_csv}")
+
+        # Pass 2: nonfeasible (unlimited time)
+        print(f"\n── Non-feasible pass (unlimited time) ──")
+        nonfeasible_rows = _run_sweep_pass(
+            jobs, workers, sweep_abort_state, displayed_total, progress_offset + jobs_per_pass,
+            force_deadline=False, mode_label="nonfeasible",
+            progress_style=progress_style,
+        )
+        nonfeasible_csv = save_sweep_summary_csv(
+            nonfeasible_rows, sweep_root, filename="control_interval_sweep_summary_nonfeasible.csv",
+        )
+        print(f"Non-feasible sweep saved to {nonfeasible_csv}")
+
+        print(f"Dual-mode sweep complete for {pendulum_folder_name(n_links)}.")
+        return sweep_root
     else:
-        futures: Dict[concurrent.futures.Future[Any], Tuple[int, int]] = {}
-        with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
-            for job_args in jobs:
-                future = pool.submit(
-                    _run_sweep_job,
-                    *job_args,
-                    sweep_abort_state,
-                    SWEEP_EARLY_ABORT_GRACE_S,
-                    SWEEP_EARLY_ABORT_CAP_S,
-                    SWEEP_MAX_SOLVE_TIME_S,
-                )
-                futures[future] = (job_args[1], job_args[2])
-            for future in concurrent.futures.as_completed(futures):
-                ci_ms, h = futures[future]
-                try:
-                    row = future.result()
-                except Exception as exc:
-                    row = _make_failed_row(ci_ms, h, ms_to_s(ci_ms) * h, str(exc))
-                rows.append(row)
-                _update_best_convergence_time(sweep_abort_state, row)
-                completed += 1
-                status = "OK" if row["status"] == "success" else "ABRT" if row["status"] == "aborted" else "FAIL"
-                display_index = progress_offset + completed
-                print(
-                    f"  [{display_index:3d}/{displayed_total}] {status:4s}  "
-                    f"ci={ci_ms:3d}ms  h={h:2d}  "
-                    f"{_format_conv(row)}"
-                )
+        print(
+            f"Sweep: {pendulum_folder_name(n_links)} — "
+            f"{len(control_intervals)} intervals × {len(horizons)} horizons = {total_jobs} jobs"
+        )
+        print(f"Workers: {workers}")
 
-    summary_csv = save_sweep_summary_csv(rows, sweep_root)
-    try:
-        sweep_abort_state.unlink()
-    except FileNotFoundError:
-        pass
-    print(f"Sweep complete. Summary written to {summary_csv}")
-    return summary_csv
+        rows = _run_sweep_pass(
+            jobs, workers, sweep_abort_state, displayed_total, progress_offset,
+            progress_style=progress_style,
+        )
+        summary_csv = save_sweep_summary_csv(rows, sweep_root)
+        print(f"Sweep complete. Summary written to {summary_csv}")
+        return sweep_root
 
 
 # ---------------------------------------------------------------------------
@@ -503,6 +663,8 @@ def _ensure_top_row_csvs(
     rows: List[Dict[str, Any]],
     n_links: int,
     sweep_dir: Path,
+    force_deadline: Optional[bool] = None,
+    verbose: bool = True,
 ) -> None:
     """Re-simulate the top scored rows that lack a saved time-series CSV.
 
@@ -516,7 +678,10 @@ def _ensure_top_row_csvs(
     if not missing:
         return
 
-    print(f"Re-running {len(missing)} top rows to generate time-series CSVs for animation...")
+    if verbose:
+        print(f"Re-running {len(missing)} top rows to generate time-series CSVs for animation...")
+    else:
+        print(f"Generating time-series CSVs for {len(missing)} top rows...")
     for index, row in enumerate(missing, 1):
         ci_ms = int(row["control_interval_ms"])
         horizon = int(row["horizon"])
@@ -540,6 +705,8 @@ def _ensure_top_row_csvs(
                 save_csv=True,
                 collect_aux=False,
                 solver_cache_root=SWEEP_SOLVER_CACHE_ROOT,
+                force_deadline=force_deadline,
+                native_output_already_suppressed=False,
             )
             if result["csv_path"] is not None:
                 row["csv_path"] = str(result["csv_path"])
@@ -554,19 +721,20 @@ def _ensure_top_row_csvs(
 # Analysis (re-score + report from existing CSV)
 # ---------------------------------------------------------------------------
 
-def analyze_control_interval_sweep(
+def _analyze_single_csv(
+    summary_csv: Path,
+    output_dir: Path,
     n_links: int,
-    output_directory: Optional[Path] = None,
+    mode_label: str = "",
+    force_deadline: Optional[bool] = None,
+    verbose: bool = True,
 ) -> Optional[Dict[str, Any]]:
-    """Re-read the sweep CSV, apply scoring, and regenerate all reports and plots.
+    """Score one sweep CSV and generate its reports, plots, and GIF.
 
-    Returns the scoring metadata dict, or None if no CSV exists.
+    Returns the scoring metadata dict, or None if the CSV is missing/empty.
     """
-    sweep_dir = output_directory if output_directory is not None else get_control_interval_sweep_output_directory(n_links)
-    summary_csv = sweep_dir / "control_interval_sweep_summary.csv"
-
     if not summary_csv.exists():
-        print(f"No sweep summary found at {summary_csv}. Run `make test{n_links}` first.")
+        print(f"No sweep summary found at {summary_csv}.")
         return None
 
     rows = load_sweep_summary_csv(summary_csv)
@@ -574,84 +742,211 @@ def analyze_control_interval_sweep(
         print(f"Sweep summary at {summary_csv} is empty.")
         return None
 
+    output_dir.mkdir(parents=True, exist_ok=True)
+
     _enrich_sweep_rows(rows, n_links)
     scoring_metadata = compute_control_interval_score(rows)
-    save_sweep_summary_csv(rows, sweep_dir)
+    if mode_label:
+        scoring_metadata["mode_label"] = mode_label
+    save_sweep_summary_csv(rows, output_dir)
 
-    report_path = save_control_interval_sweep_summary_markdown(rows, sweep_dir, n_links, scoring_metadata)
-    print(f"Report written to {report_path}")
+    report_path = save_control_interval_sweep_summary_markdown(rows, output_dir, n_links, scoring_metadata)
+    if verbose:
+        print(f"Report written to {report_path}")
 
-    metrics_plot = plot_top10_metrics_vs_horizon(rows, sweep_dir, n_links, scoring_metadata)
-    print(f"Metrics plot saved to {metrics_plot}")
+    metrics_plot = plot_top10_metrics_vs_horizon(rows, output_dir, n_links, scoring_metadata)
+    if verbose:
+        print(f"Metrics plot saved to {metrics_plot}")
 
-    summary_plot = plot_top10_summary(rows, sweep_dir, n_links, scoring_metadata)
-    print(f"Summary plot saved to {summary_plot}")
+    summary_plot = plot_top10_summary(rows, output_dir, n_links, scoring_metadata)
+    if verbose:
+        print(f"Summary plot saved to {summary_plot}")
 
-    landscape_plot = plot_control_interval_sweep_landscape(rows, sweep_dir, n_links, scoring_metadata)
-    print(f"Landscape plot saved to {landscape_plot}")
+    landscape_plot = plot_control_interval_sweep_landscape(rows, output_dir, n_links, scoring_metadata)
+    if verbose:
+        print(f"Landscape plot saved to {landscape_plot}")
 
-    tradeoff_plot = plot_control_interval_sweep_tradeoffs(rows, sweep_dir, n_links, scoring_metadata)
-    print(f"Tradeoff plot saved to {tradeoff_plot}")
+    tradeoff_plot = plot_control_interval_sweep_tradeoffs(rows, output_dir, n_links, scoring_metadata)
+    if verbose:
+        print(f"Tradeoff plot saved to {tradeoff_plot}")
 
-    _ensure_top_row_csvs(rows, n_links, sweep_dir)
-    save_sweep_summary_csv(rows, sweep_dir)  # persist updated csv_path values
-    gif_path = save_top_control_interval_gif(rows, sweep_dir, n_links, scoring_metadata)
-    print(f"Animation saved to {gif_path}")
+    _ensure_top_row_csvs(rows, n_links, output_dir, force_deadline=force_deadline, verbose=verbose)
+    save_sweep_summary_csv(rows, output_dir)  # persist updated csv_path values
+    gif_path = save_top_control_interval_gif(rows, output_dir, n_links, scoring_metadata)
+    if verbose:
+        print(f"Animation saved to {gif_path}")
+    else:
+        print(f"Saved sweep artifacts under {output_dir}")
 
     recommended = scoring_metadata.get("recommended_row")
+    label = f" ({mode_label})" if mode_label else ""
     if recommended is not None:
         print(
-            f"Winner: {int(recommended['control_interval_ms'])} ms, "
+            f"Winner{label}: {int(recommended['control_interval_ms'])} ms, "
             f"H={int(recommended['horizon'])}, "
             f"mode={scoring_metadata['scoring_mode']}, "
             f"score={float(recommended['score']):.4f}"
         )
     else:
-        print("No scoreable row found.")
+        print(f"No scoreable row found{label}.")
 
     return scoring_metadata
+
+
+def analyze_control_interval_sweep(
+    n_links: int,
+    output_directory: Optional[Path] = None,
+    verbose: bool = True,
+) -> Optional[Dict[str, Any]]:
+    """Re-read the sweep CSV(s), apply scoring, and regenerate all reports and plots.
+
+    For n_links >= DUAL_MODE_MIN_LINKS, analyzes both feasible and nonfeasible CSVs
+    in separate subdirectories. Returns the feasible scoring metadata (or nonfeasible
+    if feasible has no winner).
+    """
+    sweep_dir = output_directory if output_directory is not None else get_control_interval_sweep_output_directory(n_links)
+    dual_mode = n_links >= DUAL_MODE_MIN_LINKS
+
+    if dual_mode:
+        feasible_csv = sweep_dir / "control_interval_sweep_summary_feasible.csv"
+        nonfeasible_csv = sweep_dir / "control_interval_sweep_summary_nonfeasible.csv"
+
+        if not feasible_csv.exists() and not nonfeasible_csv.exists():
+            # Fall back to legacy single CSV
+            legacy_csv = sweep_dir / "control_interval_sweep_summary.csv"
+            if legacy_csv.exists():
+                print(f"No dual-mode CSVs found, falling back to legacy single CSV.")
+                return _analyze_single_csv(legacy_csv, sweep_dir, n_links, verbose=verbose)
+            print(f"No sweep data found for {n_links} links. Run `make test{n_links}` first.")
+            return None
+
+        feasible_meta = None
+        nonfeasible_meta = None
+
+        if feasible_csv.exists():
+            print(f"\n── Analyzing feasible sweep ──")
+            feasible_dir = sweep_dir / "feasible"
+            feasible_meta = _analyze_single_csv(
+                feasible_csv, feasible_dir, n_links,
+                mode_label="feasible", force_deadline=True, verbose=verbose,
+            )
+
+        if nonfeasible_csv.exists():
+            print(f"\n── Analyzing nonfeasible sweep ──")
+            nonfeasible_dir = sweep_dir / "nonfeasible"
+            nonfeasible_meta = _analyze_single_csv(
+                nonfeasible_csv, nonfeasible_dir, n_links,
+                mode_label="nonfeasible", force_deadline=False, verbose=verbose,
+            )
+
+        # Return feasible metadata if it has a winner, otherwise nonfeasible
+        if feasible_meta and feasible_meta.get("recommended_row"):
+            return feasible_meta
+        return nonfeasible_meta
+    else:
+        summary_csv = sweep_dir / "control_interval_sweep_summary.csv"
+        if not summary_csv.exists():
+            print(f"No sweep summary found at {summary_csv}. Run `make test{n_links}` first.")
+            return None
+        return _analyze_single_csv(summary_csv, sweep_dir, n_links, verbose=verbose)
 
 
 # ---------------------------------------------------------------------------
 # Run-from-winner helpers
 # ---------------------------------------------------------------------------
 
-def get_best_sweep_parameters(n_links: int) -> Tuple[SimulationParams, Dict[str, Any]]:
-    """Read the sweep CSV and return (params_for_winner, winner_row)."""
-    sweep_dir = get_control_interval_sweep_output_directory(n_links)
-    summary_csv = sweep_dir / "control_interval_sweep_summary.csv"
-    if not summary_csv.exists():
-        raise FileNotFoundError(f"No sweep summary at {summary_csv}. Run `make test{n_links}` first.")
-
-    rows = load_sweep_summary_csv(summary_csv)
+def _load_and_score_csv(csv_path: Path, n_links: int) -> Optional[Dict[str, Any]]:
+    """Load a sweep CSV, enrich, score, and return metadata (or None)."""
+    if not csv_path.exists():
+        return None
+    rows = load_sweep_summary_csv(csv_path)
+    if not rows:
+        return None
     _enrich_sweep_rows(rows, n_links)
-    scoring_metadata = compute_control_interval_score(rows)
-    best = scoring_metadata.get("recommended_row")
-    if best is None:
-        raise RuntimeError(f"No scoreable row found in {summary_csv}.")
-
-    params = build_runtime_parameters(
-        n_links,
-        horizon_override=int(best["horizon"]),
-        control_interval_override_s=float(best["control_interval_s"]),
-    )
-    return params, best
+    return compute_control_interval_score(rows)
 
 
-def run_best_from_sweep(n_links: int, output_directory: Optional[Path] = None) -> None:
+def get_best_sweep_parameters(
+    n_links: int,
+    mode: str = "feasible",
+) -> Tuple[SimulationParams, Dict[str, Any]]:
+    """Read the sweep CSV and return (params_for_winner, winner_row).
+
+    For n_links >= DUAL_MODE_MIN_LINKS, ``mode`` selects which CSV to use:
+    "feasible" (deadline-enforced) or "nonfeasible" (unlimited time).
+    Falls back to the other mode if the preferred one has no winner, then
+    to the legacy single CSV.
+    """
+    sweep_dir = get_control_interval_sweep_output_directory(n_links)
+    dual_mode = n_links >= DUAL_MODE_MIN_LINKS
+
+    if dual_mode:
+        preferred = sweep_dir / f"control_interval_sweep_summary_{mode}.csv"
+        fallback_mode = "nonfeasible" if mode == "feasible" else "feasible"
+        fallback = sweep_dir / f"control_interval_sweep_summary_{fallback_mode}.csv"
+        legacy = sweep_dir / "control_interval_sweep_summary.csv"
+
+        for csv_path in [preferred, fallback, legacy]:
+            meta = _load_and_score_csv(csv_path, n_links)
+            if meta and meta.get("recommended_row"):
+                best = meta["recommended_row"]
+                params = build_runtime_parameters(
+                    n_links,
+                    horizon_override=int(best["horizon"]),
+                    control_interval_override_s=float(best["control_interval_s"]),
+                )
+                return params, best
+
+        raise FileNotFoundError(
+            f"No sweep data with a viable winner for {n_links} links. Run `make test{n_links}` first."
+        )
+    else:
+        summary_csv = sweep_dir / "control_interval_sweep_summary.csv"
+        if not summary_csv.exists():
+            raise FileNotFoundError(f"No sweep summary at {summary_csv}. Run `make test{n_links}` first.")
+
+        rows = load_sweep_summary_csv(summary_csv)
+        _enrich_sweep_rows(rows, n_links)
+        scoring_metadata = compute_control_interval_score(rows)
+        best = scoring_metadata.get("recommended_row")
+        if best is None:
+            raise RuntimeError(f"No scoreable row found in {summary_csv}.")
+
+        params = build_runtime_parameters(
+            n_links,
+            horizon_override=int(best["horizon"]),
+            control_interval_override_s=float(best["control_interval_s"]),
+        )
+        return params, best
+
+
+def run_best_from_sweep(
+    n_links: int,
+    output_directory: Optional[Path] = None,
+    mode: str = "feasible",
+    print_steps: bool = True,
+) -> None:
     """Run the sweep winner and save outputs to the given directory (or default)."""
-    params, best = get_best_sweep_parameters(n_links)
+    params, best = get_best_sweep_parameters(n_links, mode=mode)
     resolved_output_directory = output_directory if output_directory is not None else get_output_directory(params)
 
+    mode_str = best.get("mode", "")
+    mode_display = f" ({mode_str})" if mode_str else ""
     print(
-        f"Running sweep winner: {int(best['control_interval_ms'])} ms, "
+        f"Running sweep winner{mode_display}: {int(best['control_interval_ms'])} ms, "
         f"H={int(best['horizon'])}, score={float(best['score']):.4f}"
+    )
+
+    # Use the same deadline setting as the sweep that produced this winner
+    force_deadline = True if best.get("mode") == "feasible" else (
+        False if best.get("mode") == "nonfeasible" else None
     )
     execute_closed_loop(
         params=params,
         output_directory=resolved_output_directory,
         save_visuals=True,
         save_animation=True,
-        print_steps=True,
+        print_steps=print_steps,
         print_summary=True,
+        force_deadline=force_deadline,
     )

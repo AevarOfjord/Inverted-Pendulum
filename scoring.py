@@ -99,9 +99,15 @@ def get_no_scored_rows_message(scoring_metadata: Dict[str, Any]) -> str:
 
 def get_plot_title_suffix(scoring_metadata: Dict[str, Any]) -> str:
     """Return an optional plot title suffix."""
+    parts = []
+    mode_label = str(scoring_metadata.get("mode_label", "")).strip()
+    if mode_label:
+        parts.append(f"{mode_label} mode")
     if scoring_metadata.get("scoring_mode") == "no_viable_config":
-        return " (no config passed all gates)"
-    return ""
+        parts.append("no config passed all gates")
+    if not parts:
+        return ""
+    return " (" + "; ".join(parts) + ")"
 
 
 def compute_control_interval_score(rows: List[Dict[str, Any]]) -> Dict[str, Any]:

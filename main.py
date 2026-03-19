@@ -214,6 +214,22 @@ def parse_args() -> argparse.Namespace:
         help="Number of worker processes for --sweep-control-intervals (default: 1).",
     )
     parser.add_argument(
+        "--progress-style",
+        choices=("full", "compact"),
+        default="full",
+        help="Sweep progress display style for --sweep-control-intervals (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--compact-analysis",
+        action="store_true",
+        help="Reduce per-artifact chatter during --analyze-sweep-results.",
+    )
+    parser.add_argument(
+        "--quiet-run-steps",
+        action="store_true",
+        help="Suppress per-step logs during --run-best-from-sweep or a normal run.",
+    )
+    parser.add_argument(
         "--cross-system-plots",
         action="store_true",
         help="Generate cross-system comparison and scaling analysis plots from existing run data.",
@@ -255,7 +271,11 @@ if __name__ == "__main__":
     if arguments.prepare_runtime:
         prepare_runtime_assets(arguments.links)
     elif arguments.run_best_from_sweep:
-        run_best_from_sweep(arguments.links, output_directory=arguments.output_dir)
+        run_best_from_sweep(
+            arguments.links,
+            output_directory=arguments.output_dir,
+            print_steps=not arguments.quiet_run_steps,
+        )
     elif arguments.postprocess_only:
         postprocess_saved_csv(
             arguments.links,
@@ -268,6 +288,7 @@ if __name__ == "__main__":
         analyze_control_interval_sweep(
             n_links=arguments.links,
             output_directory=arguments.output_dir,
+            verbose=not arguments.compact_analysis,
         )
     elif arguments.sweep_control_intervals:
         sweep_control_intervals(
@@ -281,6 +302,7 @@ if __name__ == "__main__":
             workers=arguments.parallel_sweep,
             progress_total=arguments.progress_total,
             progress_offset=arguments.progress_offset,
+            progress_style=arguments.progress_style,
         )
     elif arguments.benchmark_timing:
         benchmark_solver_timing(

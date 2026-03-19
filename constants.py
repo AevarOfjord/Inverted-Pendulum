@@ -24,6 +24,13 @@ PHYSICS_DT_S: float = 0.001  # 1 ms → 1 kHz physics rate
 # convergence thresholds.  Configs below this are excluded from scoring.
 MIN_BALANCE_FRACTION: float = 0.5
 
+# ── Solver deadline enforcement ──────────────────────────────────────────
+# Safety margin subtracted from the control interval to set the solver's
+# wall-clock budget.  Leaves headroom for plant integration, logging, and
+# Python overhead.  The solver stops iterating when wall time exceeds
+# (t_step - DEADLINE_SAFETY_MARGIN_S).
+DEADLINE_SAFETY_MARGIN_S: float = 0.002  # 2 ms
+
 # Visualization-only track half-length — used to draw the physical track in
 # animations and plots.  This is NOT the OCP cart-position constraint; each
 # link count has its own `cart_position_limit` in template_model.py that the

@@ -47,6 +47,8 @@ class AcadosSolverWrapper:
         suppress_solver_output: bool,
         horizon_steps: int,
         export_directory: Path,
+        compiled_max_iter: int = 1,
+        deadline_s: float = 0.0,
     ) -> None:
         self._solver = solver
         self.reset_state_guess_each_step = reset_state_guess_each_step
@@ -54,12 +56,15 @@ class AcadosSolverWrapper:
         self.suppress_solver_output = suppress_solver_output
         self.N = horizon_steps
         self.export_directory = export_directory
+        self.compiled_max_iter = compiled_max_iter
+        self.deadline_s = deadline_s
 
         self.initialized_guess: bool = False
         self.last_successful_u: np.ndarray | None = None
         self.native_output_already_suppressed: bool = False
         self.runtime_phase_name: str | None = None
         self.runtime_phase_schedule: Dict[str, Dict[str, float]] = {}
+        self.deadline_terminated: bool = False
 
     def set(self, stage: int, field: str, value: Any) -> None:
         self._solver.set(stage, field, value)
@@ -379,6 +384,7 @@ def template_mpc(
     verbose: bool = True,
     cache_root: Optional[Path] = None,
     runtime_metadata_directory: Optional[Path] = None,
+    force_deadline: Optional[bool] = None,
 ) -> Any:
     """
     Configure an acados OCP solver for swing-up, transition, and balancing.
@@ -522,6 +528,12 @@ def template_mpc(
         suppress_solver_output=bool(getattr(params, "suppress_solver_output", False)),
         horizon_steps=horizon_steps,
         export_directory=export_directory,
+        compiled_max_iter=int(profile["nlp_solver_max_iter"]),
+        deadline_s=(
+            float(params.t_step) if force_deadline is True
+            else 0.0 if force_deadline is False
+            else float(params.t_step) if params.n_links <= 5 else 0.0
+        ),
     )
 
     _apply_runtime_solver_overrides(wrapper, params)

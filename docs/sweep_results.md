@@ -1,75 +1,97 @@
 # Sweep Results
 
-## Current Winners
+## Current Winners: Real-Time Feasible
 
-These rows are the current recommended winners from the live sweep CSVs under `data/tests/*/control_interval_sweep_summary.csv`.
+These rows are the current recommended winners from the live sweep CSVs. For 1-3 links, the same single-mode CSV is used. For 4-7 links, this table uses `control_interval_sweep_summary_feasible.csv`.
 
-<!-- WINNERS_TABLE_START -->
+<!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 100 ms | 15 | 1.50 | 2.700 | 0.332 | 0.601 | 0.694 | 0.800 | 30.0 | 0.150 |
-| 2 | 50 ms | 30 | 1.50 | 2.550 | 1.074 | 1.906 | 5.319 | 0.645 | 40.0 | 0.160 |
-| 3 | 50 ms | 30 | 1.50 | 2.350 | 2.010 | 3.500 | 5.955 | 0.639 | 45.5 | 0.143 |
-| 4 | 20 ms | 45 | 0.90 | 2.220 | 14.471 | 53.396 | 75.789 | 1.212 | 65.0 | 0.141 |
-| 5 | 30 ms | 35 | 1.05 | 2.370 | 17.834 | 67.375 | 163.746 | 1.327 | 79.9 | 0.300 |
+| 1 | 100 ms | 15 | 1.50 | 2.700 | 0.494 | 0.853 | 7.311 | 0.800 | 30.0 | 0.150 |
+| 2 | 50 ms | 30 | 1.50 | 2.550 | 1.158 | 2.020 | 7.647 | 0.645 | 40.0 | 0.160 |
+| 3 | 50 ms | 30 | 1.50 | 2.350 | 1.885 | 3.325 | 7.105 | 0.639 | 45.5 | 0.143 |
+| 4 | 50 ms | 20 | 1.00 | 2.250 | 6.505 | 23.108 | 33.506 | 1.070 | 60.5 | 0.137 |
+| 5 | 60 ms | 30 | 1.80 | 3.480 | 54.488 | 81.652 | 90.557 | 1.600 | 68.7 | 0.300 |
 | 6 | 60 ms | 40 | 2.40 | 3.360 | 580.139 | 1142.913 | 1456.867 | 1.741 | 85.6 | 0.200 |
 | 7 | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
-<!-- WINNERS_TABLE_END -->
+<!-- WINNERS_TABLE_FEASIBLE_END -->
+
+## Current Winners: Best Quality
+
+This table uses `control_interval_sweep_summary_nonfeasible.csv` for 4-7 links, so it shows the best control-quality result when deadline enforcement is disabled.
+
+<!-- WINNERS_TABLE_QUALITY_START -->
+| Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 100 ms | 15 | 1.50 | 2.700 | 0.494 | 0.853 | 7.311 | 0.800 | 30.0 | 0.150 |
+| 2 | 50 ms | 30 | 1.50 | 2.550 | 1.158 | 2.020 | 7.647 | 0.645 | 40.0 | 0.160 |
+| 3 | 50 ms | 30 | 1.50 | 2.350 | 1.885 | 3.325 | 7.105 | 0.639 | 45.5 | 0.143 |
+| 4 | 50 ms | 20 | 1.00 | 2.250 | 6.505 | 23.108 | 33.506 | 1.070 | 60.5 | 0.137 |
+| 5 | 60 ms | 30 | 1.80 | 3.480 | 54.488 | 81.652 | 90.557 | 1.600 | 68.7 | 0.300 |
+| 6 | 60 ms | 40 | 2.40 | 3.360 | 580.139 | 1142.913 | 1456.867 | 1.741 | 85.6 | 0.200 |
+| 7 | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
+<!-- WINNERS_TABLE_QUALITY_END -->
 
 ## What The Modes Mean
 
+- `feasible`
+  Deadline enforcement is enabled during the sweep run. This is the hardware-oriented table and the source used by `make updateN` when it exists.
+- `nonfeasible`
+  Deadline enforcement is disabled during the sweep run. This shows the best control result when the solver is allowed to spend as long as it needs.
 - `strict`
-  The winner is successful, converged, in-track, and `max_solve_ms < control_interval_ms`.
-- `relaxed_max_solve`
-  No strict-feasible row existed, so ranking fell back to successful converged in-track rows even though they miss the deadline.
-- `relaxed_max_solve_and_track`
-  Even the in-track fallback was empty, so ranking fell back to successful converged rows regardless of deadline or track excursion.
+  The scorer found at least one row that passed all hard gates: successful run, finite convergence time, in-track motion, and sufficient balance fraction.
+- `no_viable_config`
+  No row passed those gates, so the report is diagnostic only and should not be used as a deployment default.
 
-These labels matter. A 7-link fallback winner is still useful for comparison and visualization, but it is not a hardware-ready default.
+The feasible/nonfeasible distinction is about how the simulation was run. The scoring mode is about whether any row survived the hard feasibility gates afterward.
 
 ## Coverage By Link Count
 
-This is the current shape of the search space across the 150 combinations per link count.
+This is the current shape of the search space. Links 1-3 contribute one 150-row sweep each; links 4-7 contribute separate feasible and non-feasible sweeps.
 
 <!-- COVERAGE_TABLE_START -->
-| Links | Successful | Real-time safe | Converged | Strict-feasible |
-| ---: | ---: | ---: | ---: | ---: |
-| 1 | 146 | 138 | 132 | 75 |
-| 2 | 126 | 114 | 111 | 68 |
-| 3 | 28 | 24 | 27 | 22 |
-| 4 | 63 | 3 | 54 | 49 |
-| 5 | 22 | 0 | 7 | 6 |
-| 6 | 5 | 0 | 5 | 4 |
-| 7 | 2 | 0 | 2 | 2 |
+| Links | Mode | Successful | Real-time safe | Converged | Strict-feasible |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 1 | — | 103 | 96 | 103 | 70 |
+| 2 | — | 94 | 87 | 94 | 67 |
+| 3 | — | 26 | 21 | 26 | 22 |
+| 4 | legacy | 64 | 9 | 64 | 37 |
+| 5 | legacy | 6 | 0 | 6 | 2 |
+| 6 | legacy | 5 | 0 | 5 | 4 |
+| 7 | legacy | 2 | 0 | 2 | 2 |
 <!-- COVERAGE_TABLE_END -->
 
 ## Practical Takeaways
 
 ### 1 to 3 links
 
-The low-link systems behave like a normal real-time MPC tuning problem:
+The low-link systems remain a conventional real-time MPC tuning problem:
 
-- plenty of strict-feasible rows (75, 68, 22 respectively)
-- SQP_RTI stays well under the control interval (P95 solve < 4 ms against 50-100 ms deadlines)
-- ranking is mostly a tradeoff between convergence time and P95 solve time
+- single-mode sweep only
+- broad feasible region
+- solver latency is small relative to the tested control intervals
 
-### 4 links
+### 4 and 5 links
 
-The 4-link case is still `strict` with 49 strict-feasible rows. The winner at `20 ms, H=45` achieves fast convergence (2.22 s) but the P95 solve time (53 ms) is close to the deadline.
+These are the first systems where dual-mode sweeps are useful:
 
-### 5 links
-
-5 links has 6 strict-feasible rows. The winner at `30 ms, H=35` converges in 2.37 s, but with P95 solve times around 67 ms against a 30 ms deadline — not real-time safe by the P95 measure.
+- feasible mode highlights what still fits inside a realistic wall-clock budget
+- nonfeasible mode exposes whether better convergence is available if you relax that budget
+- the gap between the two tables is the clearest measure of solver pressure
 
 ### 6 and 7 links
 
-These are the hardest cases. 6 links has 4 strict-feasible rows and 7 links has 2. Both winners use `60 ms` intervals with P95 solve times exceeding 1 second — convergence works, but real-time deployment is not feasible on the current solver/hardware stack.
+These are dominated by solver cost:
+
+- feasible sweeps may produce few or no deployable winners depending on the current solver profile and hardware
+- nonfeasible sweeps remain useful for understanding whether the controller design is fundamentally capable when time budget is removed
+- if the feasible table stays empty, the next lever is solver/runtime work, not just retuning horizon and interval
 
 ## Current Pattern
 
-- Winning horizon sits around 30-45 steps across most link counts.
-- Winning control interval is 50-100 ms for 1-3 links, drops to 20-30 ms for 4-5 links (more frequent updates help), then rises to 60 ms for 6-7 links (the solver needs the time).
-- The main bottleneck after 4 links is not average solve time, but worst-case solve spikes and physical track usage.
+- Winning horizons still cluster in the same broad range, but the dual-mode split makes the latency-versus-quality tradeoff explicit for 4-7 links.
+- For higher link counts, the main bottleneck is solver wall-clock cost rather than lack of controller authority.
+- Coverage rows marked `legacy` mean only the old single CSV exists for that link count; rerun `make testN` to generate the new feasible/nonfeasible pair.
 
 ## Rebuild The Results
 
@@ -85,7 +107,7 @@ For one link count:
 make results7
 ```
 
-The generated markdown reports under `data/tests/*/control_interval_sweep_summary.md` are the detailed machine-generated companions to this summary.
+The generated markdown reports under `data/tests/*/feasible/control_interval_sweep_summary.md` and `data/tests/*/nonfeasible/control_interval_sweep_summary.md` are the detailed machine-generated companions to this summary for dual-mode sweeps.
 
 ## Related Docs
 

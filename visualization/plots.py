@@ -716,7 +716,7 @@ def save_visual_outputs(
         summary_plot_path = output_directory / "summary_plots.png"
         summary_figure.savefig(summary_plot_path, dpi=PLOT_DPI)
         if not quiet:
-            print(f"Saved summary plots to {summary_plot_path}")
+            print(f"Saved summary plots to {summary_plot_path}\n")
     except Exception as exc:
         logger.warning("Failed to save summary plots: %s", exc)
 
@@ -725,7 +725,7 @@ def save_visual_outputs(
         timing_plot_path = output_directory / "solver_timing.png"
         timing_figure.savefig(timing_plot_path, dpi=PLOT_DPI)
         if not quiet:
-            print(f"Saved solver timing plot to {timing_plot_path}")
+            print(f"Saved solver timing plot to {timing_plot_path}\n")
     except Exception as exc:
         logger.warning("Failed to save timing plot: %s", exc)
 
@@ -771,7 +771,7 @@ def save_visual_outputs(
         gif_path = output_directory / params.gif_filename
         animation_object.save(str(gif_path), writer=pillow_writer)
         if not quiet:
-            print(f"2D animation saved to {gif_path}")
+            print(f"2D animation saved to {gif_path}\n")
     except Exception as exc:
         if not quiet:
             print(f"2D GIF export failed: {exc}")
@@ -785,7 +785,7 @@ def save_visual_outputs(
         gif_3d_path = output_directory / gif_3d_name
         anim_3d.save(str(gif_3d_path), writer=animation.PillowWriter(fps=fps))
         if not quiet:
-            print(f"3D animation saved to {gif_3d_path}")
+            print(f"3D animation saved to {gif_3d_path}\n")
     except Exception as exc:
         if not quiet:
             print(f"3D GIF export failed: {exc}")

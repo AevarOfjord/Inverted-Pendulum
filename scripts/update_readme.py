@@ -1,7 +1,7 @@
 """Auto-generates Documentation tables (README.md, sweep_results.md) from sweep CSVs."""
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 import sys
 
@@ -11,12 +11,14 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from io_csv import load_sweep_summary_csv
 from scoring import compute_control_interval_score
 
+DUAL_MODE_MIN_LINKS = 4
+
+
 def _read_all_sweeps() -> dict[int, list[dict[str, Any]]]:
-    """Load sweep summary CSV rows for every available link count."""
+    """Load the single-mode sweep CSV for every available link count."""
     data_dir = PROJECT_ROOT / "data" / "tests"
     sweeps = {}
     for link_count in range(1, 8):
-        # Look for e.g. "1 Pendulum", "2 Pendulums", etc.
         folder_name = f"{link_count} Pendulum{'s' if link_count > 1 else ''}"
         csv_path = data_dir / folder_name / "control_interval_sweep_summary.csv"
         if csv_path.exists():
@@ -26,43 +28,52 @@ def _read_all_sweeps() -> dict[int, list[dict[str, Any]]]:
                 print(f"Warning: could not load sweep {link_count}: {exc}")
     return sweeps
 
+
+def _read_dual_mode_sweeps() -> dict[int, dict[str, list[dict[str, Any]]]]:
+    """Load feasible and nonfeasible CSVs for dual-mode link counts (>= DUAL_MODE_MIN_LINKS).
+
+    Returns {link_count: {"feasible": rows, "nonfeasible": rows}}.
+    """
+    data_dir = PROJECT_ROOT / "data" / "tests"
+    dual = {}
+    for link_count in range(DUAL_MODE_MIN_LINKS, 8):
+        folder_name = f"{link_count} Pendulum{'s' if link_count > 1 else ''}"
+        folder = data_dir / folder_name
+        modes = {}
+        for mode in ["feasible", "nonfeasible"]:
+            csv_path = folder / f"control_interval_sweep_summary_{mode}.csv"
+            if csv_path.exists():
+                try:
+                    modes[mode] = load_sweep_summary_csv(csv_path)
+                except Exception as exc:
+                    print(f"Warning: could not load {mode} sweep {link_count}: {exc}")
+        if modes:
+            dual[link_count] = modes
+    return dual
+
+
 def _get_solver_profile(link_count: int) -> str:
     """Return the architecture string used for the given link count."""
     return "SQP_RTI" if link_count <= 3 else "SQP"
 
-def _format_winner_note(link_count: int, scoring_mode: str) -> str:
-    """Provide a human-readable note explaining the score mode context."""
-    if scoring_mode == "strict":
-        if link_count <= 2:
-            return "Converged with sustained balance and wide real-time margin"
-        elif link_count <= 4:
-            return "Converged with sustained balance"
-        else:
-            return "Converged with sustained balance, challenging solve times"
-    return "No viable config found"
+
+def _get_winner(rows: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """Score rows and return the recommended winner, or None."""
+    if not rows:
+        return None
+    scoring = compute_control_interval_score(rows)
+    return scoring.get("recommended_row")
 
 
-def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
-    """Generate the 'Current Recommended Winners' markdown table for README.md."""
-    lines = [
-        "| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |",
-        "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
-    ]
-    for link_count in sorted(sweeps.keys()):
-        rows = sweeps[link_count]
-        if not rows:
-            continue
-        scoring = compute_control_interval_score(rows)
-        winner = scoring.get("recommended_row")
-        if not winner:
-            continue
+def _format_winner_row(link_count: int, winner: dict[str, Any], include_solver: bool = True) -> str:
+    """Format one winner row for a markdown table."""
+    solver = _get_solver_profile(link_count)
+    ci_ms = int(winner["control_interval_ms"])
+    h = int(winner["horizon"])
+    h_time = float(winner.get("horizon_time_s", ci_ms * h / 1000.0))
 
-        solver = _get_solver_profile(link_count)
-        ci_ms = int(winner["control_interval_ms"])
-        h = int(winner["horizon"])
-        h_time = float(winner.get("horizon_time_s", ci_ms * h / 1000.0))
-
-        lines.append(
+    if include_solver:
+        return (
             f"| {link_count} | {solver} | {ci_ms} ms | {h} | {h_time:.2f} | "
             f"{float(winner['convergence_time_s']):.3f} | "
             f"{float(winner['avg_solve_ms']):.3f} | "
@@ -72,63 +83,103 @@ def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> st
             f"{float(winner.get('peak_force_N', float('nan'))):.1f} | "
             f"{float(winner.get('score', float('nan'))):.3f} |"
         )
-    return "\n".join(lines)
+    return (
+        f"| {link_count} | {ci_ms} ms | {h} | {h_time:.2f} | "
+        f"{float(winner['convergence_time_s']):.3f} | "
+        f"{float(winner['avg_solve_ms']):.3f} | "
+        f"{float(winner.get('p95_solve_ms', float('nan'))):.3f} | "
+        f"{float(winner.get('max_solve_ms', float('nan'))):.3f} | "
+        f"{float(winner.get('max_cart_excursion_m', float('nan'))):.3f} | "
+        f"{float(winner.get('peak_force_N', float('nan'))):.1f} | "
+        f"{float(winner.get('score', float('nan'))):.3f} |"
+    )
 
 
-def generate_docs_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
-    """Generate the 'Current Winners' markdown table for docs/sweep_results.md."""
-    lines = [
-        "| Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |",
+def _build_winners_table(
+    single_sweeps: dict[int, list[dict[str, Any]]],
+    dual_sweeps: dict[int, dict[str, list[dict[str, Any]]]],
+    mode: str,
+    include_solver: bool = True,
+) -> str:
+    """Build a winners table using single-mode for 1-3 links and dual-mode for 4-7.
+
+    ``mode`` is "feasible" or "nonfeasible" and selects which dual CSV to use.
+    """
+    header_cols = (
+        "| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |"
+        if include_solver else
+        "| Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |"
+    )
+    sep_cols = (
+        "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
+        if include_solver else
         "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
-    ]
-    for link_count in sorted(sweeps.keys()):
-        rows = sweeps[link_count]
-        if not rows:
-            continue
-        scoring = compute_control_interval_score(rows)
-        winner = scoring.get("recommended_row")
-        if not winner:
-            continue
+    )
+    lines = [header_cols, sep_cols]
 
-        ci_ms = int(winner["control_interval_ms"])
-        h = int(winner["horizon"])
-        h_time = float(winner.get("horizon_time_s", ci_ms * h / 1000.0))
+    for link_count in range(1, 8):
+        if link_count < DUAL_MODE_MIN_LINKS:
+            rows = single_sweeps.get(link_count)
+            if not rows:
+                continue
+            winner = _get_winner(rows)
+        else:
+            dual = dual_sweeps.get(link_count, {})
+            rows = dual.get(mode)
+            if rows:
+                winner = _get_winner(rows)
+            else:
+                # Fall back to single-mode CSV
+                rows = single_sweeps.get(link_count)
+                winner = _get_winner(rows) if rows else None
 
-        lines.append(
-            f"| {link_count} | {ci_ms} ms | {h} | {h_time:.2f} | "
-            f"{float(winner['convergence_time_s']):.3f} | "
-            f"{float(winner['avg_solve_ms']):.3f} | "
-            f"{float(winner.get('p95_solve_ms', float('nan'))):.3f} | "
-            f"{float(winner.get('max_solve_ms', float('nan'))):.3f} | "
-            f"{float(winner.get('max_cart_excursion_m', float('nan'))):.3f} | "
-            f"{float(winner.get('peak_force_N', float('nan'))):.1f} | "
-            f"{float(winner.get('score', float('nan'))):.3f} |"
-        )
+        if winner:
+            lines.append(_format_winner_row(link_count, winner, include_solver=include_solver))
+
     return "\n".join(lines)
 
 
-def generate_coverage_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
+def generate_coverage_table(
+    single_sweeps: dict[int, list[dict[str, Any]]],
+    dual_sweeps: dict[int, dict[str, list[dict[str, Any]]]],
+) -> str:
     """Generate the 'Coverage By Link Count' markdown table for docs/sweep_results.md."""
     lines = [
-        "| Links | Successful | Real-time safe | Converged | Strict-feasible |",
-        "| ---: | ---: | ---: | ---: | ---: |"
+        "| Links | Mode | Successful | Real-time safe | Converged | Strict-feasible |",
+        "| ---: | --- | ---: | ---: | ---: | ---: |"
     ]
-    for link_count in sorted(sweeps.keys()):
-        rows = sweeps[link_count]
-        if not rows:
-            continue
+    for link_count in range(1, 8):
+        if link_count < DUAL_MODE_MIN_LINKS:
+            rows = single_sweeps.get(link_count)
+            if not rows:
+                continue
+            _add_coverage_row(lines, link_count, rows, "—")
+        else:
+            dual = dual_sweeps.get(link_count, {})
+            for mode_name in ["feasible", "nonfeasible"]:
+                rows = dual.get(mode_name)
+                if rows:
+                    _add_coverage_row(lines, link_count, rows, mode_name)
+            if not dual:
+                rows = single_sweeps.get(link_count)
+                if rows:
+                    _add_coverage_row(lines, link_count, rows, "legacy")
 
-        successful = sum(1 for row in rows if row.get("status") == "success")
-        safe = sum(1 for row in rows if row.get("status") == "success" and int(row.get("real_time_safe", 0)) == 1)
-        converged = sum(1 for row in rows if row.get("status") == "success" and int(row.get("converged", 0)) == 1)
-
-        scoring = compute_control_interval_score(rows)
-        strict = scoring.get("strict_candidate_count", 0)
-        
-        lines.append(
-            f"| {link_count} | {successful} | {safe} | {converged} | {strict} |"
-        )
     return "\n".join(lines)
+
+
+def _add_coverage_row(
+    lines: list[str],
+    link_count: int,
+    rows: list[dict[str, Any]],
+    mode_label: str,
+) -> None:
+    successful = sum(1 for row in rows if row.get("status") == "success")
+    safe = sum(1 for row in rows if row.get("status") == "success" and int(row.get("real_time_safe", 0)) == 1)
+    converged = sum(1 for row in rows if row.get("status") == "success" and int(row.get("converged", 0)) == 1)
+    scoring = compute_control_interval_score(rows)
+    strict = scoring.get("strict_candidate_count", 0)
+    lines.append(f"| {link_count} | {mode_label} | {successful} | {safe} | {converged} | {strict} |")
 
 
 def _patch_markdown_file(path: Path, table_name: str, new_content: str) -> None:
@@ -154,22 +205,34 @@ def _patch_markdown_file(path: Path, table_name: str, new_content: str) -> None:
 
 
 def main() -> None:
-    sweeps = _read_all_sweeps()
-    if not sweeps:
+    single_sweeps = _read_all_sweeps()
+    dual_sweeps = _read_dual_mode_sweeps()
+
+    if not single_sweeps and not dual_sweeps:
         print("No sweep data found. Have you run any sweeps yet?")
         return
 
-    print(f"Loaded sweep data for {len(sweeps)} link counts.")
+    total_loaded = len(single_sweeps) + len(dual_sweeps)
+    print(f"Loaded sweep data for {total_loaded} link count(s).")
 
     readme_path = PROJECT_ROOT / "README.md"
-    readme_winners = generate_readme_winners_table(sweeps)
-    _patch_markdown_file(readme_path, "WINNERS_TABLE", readme_winners)
 
+    # Feasible table (real-time safe, hardware-deployable)
+    feasible_table = _build_winners_table(single_sweeps, dual_sweeps, mode="feasible", include_solver=True)
+    _patch_markdown_file(readme_path, "WINNERS_TABLE_FEASIBLE", feasible_table)
+
+    # Quality table (best convergence, unlimited compute)
+    quality_table = _build_winners_table(single_sweeps, dual_sweeps, mode="nonfeasible", include_solver=True)
+    _patch_markdown_file(readme_path, "WINNERS_TABLE_QUALITY", quality_table)
+
+    # docs/sweep_results.md
     sweep_results_path = PROJECT_ROOT / "docs" / "sweep_results.md"
-    docs_winners = generate_docs_winners_table(sweeps)
-    _patch_markdown_file(sweep_results_path, "WINNERS_TABLE", docs_winners)
+    docs_feasible = _build_winners_table(single_sweeps, dual_sweeps, mode="feasible", include_solver=False)
+    _patch_markdown_file(sweep_results_path, "WINNERS_TABLE_FEASIBLE", docs_feasible)
+    docs_quality = _build_winners_table(single_sweeps, dual_sweeps, mode="nonfeasible", include_solver=False)
+    _patch_markdown_file(sweep_results_path, "WINNERS_TABLE_QUALITY", docs_quality)
 
-    coverage = generate_coverage_table(sweeps)
+    coverage = generate_coverage_table(single_sweeps, dual_sweeps)
     _patch_markdown_file(sweep_results_path, "COVERAGE_TABLE", coverage)
     print("Documentation updated successfully.")
 
