@@ -76,7 +76,7 @@ def _sort_key(row: Dict[str, Any]) -> Tuple[float, float, float]:
     return (
         _float(row.get("score")),
         _float(row.get("convergence_time_s")),
-        _float(row.get("p95_deadline_ratio")),
+        _float(row.get("p95_solve_ms")),
     )
 
 
@@ -158,13 +158,13 @@ def plot_control_interval_sweep_landscape(
     add_figure_header(
         figure,
         f"Sweep Landscape — {_pendulum_label(n_links)}",
-        f"Full-grid view of score, convergence, deadline pressure, and failure structure{get_plot_title_suffix(scoring_metadata)}.",
+        f"Full-grid view of score, convergence, P95 solve time, and failure structure{get_plot_title_suffix(scoring_metadata)}.",
         layout="default",
     )
 
     score_grid, intervals, horizons = _build_metric_grid(rows, "score")
     conv_grid, _, _ = _build_metric_grid(rows, "convergence_time_s")
-    deadline_grid, _, _ = _build_metric_grid(rows, "p95_deadline_ratio")
+    deadline_grid, _, _ = _build_metric_grid(rows, "p95_solve_ms")
 
     category_grid = np.full_like(score_grid, np.nan)
     category_labels = [
@@ -199,7 +199,7 @@ def plot_control_interval_sweep_landscape(
     heatmaps = [
         (axes[0], score_grid, "Score", "viridis_r"),
         (axes[1], conv_grid, "Convergence Time [s]", "YlGnBu_r"),
-        (axes[2], deadline_grid, "P95 Deadline Ratio", "magma_r"),
+        (axes[2], deadline_grid, "P95 Solve Time [ms]", "magma_r"),
     ]
     for axis, grid, title, cmap_name in heatmaps:
         grid_masked = np.ma.masked_invalid(grid)
@@ -244,7 +244,7 @@ def plot_control_interval_sweep_tradeoffs(
     add_figure_header(
         figure,
         f"Tradeoff Map — {_pendulum_label(n_links)}",
-        "All converged runs: convergence time versus latency pressure, with cart usage encoded in marker size.",
+        "All converged runs: convergence time versus P95 solve time, with cart displacement encoded in marker size.",
         layout="compact",
     )
     style_axis(axis, grid_axis="both")
@@ -254,10 +254,10 @@ def plot_control_interval_sweep_tradeoffs(
         grouped.setdefault(_row_mode(row), []).append(row)
 
     for mode, grouped_rows in grouped.items():
-        sizes = [90 + 160 * max(0.0, _float(row.get("max_cart_utilization"))) for row in grouped_rows]
+        sizes = [90 + 160 * min(2.0, max(0.0, _float(row.get("max_cart_excursion_m")))) for row in grouped_rows]
         axis.scatter(
             [_float(row.get("convergence_time_s")) for row in grouped_rows],
-            [_float(row.get("p95_deadline_ratio")) for row in grouped_rows],
+            [_float(row.get("p95_solve_ms")) for row in grouped_rows],
             s=sizes,
             color=status_color(mode),
             alpha=0.72,
@@ -270,7 +270,7 @@ def plot_control_interval_sweep_tradeoffs(
     if recommended_row is not None:
         axis.scatter(
             [_float(recommended_row.get("convergence_time_s"))],
-            [_float(recommended_row.get("p95_deadline_ratio"))],
+            [_float(recommended_row.get("p95_solve_ms"))],
             marker="*",
             s=260,
             color=color("gold"),
@@ -283,16 +283,15 @@ def plot_control_interval_sweep_tradeoffs(
     for row in sorted(get_top_rows(rows, limit=5), key=_sort_key):
         axis.annotate(
             _candidate_label(row),
-            (_float(row.get("convergence_time_s")), _float(row.get("p95_deadline_ratio"))),
+            (_float(row.get("convergence_time_s")), _float(row.get("p95_solve_ms"))),
             xytext=(6, 4),
             textcoords="offset points",
             fontsize=8,
             color=color("text"),
         )
 
-    axis.axhline(1.0, color=color("critical"), linestyle="--", linewidth=1.1)
     axis.set_xlabel("Convergence time [s]")
-    axis.set_ylabel("P95 deadline ratio")
+    axis.set_ylabel("P95 solve time [ms]")
     axis.legend(loc="upper right", ncol=2)
     reserve_header_space(figure, layout="compact")
     figure.savefig(plot_path, dpi=PLOT_DPI)
@@ -329,9 +328,9 @@ def plot_top10_metrics_vs_horizon(
             "formatter": lambda value: format_seconds(value, 2),
         },
         {
-            "title": "First Balance [s]",
-            "value": lambda row: _float(row.get("first_balance_time_s")),
-            "formatter": lambda value: format_seconds(value, 2),
+            "title": "Avg Solve [ms]",
+            "value": lambda row: _float(row.get("avg_solve_ms")),
+            "formatter": lambda value: format_milliseconds(value, 1),
         },
         {
             "title": "P95 Solve [ms]",
@@ -339,17 +338,17 @@ def plot_top10_metrics_vs_horizon(
             "formatter": lambda value: format_milliseconds(value, 1),
         },
         {
-            "title": "P95 Slack [ms]",
-            "value": _p95_slack_ms,
+            "title": "Max Solve [ms]",
+            "value": lambda row: _float(row.get("max_solve_ms")),
             "formatter": lambda value: format_milliseconds(value, 1),
         },
         {
-            "title": "Peak Cart [m]",
+            "title": "Cart Max [m]",
             "value": lambda row: _float(row.get("max_cart_excursion_m")),
             "formatter": lambda value: f"{value:.3f} m",
         },
         {
-            "title": "Peak Force [N]",
+            "title": "Force Max [N]",
             "value": lambda row: _float(row.get("peak_force_N")),
             "formatter": lambda value: f"{value:.1f} N",
         },
@@ -361,10 +360,7 @@ def plot_top10_metrics_vs_horizon(
         finite_values = np.where(np.isfinite(values))[0]
         best_index = None
         if finite_values.size:
-            if spec["title"] == "P95 Slack [ms]":
-                best_index = int(finite_values[np.argmax(values[finite_values])])
-            else:
-                best_index = int(finite_values[np.argmin(values[finite_values])])
+            best_index = int(finite_values[np.argmin(values[finite_values])])
 
         for index, (y_pos, row, value) in enumerate(zip(y_positions, top_rows, values)):
             if not np.isfinite(value):
@@ -420,11 +416,7 @@ def plot_top10_metrics_vs_horizon(
         axis.invert_yaxis()
         if finite_values.size:
             max_value = float(np.nanmax(values[finite_values]))
-            min_value = float(np.nanmin(values[finite_values]))
-            if spec["title"] == "P95 Slack [ms]":
-                axis.set_xlim(left=min(0.0, min_value * 1.05), right=max_value * 1.28 if max_value > 0.0 else 1.0)
-            else:
-                axis.set_xlim(left=0.0, right=max_value * 1.28 if max_value > 0.0 else 1.0)
+            axis.set_xlim(left=0.0, right=max_value * 1.28 if max_value > 0.0 else 1.0)
 
     axes_flat[0].set_yticks(y_positions)
     axes_flat[0].set_yticklabels(labels)
@@ -470,20 +462,22 @@ def plot_top10_summary(
     # Winner card
     card_axis.axis("off")
     card_axis.text(0.0, 0.95, "Recommended Configuration", fontsize=12, fontweight="bold", color=color("text"), va="top")
+    ci_ms = _float(recommended_row.get("control_interval_ms"))
+    h = _int(recommended_row.get("horizon"))
+    h_time = ci_ms * h / 1000.0
     card_axis.text(
         0.0,
         0.80,
         "\n".join([
             _candidate_label(recommended_row),
-            f"mode: {_row_mode(recommended_row)}",
-            f"score: {_float(recommended_row.get('score')):.3f}",
+            f"interval: {ci_ms:.0f} ms  |  horizon: {h}  |  {h_time:.2f} s",
             f"conv: {_float(recommended_row.get('convergence_time_s')):.3f} s",
-            f"first balance: {_float(recommended_row.get('first_balance_time_s')):.3f} s",
+            f"avg solve: {_float(recommended_row.get('avg_solve_ms')):.3f} ms",
             f"p95 solve: {_float(recommended_row.get('p95_solve_ms')):.1f} ms",
-            f"p95 slack: {_p95_slack_ms(recommended_row):.1f} ms",
-            f"peak cart: {_float(recommended_row.get('max_cart_excursion_m')):.3f} m",
-            f"peak force: {_float(recommended_row.get('peak_force_N')):.1f} N",
-            f"retry rate: {_float(recommended_row.get('retry_rate')):.3f}",
+            f"max solve: {_float(recommended_row.get('max_solve_ms')):.1f} ms",
+            f"cart max: {_float(recommended_row.get('max_cart_excursion_m')):.3f} m",
+            f"force max: {_float(recommended_row.get('peak_force_N')):.1f} N",
+            f"score: {_float(recommended_row.get('score')):.3f}",
         ]),
         fontsize=10.5,
         color=color("text"),
@@ -499,15 +493,16 @@ def plot_top10_summary(
         [
             str(index + 1),
             _candidate_label(row),
-            f"{_float(row.get('score')):.3f}",
+            f"{_float(row.get('avg_solve_ms')):.1f}",
             f"{_float(row.get('p95_solve_ms')):.1f}",
             f"{_float(row.get('max_cart_excursion_m')):.3f}",
+            f"{_float(row.get('score')):.3f}",
         ]
         for index, row in enumerate(top_rows[:6])
     ]
     table = table_axis.table(
         cellText=cell_text,
-        colLabels=["Rank", "Candidate", "Score", "P95 [ms]", "Peak Cart [m]"],
+        colLabels=["Rank", "Candidate", "Avg [ms]", "P95 [ms]", "Cart Max [m]", "Score"],
         loc="center",
         cellLoc="center",
         colLoc="center",
@@ -527,23 +522,22 @@ def plot_top10_summary(
     for row in top_rows:
         scatter_axis.scatter(
             _float(row.get("convergence_time_s")),
-            _float(row.get("p95_deadline_ratio")),
+            _float(row.get("p95_solve_ms")),
             s=110 if _int(row.get("is_recommended")) == 1 else 80,
             marker="*" if _int(row.get("is_recommended")) == 1 else "o",
             color=status_color(_row_mode(row)),
             edgecolor=color("panel"),
             linewidth=1.0,
         )
-        scatter_axis.annotate(_candidate_label(row), (_float(row.get("convergence_time_s")), _float(row.get("p95_deadline_ratio"))), xytext=(6, 4), textcoords="offset points", fontsize=8)
-    scatter_axis.axhline(1.0, color=color("critical"), linestyle="--", linewidth=1.0)
+        scatter_axis.annotate(_candidate_label(row), (_float(row.get("convergence_time_s")), _float(row.get("p95_solve_ms"))), xytext=(6, 4), textcoords="offset points", fontsize=8)
     scatter_axis.set_xlabel("Convergence time [s]")
-    scatter_axis.set_ylabel("P95 deadline ratio")
+    scatter_axis.set_ylabel("P95 solve [ms]")
 
     # Delta to winner
     style_axis(delta_axis, grid_axis="x")
     delta_axis.set_title("Delta to Winner", loc="left")
     comparison_rows = top_rows[1:6]
-    metrics = ["convergence_time_s", "p95_deadline_ratio", "max_cart_utilization"]
+    metrics = ["convergence_time_s", "p95_solve_ms", "max_cart_excursion_m"]
     metric_colors = [color("nominal"), color("warning"), color("indigo")]
     y_positions = np.arange(len(comparison_rows))
     delta_axis.axvline(0.0, color=color("threshold"), linestyle="--", linewidth=1.0)

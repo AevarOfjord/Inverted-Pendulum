@@ -5,15 +5,15 @@
 These rows are the current recommended winners from the live sweep CSVs under `data/tests/*/control_interval_sweep_summary.csv`.
 
 <!-- WINNERS_TABLE_START -->
-| Links | Winner | Mode | Score | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate |
-| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | `100 ms`, `H=15` | `strict` | 0.150 | 2.700 | 0.332 | 0.006 | 1.000 | 0.000 |
-| 2 | `50 ms`, `H=30` | `strict` | 0.160 | 2.550 | 1.074 | 0.038 | 0.645 | 0.000 |
-| 3 | `50 ms`, `H=30` | `strict` | 0.143 | 2.350 | 2.010 | 0.070 | 0.533 | 0.000 |
-| 4 | `20 ms`, `H=45` | `strict` | 0.141 | 2.220 | 14.471 | 2.670 | 0.865 | 0.000 |
-| 5 | `30 ms`, `H=35` | `strict` | 0.300 | 2.370 | 17.834 | 2.246 | 0.830 | 0.000 |
-| 6 | `60 ms`, `H=40` | `strict` | 0.200 | 3.360 | 580.139 | 19.049 | 0.967 | 0.000 |
-| 7 | `60 ms`, `H=35` | `strict` | 0.300 | 3.660 | 577.823 | 21.279 | 0.904 | 0.000 |
+| Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 100 ms | 15 | 1.50 | 2.700 | 0.332 | 0.601 | 0.694 | 0.800 | 30.0 | 0.150 |
+| 2 | 50 ms | 30 | 1.50 | 2.550 | 1.074 | 1.906 | 5.319 | 0.645 | 40.0 | 0.160 |
+| 3 | 50 ms | 30 | 1.50 | 2.350 | 2.010 | 3.500 | 5.955 | 0.639 | 45.5 | 0.143 |
+| 4 | 20 ms | 45 | 0.90 | 2.220 | 14.471 | 53.396 | 75.789 | 1.212 | 65.0 | 0.141 |
+| 5 | 30 ms | 35 | 1.05 | 2.370 | 17.834 | 67.375 | 163.746 | 1.327 | 79.9 | 0.300 |
+| 6 | 60 ms | 40 | 2.40 | 3.360 | 580.139 | 1142.913 | 1456.867 | 1.741 | 85.6 | 0.200 |
+| 7 | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
 <!-- WINNERS_TABLE_END -->
 
 ## What The Modes Mean
@@ -47,28 +47,28 @@ This is the current shape of the search space across the 150 combinations per li
 
 ### 1 to 3 links
 
-The low-link systems still behave like a normal real-time MPC tuning problem:
+The low-link systems behave like a normal real-time MPC tuning problem:
 
-- plenty of strict-feasible rows
-- SQP_RTI stays well under the control interval
-- ranking is mostly a tradeoff between convergence time and p95 latency
+- plenty of strict-feasible rows (75, 68, 22 respectively)
+- SQP_RTI stays well under the control interval (P95 solve < 4 ms against 50-100 ms deadlines)
+- ranking is mostly a tradeoff between convergence time and P95 solve time
 
 ### 4 links
 
-The 4-link case is still `strict`, but only barely. There is only one strict-feasible row in the current sweep, which is why the winner ends up at `100 ms`, `H=10` even though its solver latency is much higher than the 1 to 3 link cases.
+The 4-link case is still `strict` with 49 strict-feasible rows. The winner at `20 ms, H=45` achieves fast convergence (2.22 s) but the P95 solve time (53 ms) is close to the deadline.
 
-### 5 and 6 links
+### 5 links
 
-These are the first cases where the scoreable set disappears under the strict deadline filter. The current winners are still useful for simulation and comparison, but they are not real-time-safe on the current solver/hardware stack.
+5 links has 6 strict-feasible rows. The winner at `30 ms, H=35` converges in 2.37 s, but with P95 solve times around 67 ms against a 30 ms deadline — not real-time safe by the P95 measure.
 
-### 7 links
+### 6 and 7 links
 
-The current 7-link winner is the best available converged run, but it exceeds both the deadline and the `±1.0 m` track assumption. Treat it as a comparison baseline, not a deployable control profile.
+These are the hardest cases. 6 links has 4 strict-feasible rows and 7 links has 2. Both winners use `60 ms` intervals with P95 solve times exceeding 1 second — convergence works, but real-time deployment is not feasible on the current solver/hardware stack.
 
 ## Current Pattern
 
-- Winning horizon generally increases from 1 to 3 links, then settles near `H=25` for the harder cases.
-- Winning control interval shifts longer as the full SQP profile takes over.
+- Winning horizon sits around 30-45 steps across most link counts.
+- Winning control interval is 50-100 ms for 1-3 links, drops to 20-30 ms for 4-5 links (more frequent updates help), then rises to 60 ms for 6-7 links (the solver needs the time).
 - The main bottleneck after 4 links is not average solve time, but worst-case solve spikes and physical track usage.
 
 ## Rebuild The Results

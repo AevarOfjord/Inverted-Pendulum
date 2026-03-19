@@ -75,10 +75,10 @@ def _best_available_row(rows: Sequence[Dict[str, Any]]) -> Optional[Dict[str, An
         return min(scored, key=lambda row: (_float(row.get("score")), _float(row.get("convergence_time_s"))))
     converged = [row for row in rows if _int(row.get("converged")) == 1]
     if converged:
-        return min(converged, key=lambda row: (_float(row.get("convergence_time_s")), _float(row.get("p95_deadline_ratio"))))
+        return min(converged, key=lambda row: (_float(row.get("convergence_time_s")), _float(row.get("p95_solve_ms"))))
     successes = [row for row in rows if str(row.get("status")) == "success"]
     if successes:
-        return min(successes, key=lambda row: (_float(row.get("max_deadline_ratio")), _float(row.get("max_cart_utilization"))))
+        return min(successes, key=lambda row: (_float(row.get("p95_solve_ms")), _float(row.get("max_cart_excursion_m"))))
     return None
 
 
@@ -86,7 +86,7 @@ def _subset_best_table(rows: Sequence[Dict[str, Any]], grouping_key: str) -> Lis
     groups = sorted({_int(row.get(grouping_key)) for row in rows})
     label = "Interval [ms]" if grouping_key == "control_interval_ms" else "Horizon"
     lines = [
-        f"| {label} | Best Available | Feasibility | Score | Conv. [s] | P95 Deadline Ratio | Max Cart Util. |",
+        f"| {label} | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |",
         "| ---: | --- | --- | ---: | ---: | ---: | ---: |",
     ]
     for group in groups:
@@ -101,8 +101,8 @@ def _subset_best_table(rows: Sequence[Dict[str, Any]], grouping_key: str) -> Lis
                 _feasibility_label(best_row),
                 _format_markdown_value(best_row.get("score"), 3),
                 _format_markdown_value(best_row.get("convergence_time_s"), 3),
-                _format_markdown_value(best_row.get("p95_deadline_ratio"), 2),
-                _format_markdown_value(best_row.get("max_cart_utilization"), 2),
+                _format_markdown_value(best_row.get("p95_solve_ms"), 3),
+                _format_markdown_value(best_row.get("max_cart_excursion_m"), 3),
             ]) + " |"
         )
     return lines
@@ -158,18 +158,13 @@ def save_run_report_artifacts(
         f"- Avg / P95 / Max solve: {_format_markdown_value(timing_metrics.get('avg_ms'), 3)} / {_format_markdown_value(timing_metrics.get('p95_ms'), 3)} / {_format_markdown_value(timing_metrics.get('max_ms'), 3)} ms",
         f"- Solve-time std: {_format_markdown_value(timing_metrics.get('solve_time_std_ms'), 3)} ms",
         f"- Deadline margin at worst step: {_format_markdown_value(timing_metrics.get('deadline_margin_min_ms'), 3)} ms",
-        f"- P95 / max deadline ratio: {_format_markdown_value(timing_metrics.get('p95_deadline_ratio'), 2)} / {_format_markdown_value(timing_metrics.get('max_deadline_ratio'), 2)}",
         f"- Missed deadlines: {_format_markdown_value(timing_metrics.get('missed_deadlines'), 0)}",
-        f"- Deadline overrun rate: {_format_markdown_value(timing_metrics.get('deadline_overrun_rate'), 3)}",
-        f"- Retry count / rate: {_format_markdown_value(retry_metrics.get('retry_count'), 0)} / {_format_markdown_value(retry_metrics.get('retry_rate'), 3)}",
+        f"- Retry count: {_format_markdown_value(retry_metrics.get('retry_count'), 0)}",
         "",
         "## Control and State Usage",
         "",
         f"- Peak / RMS force: {_format_markdown_value(control_metrics.get('peak_force_N'), 3)} / {_format_markdown_value(control_metrics.get('rms_force_N'), 3)} N",
-        f"- Force utilization: {_format_markdown_value(control_metrics.get('max_force_utilization'), 3)}",
-        f"- L1 control effort: {_format_markdown_value(control_metrics.get('control_effort_l1'), 3)}",
-        f"- Max / RMS cart position: {_format_markdown_value(trajectory_metrics.get('max_cart_excursion_m'), 4)} / {_format_markdown_value(trajectory_metrics.get('rms_cart_position_m'), 4)} m",
-        f"- Max cart utilization: {_format_markdown_value(trajectory_metrics.get('max_cart_utilization'), 3)}",
+        f"- Cart max displacement: {_format_markdown_value(trajectory_metrics.get('max_cart_excursion_m'), 4)} m",
         f"- Final max wrapped angle: {_format_markdown_value(final_metrics.get('max_wrapped_angle_rad'), 4)} rad",
         f"- Final max angular rate: {_format_markdown_value(final_metrics.get('max_angular_rate_rad_s'), 4)} rad/s",
     ]
@@ -204,9 +199,9 @@ def save_control_interval_sweep_summary_markdown(
         failure_counts[category] = failure_counts.get(category, 0) + (_int(row.get("status") == "failed"))
 
     best_convergence_row = _best_row_by(top_scored_rows, "convergence_time_s")
-    best_p95_ratio_row = _best_row_by(top_scored_rows, "p95_deadline_ratio")
-    best_cart_row = _best_row_by(converged, "max_cart_utilization")
-    best_headroom_row = _best_row_by(strict or converged, "max_deadline_ratio")
+    best_p95_row = _best_row_by(top_scored_rows, "p95_solve_ms")
+    best_cart_row = _best_row_by(converged, "max_cart_excursion_m")
+    best_headroom_row = _best_row_by(strict or converged, "max_solve_ms")
 
     lines = [
         f"# Control-Interval Sweep Summary for {_pendulum_label(n_links)}",
@@ -229,15 +224,18 @@ def save_control_interval_sweep_summary_markdown(
     if recommended_row is None:
         lines.append(f"- {get_no_scored_rows_message(scoring_metadata)}")
     else:
+        ci_ms = _format_markdown_value(recommended_row.get('control_interval_ms'), 0)
+        h = _format_markdown_value(recommended_row.get('horizon'), 0)
+        h_time = _format_markdown_value(recommended_row.get('horizon_time_s'), 2)
         lines.extend([
             f"- Winner: {_candidate_label(recommended_row)}",
             f"- Feasibility context: {_feasibility_label(recommended_row)}",
+            f"- Control interval: {ci_ms} ms, Horizon: {h} ({h_time} s)",
             f"- Score: {_format_markdown_value(recommended_row.get('score'), 3)}",
             f"- Convergence time: {_format_markdown_value(recommended_row.get('convergence_time_s'), 3)} s",
-            f"- P95 / max deadline ratio: {_format_markdown_value(recommended_row.get('p95_deadline_ratio'), 2)} / {_format_markdown_value(recommended_row.get('max_deadline_ratio'), 2)}",
-            f"- Max cart utilization: {_format_markdown_value(recommended_row.get('max_cart_utilization'), 2)}",
-            f"- Retry count / rate: {_format_markdown_value(recommended_row.get('retry_count'), 0)} / {_format_markdown_value(recommended_row.get('retry_rate'), 3)}",
-            f"- Peak force utilization: {_format_markdown_value(recommended_row.get('max_force_utilization'), 2)}",
+            f"- Avg / P95 / Max solve: {_format_markdown_value(recommended_row.get('avg_solve_ms'), 3)} / {_format_markdown_value(recommended_row.get('p95_solve_ms'), 3)} / {_format_markdown_value(recommended_row.get('max_solve_ms'), 3)} ms",
+            f"- Cart max displacement: {_format_markdown_value(recommended_row.get('max_cart_excursion_m'), 3)} m",
+            f"- Max force: {_format_markdown_value(recommended_row.get('peak_force_N'), 1)} N",
         ])
 
     lines.extend(["", "## Why This Won", ""])
@@ -247,10 +245,10 @@ def save_control_interval_sweep_summary_markdown(
         )
         if recommended_row is best_convergence_row:
             lines.append("- It is the fastest-converging row among the scored shortlist.")
-        if recommended_row is best_p95_ratio_row:
-            lines.append("- It also has the best p95 deadline ratio among scored rows.")
-        if recommended_row is not best_convergence_row and recommended_row is not best_p95_ratio_row:
-            lines.append("- It offers the best conservative tradeoff between convergence speed and p95 latency.")
+        if recommended_row is best_p95_row:
+            lines.append("- It also has the lowest P95 solve time among scored rows.")
+        if recommended_row is not best_convergence_row and recommended_row is not best_p95_row:
+            lines.append("- It offers the best conservative tradeoff between convergence speed and P95 solve time.")
         if scoring_mode == "no_viable_config":
             lines.append("- No config passed all hard gates — this recommendation should not be used.")
     else:
@@ -259,11 +257,11 @@ def save_control_interval_sweep_summary_markdown(
     lines.extend(["", "## Landscape Insights", ""])
     if best_headroom_row is not None:
         lines.append(
-            f"- Best latency headroom row: {_candidate_label(best_headroom_row)} with max deadline ratio {_format_markdown_value(best_headroom_row.get('max_deadline_ratio'), 2)}."
+            f"- Best latency headroom row: {_candidate_label(best_headroom_row)} with max solve time {_format_markdown_value(best_headroom_row.get('max_solve_ms'), 3)} ms."
         )
     if best_cart_row is not None:
         lines.append(
-            f"- Tightest cart usage among converged rows: {_candidate_label(best_cart_row)} with max cart utilization {_format_markdown_value(best_cart_row.get('max_cart_utilization'), 2)}."
+            f"- Smallest cart displacement among converged rows: {_candidate_label(best_cart_row)} with cart max {_format_markdown_value(best_cart_row.get('max_cart_excursion_m'), 3)} m."
         )
     lines.append(
         f"- Strict-feasible coverage is {_format_markdown_value(len(strict) / max(1, len(rows)), 3)} of the explored grid; relaxed-feasible coverage is {_format_markdown_value(len(relaxed) / max(1, len(rows)), 3)}."
@@ -274,8 +272,8 @@ def save_control_interval_sweep_summary_markdown(
             "",
             "## Top Alternatives",
             "",
-            "| Rank | Candidate | Feasibility | Score | Conv. [s] | P95 Deadline Ratio | Max Cart Util. | Retries |",
-            "| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+            "| Rank | Candidate | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] |",
+            "| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ])
         for row in top_scored_rows[:8]:
             lines.append(
@@ -285,9 +283,11 @@ def save_control_interval_sweep_summary_markdown(
                     _feasibility_label(row),
                     _format_markdown_value(row.get("score"), 3),
                     _format_markdown_value(row.get("convergence_time_s"), 3),
-                    _format_markdown_value(row.get("p95_deadline_ratio"), 2),
-                    _format_markdown_value(row.get("max_cart_utilization"), 2),
-                    _format_markdown_value(row.get("retry_count"), 0),
+                    _format_markdown_value(row.get("avg_solve_ms"), 3),
+                    _format_markdown_value(row.get("p95_solve_ms"), 3),
+                    _format_markdown_value(row.get("max_solve_ms"), 3),
+                    _format_markdown_value(row.get("max_cart_excursion_m"), 3),
+                    _format_markdown_value(row.get("peak_force_N"), 1),
                 ]) + " |"
             )
 
@@ -306,9 +306,9 @@ def save_control_interval_sweep_summary_markdown(
 
     lines.extend(["", "## Best By Specialty", ""])
     specialty_rows = [
-        ("Fastest convergence", best_convergence_row, "convergence_time_s", "s"),
-        ("Best p95 deadline ratio", best_p95_ratio_row, "p95_deadline_ratio", "x"),
-        ("Lowest cart utilization", best_cart_row, "max_cart_utilization", ""),
+        ("Fastest convergence", best_convergence_row, "convergence_time_s", " s"),
+        ("Lowest P95 solve time", best_p95_row, "p95_solve_ms", " ms"),
+        ("Smallest cart displacement", best_cart_row, "max_cart_excursion_m", " m"),
     ]
     for label, row, metric, suffix in specialty_rows:
         if row is None:
@@ -326,25 +326,28 @@ def save_control_interval_sweep_summary_markdown(
         "",
         "## Full Results",
         "",
-        "| Interval [ms] | Horizon | Status | Feasibility | Score | Conv. [s] | First Balance [s] | P95 Ratio | Max Ratio | Cart Util. | Force Util. | Retry Rate | Failure Category | Error |",
-        "| ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
+        "| Interval [ms] | Horizon | Horizon [s] | Status | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Failure Category | Error |",
+        "| ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ])
     sorted_rows = sorted(rows, key=lambda row: (_int(row.get("control_interval_ms")), _int(row.get("horizon"))))
     for row in sorted_rows:
+        ci_ms = _float(row.get("control_interval_ms"))
+        h = _float(row.get("horizon"))
+        h_time = row.get("horizon_time_s") or (ci_ms * h / 1000.0 if ci_ms > 0 and h > 0 else float("nan"))
         lines.append(
             "| " + " | ".join([
                 _format_markdown_value(row.get("control_interval_ms"), 0),
                 _format_markdown_value(row.get("horizon"), 0),
+                _format_markdown_value(h_time, 2),
                 str(row.get("status")),
                 _feasibility_label(row),
                 _format_markdown_value(row.get("score"), 3),
                 _format_markdown_value(row.get("convergence_time_s"), 3),
-                _format_markdown_value(row.get("first_balance_time_s"), 3),
-                _format_markdown_value(row.get("p95_deadline_ratio"), 2),
-                _format_markdown_value(row.get("max_deadline_ratio"), 2),
-                _format_markdown_value(row.get("max_cart_utilization"), 2),
-                _format_markdown_value(row.get("max_force_utilization"), 2),
-                _format_markdown_value(row.get("retry_rate"), 3),
+                _format_markdown_value(row.get("avg_solve_ms"), 3),
+                _format_markdown_value(row.get("p95_solve_ms"), 3),
+                _format_markdown_value(row.get("max_solve_ms"), 3),
+                _format_markdown_value(row.get("max_cart_excursion_m"), 3),
+                _format_markdown_value(row.get("peak_force_N"), 1),
                 str(row.get("failure_category", "none")),
                 str(row.get("error_message") or "-"),
             ]) + " |"

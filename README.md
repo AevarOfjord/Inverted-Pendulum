@@ -84,18 +84,42 @@ Winners are ranked by a strict feasibility pipeline (real-time safe, track limit
 All 7 link counts converge from a hanging start to sustained upright balance:
 
 <!-- WINNERS_TABLE_START -->
-| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate | Notes |
-| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
-| 1 | SQP_RTI | `100 ms`, `H=15` | `strict` | 2.700 | 0.332 | 0.006 | 1.000 | 0.000 | Converged with sustained balance and wide real-time margin |
-| 2 | SQP_RTI | `50 ms`, `H=30` | `strict` | 2.550 | 1.074 | 0.038 | 0.645 | 0.000 | Converged with sustained balance and wide real-time margin |
-| 3 | SQP_RTI | `50 ms`, `H=30` | `strict` | 2.350 | 2.010 | 0.070 | 0.533 | 0.000 | Converged with sustained balance |
-| 4 | SQP | `20 ms`, `H=45` | `strict` | 2.220 | 14.471 | 2.670 | 0.865 | 0.000 | Converged with sustained balance |
-| 5 | SQP | `30 ms`, `H=35` | `strict` | 2.370 | 17.834 | 2.246 | 0.830 | 0.000 | Converged with sustained balance, challenging solve times |
-| 6 | SQP | `60 ms`, `H=40` | `strict` | 3.360 | 580.139 | 19.049 | 0.967 | 0.000 | Converged with sustained balance, challenging solve times |
-| 7 | SQP | `60 ms`, `H=35` | `strict` | 3.660 | 577.823 | 21.279 | 0.904 | 0.000 | Converged with sustained balance, challenging solve times |
+| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | SQP_RTI | 100 ms | 15 | 1.50 | 2.700 | 0.332 | 0.601 | 0.694 | 0.800 | 30.0 | 0.150 |
+| 2 | SQP_RTI | 50 ms | 30 | 1.50 | 2.550 | 1.074 | 1.906 | 5.319 | 0.645 | 40.0 | 0.160 |
+| 3 | SQP_RTI | 50 ms | 30 | 1.50 | 2.350 | 2.010 | 3.500 | 5.955 | 0.639 | 45.5 | 0.143 |
+| 4 | SQP | 20 ms | 45 | 0.90 | 2.220 | 14.471 | 53.396 | 75.789 | 1.212 | 65.0 | 0.141 |
+| 5 | SQP | 30 ms | 35 | 1.05 | 2.370 | 17.834 | 67.375 | 163.746 | 1.327 | 79.9 | 0.300 |
+| 6 | SQP | 60 ms | 40 | 2.40 | 3.360 | 580.139 | 1142.913 | 1456.867 | 1.741 | 85.6 | 0.200 |
+| 7 | SQP | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
 <!-- WINNERS_TABLE_END -->
 
-**P95 Ratio** = p95 solve time / control interval. Values < 1.0 are real-time safe. 1-3 links run comfortably within deadline; 6-7 links converge but exceed real-time budgets.
+**Real-time budget**: compare P95 Solve to the control interval. 1-3 links solve in < 4 ms against 50-100 ms deadlines. 6-7 links need 1+ seconds against a 60 ms deadline — convergence works, but not in real time.
+
+### Cross-System Comparison
+
+<p align="center">
+  <img src="data/cross_system_comparison.png" alt="Cross-system comparison across all link counts" width="800">
+</p>
+
+### Scaling Analysis
+
+<p align="center">
+  <img src="data/scaling_analysis.png" alt="Solver scaling from 1 to 7 links" width="800">
+</p>
+
+### Phase Portrait (3-Link Swing-Up)
+
+<p align="center">
+  <img src="data/3%20Pendulums/phase_portrait.png" alt="3-link phase portrait" width="700">
+</p>
+
+### Energy Landscape (3-Link Swing-Up)
+
+<p align="center">
+  <img src="data/3%20Pendulums/energy_landscape.png" alt="3-link energy decomposition" width="700">
+</p>
 
 ### Sweep Landscape (3-Link Example)
 
