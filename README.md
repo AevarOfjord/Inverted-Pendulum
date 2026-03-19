@@ -124,7 +124,7 @@ All 7 link counts converge from a hanging start to sustained upright balance:
 ### Sweep Landscape (3-Link Example)
 
 <p align="center">
-  <img src="data/tests/3%20Pendulums/control_interval_sweep_landscape.png" alt="3-link sweep heatmap" width="700">
+  <img src="data/3%20Pendulums/sweep_landscape.png" alt="3-link sweep heatmap" width="700">
 </p>
 
 ## Architecture
