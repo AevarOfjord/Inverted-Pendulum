@@ -790,7 +790,7 @@ def save_top_control_interval_gif(
         artists: List[Any] = []
         for panel, clip in zip(panels, clip_data):
             _update_pendulum_animation_panel(panel, clip["states"][0], 0.0, clip["params"])
-            artists.extend([panel["cart"], panel["left_wheel"], panel["right_wheel"], panel["link_line"], panel["time_text"]])
+            artists.extend([panel["cart"], panel["left_wheel"], panel["right_wheel"]] + panel["link_lines"] + [panel["time_text"]])
         return artists
 
     def update(frame_index: int) -> List[Any]:
@@ -802,7 +802,7 @@ def save_top_control_interval_gif(
             state_index = max(0, min(state_index, clip["states"].shape[0] - 1))
             state_time = float(time_grid[state_index])
             _update_pendulum_animation_panel(panel, clip["states"][state_index], state_time, clip["params"])
-            artists.extend([panel["cart"], panel["left_wheel"], panel["right_wheel"], panel["link_line"], panel["time_text"]])
+            artists.extend([panel["cart"], panel["left_wheel"], panel["right_wheel"]] + panel["link_lines"] + [panel["time_text"]])
         return artists
 
     anim = animation.FuncAnimation(

@@ -59,6 +59,30 @@ make full3             # sweep + score + update defaults + run
 
 Full nonlinear Lagrangian mechanics for an N-link pendulum on a cart. The equations of motion are derived symbolically with CasADi and compiled into efficient C code by acados. Joint and cart damping are included. The plant simulator runs at a **1 kHz physics rate** (1 ms timestep), decoupled from the MPC control interval, with zero-order hold on the commanded force between updates.
 
+### Physical Setup
+
+| Parameter | Value |
+| --- | --- |
+| Cart mass | 1.0 kg |
+| Cart width | 0.24 m |
+| Gravity | 9.81 m/s² |
+| Cart damping | 0.15 N·s/m |
+| Physics tick rate | 1 kHz (1 ms) |
+
+**Link properties** (mass = length for links 2-7; link 1 is overridden):
+
+| Link | Length [m] | Mass [kg] |
+| ---: | ---: | ---: |
+| 1 | 0.300 | 0.300 |
+| 2 | 0.225 | 0.225 |
+| 3 | 0.200 | 0.200 |
+| 4 | 0.175 | 0.175 |
+| 5 | 0.150 | 0.150 |
+| 6 | 0.125 | 0.125 |
+| 7 | 0.100 | 0.100 |
+
+Each system uses links 1 through N. For example, the 3-link pendulum uses links 1-3 (total chain length 0.725 m, total link mass 0.725 kg). Track half-lengths range from ±0.8 m (1-link) to ±2.0 m (7-link), and force limits scale from 30 N to 110 N.
+
 ### Control
 
 The MPC controller solves a nonlinear optimal control problem at each timestep, minimizing a cost that balances swing-up energy shaping with upright stabilization:
