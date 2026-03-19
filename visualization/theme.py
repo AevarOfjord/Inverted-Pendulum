@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Iterable, Literal
+from typing import Dict, Literal
 
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter
@@ -215,20 +215,8 @@ def format_milliseconds(value: float, decimals: int = 1) -> str:
     return f"{value:.{decimals}f} ms"
 
 
-def format_ratio(value: float, decimals: int = 2) -> str:
-    return f"{value:.{decimals}f}x"
-
-
-def format_percent(value: float, decimals: int = 1) -> str:
-    return f"{100.0 * value:.{decimals}f}%"
-
-
 def format_formatter(decimals: int = 1, suffix: str = "") -> FuncFormatter:
     """Return a compact number formatter for axes."""
     return FuncFormatter(lambda value, _pos: f"{value:.{decimals}f}{suffix}")
 
 
-def muted_table_colors(count: int) -> Iterable[str]:
-    """Alternate background colors for compact summary tables."""
-    for index in range(count):
-        yield PALETTE["panel"] if index % 2 == 0 else PALETTE["panel_alt"]

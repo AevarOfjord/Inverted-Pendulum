@@ -529,22 +529,6 @@ def template_mpc(
     return wrapper
 
 
-def reset_solver_state(solver: Any, params: Mapping[str, Any]) -> None:
-    """Fully reset the solver so it starts from a clean slate.
-
-    Uses the built-in ``solver.reset()`` which zeros all primal variables
-    (x, u), dual variables (pi, lam), slack variables, and the QP solver
-    warm-start memory. Also resets the wrapper fields used by
-    ``_timed_make_step()`` so the next simulation correctly reinitializes the
-    full state/input guess from the current initial condition.
-    """
-    solver.reset(reset_qp_solver_mem=1)
-    if hasattr(solver, "initialized_guess"):
-        solver.initialized_guess = False
-    if hasattr(solver, "last_successful_u"):
-        solver.last_successful_u = None
-
-
 def _apply_runtime_solver_overrides(solver: Any, params: Mapping[str, Any]) -> None:
     """Apply runtime-settable solver option overrides from params.
 
