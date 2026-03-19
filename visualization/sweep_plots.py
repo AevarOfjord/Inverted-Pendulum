@@ -605,7 +605,12 @@ def _create_pendulum_animation_panel(
     )
     left_wheel = Circle((0.0, wheel_y), wheel_radius, facecolor=color("text"), edgecolor="none", alpha=0.88)
     right_wheel = Circle((0.0, wheel_y), wheel_radius, facecolor=color("text"), edgecolor="none", alpha=0.88)
-    link_line, = axis.plot([], [], "-o", linewidth=2.8, markersize=4.8, color=color("orange"))
+    n_links = params.n_links
+    link_lines = []
+    for i in range(n_links):
+        line, = axis.plot([], [], "-o", linewidth=2.8, markersize=4.8, color=link_color(i))
+        link_lines.append(line)
+    pivot_dot, = axis.plot([], [], "o", markersize=4.8, color=link_color(0), zorder=5)
     time_text = axis.text(
         0.03, 0.95, "", transform=axis.transAxes, va="top", fontsize=13, color=color("text"),
         bbox={"boxstyle": "round,pad=0.25", "facecolor": color("panel"), "edgecolor": "none", "alpha": 0.92},
@@ -621,12 +626,14 @@ def _create_pendulum_animation_panel(
         "cart": cart,
         "left_wheel": left_wheel,
         "right_wheel": right_wheel,
-        "link_line": link_line,
+        "link_lines": link_lines,
+        "pivot_dot": pivot_dot,
         "time_text": time_text,
         "cart_width": cart_width,
         "cart_height": cart_height,
         "wheel_offset_x": wheel_offset_x,
         "wheel_y": wheel_y,
+        "n_links": n_links,
     }
 
 
@@ -656,7 +663,10 @@ def _update_pendulum_animation_panel(
     )
     panel["left_wheel"].center = (pos - panel["wheel_offset_x"], panel["wheel_y"])
     panel["right_wheel"].center = (pos + panel["wheel_offset_x"], panel["wheel_y"])
-    panel["link_line"].set_data(points[:, 0], points[:, 1])
+    panel["pivot_dot"].set_data([points[0, 0]], [points[0, 1]])
+    n_links = panel["n_links"]
+    for i in range(n_links):
+        panel["link_lines"][i].set_data(points[i:i+2, 0], points[i:i+2, 1])
     panel["time_text"].set_text(f"t {sim_time:5.2f} s")
 
 
