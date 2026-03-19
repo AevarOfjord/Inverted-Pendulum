@@ -369,7 +369,14 @@ def animate_closed_loop(
     axis.add_patch(left_wheel)
     axis.add_patch(right_wheel)
 
-    link_line, = axis.plot([], [], "-o", linewidth=3.4, markersize=6.0, color=color("orange"))
+    n_links = params.n_links
+    link_lines = []
+    for i in range(n_links):
+        line, = axis.plot([], [], "-o", linewidth=3.4, markersize=6.0, color=link_color(i))
+        link_lines.append(line)
+    # Joint dot at cart pivot
+    pivot_dot, = axis.plot([], [], "o", markersize=6.0, color=link_color(0), zorder=5)
+
     info_box = dict(boxstyle="round,pad=0.35", facecolor=color("panel"), edgecolor="none", alpha=0.92)
     time_text = axis.text(0.03, 0.95, "", transform=axis.transAxes, va="top", color=color("text"), bbox=info_box)
     force_text = axis.text(0.03, 0.86, "", transform=axis.transAxes, va="top", color=color("muted"))
@@ -377,12 +384,14 @@ def animate_closed_loop(
     solver_text = axis.text(0.03, 0.72, "", transform=axis.transAxes, va="top", color=color("muted"))
 
     def initialize() -> Tuple[Any, ...]:
-        link_line.set_data([], [])
+        for line in link_lines:
+            line.set_data([], [])
+        pivot_dot.set_data([], [])
         time_text.set_text("")
         force_text.set_text("")
         pos_text.set_text("")
         solver_text.set_text("")
-        return cart, left_wheel, right_wheel, link_line, time_text, force_text, pos_text, solver_text
+        return (cart, left_wheel, right_wheel, pivot_dot, *link_lines, time_text, force_text, pos_text, solver_text)
 
     def update(frame: int) -> Tuple[Any, ...]:
         state = states[frame]
@@ -392,7 +401,9 @@ def animate_closed_loop(
         cart.set_bounds(pos - cart_width / 2.0, -cart_height / 2.0, cart_width, cart_height)
         left_wheel.center = (pos - wheel_offset_x, wheel_y)
         right_wheel.center = (pos + wheel_offset_x, wheel_y)
-        link_line.set_data(points[:, 0], points[:, 1])
+        pivot_dot.set_data([points[0, 0]], [points[0, 1]])
+        for i in range(n_links):
+            link_lines[i].set_data(points[i:i+2, 0], points[i:i+2, 1])
 
         current_time = frame * params.t_step
         current_force = inputs[min(frame, inputs.size - 1)] if inputs.size else 0.0
@@ -403,7 +414,7 @@ def animate_closed_loop(
             solver_text.set_text(f"solver    {_s_to_ms(solve_times[frame]):5.1f} ms")
         else:
             solver_text.set_text("")
-        return cart, left_wheel, right_wheel, link_line, time_text, force_text, pos_text, solver_text
+        return (cart, left_wheel, right_wheel, pivot_dot, *link_lines, time_text, force_text, pos_text, solver_text)
 
     return animation.FuncAnimation(
         figure,
@@ -554,16 +565,16 @@ def animate_closed_loop_3d(
     pivot_z = cart_z_centre  # vertically centred on the cart
     pivot_y = -cd / 2        # front face of the cart
 
-    # ── Pendulum links (orange rods with dark joints) ─────────────────────
-    orange = color("orange")
-    orange_dark = "#d07830"
+    # ── Pendulum links (per-link colors with dark joints) ──────────────────
     joint_color = "#333333"
 
     # Each link is a thin rectangular rod rendered as a Poly3DCollection
     link_polys: List[Poly3DCollection] = []
     joint_polys: List[Poly3DCollection] = []
-    for _ in range(n_links):
-        lp = Poly3DCollection([], facecolor=orange, edgecolor=orange_dark, linewidth=0.3, alpha=0.95)
+    for i in range(n_links):
+        lc = link_color(i)
+        # Darken the edge slightly by mixing with black
+        lp = Poly3DCollection([], facecolor=lc, edgecolor=lc, linewidth=0.3, alpha=0.95)
         ax.add_collection3d(lp)
         link_polys.append(lp)
 
