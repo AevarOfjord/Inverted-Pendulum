@@ -30,6 +30,10 @@ data/tests/
 # Claude Code
 .claude/
 
+# Environment files
+.env
+.env.*
+
 # Logs
 firebase-debug.log
 *.log

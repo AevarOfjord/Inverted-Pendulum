@@ -37,7 +37,7 @@ from template_model import (
     unpack_state,
 )
 from template_mpc import build_runtime_phase_schedule, template_mpc
-from template_simulator import PhysicsSimulator, template_simulator
+from template_simulator import PhysicsSimulator
 from utils import pendulum_folder_name, s_to_ms
 from visualization.plots import save_visual_outputs
 
