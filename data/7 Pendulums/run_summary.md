@@ -20,17 +20,12 @@
 - Avg / P95 / Max solve: 78.161 / 178.274 / 758.538 ms
 - Solve-time std: 81.038 ms
 - Deadline margin at worst step: -698.538 ms
-- P95 / max deadline ratio: 2.97 / 12.64
 - Missed deadlines: 96
-- Deadline overrun rate: 0.421
-- Retry count / rate: 0 / 0
+- Retry count: 0
 
 ## Control and State Usage
 
 - Peak / RMS force: 71.604 / 11.916 N
-- Force utilization: 0.651
-- L1 control effort: 1005.405
-- Max / RMS cart position: 1.8087 / 0.5495 m
-- Max cart utilization: 0.904
+- Cart max displacement: 1.8087 m
 - Final max wrapped angle: 0.0000 rad
 - Final max angular rate: 0.0000 rad/s

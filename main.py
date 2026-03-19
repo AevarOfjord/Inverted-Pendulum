@@ -213,6 +213,11 @@ def parse_args() -> argparse.Namespace:
         metavar="N",
         help="Number of worker processes for --sweep-control-intervals (default: 1).",
     )
+    parser.add_argument(
+        "--cross-system-plots",
+        action="store_true",
+        help="Generate cross-system comparison and scaling analysis plots from existing run data.",
+    )
 
     return parser.parse_args()
 
@@ -283,6 +288,13 @@ if __name__ == "__main__":
             benchmark_steps=arguments.benchmark_steps,
             benchmark_warmup=arguments.benchmark_warmup,
         )
+    elif arguments.cross_system_plots:
+        from visualization.cross_system import plot_cross_system_comparison, plot_scaling_analysis
+
+        data_dir = Path("data")
+        plot_cross_system_comparison(data_dir)
+        plot_scaling_analysis(data_dir)
+        print("Cross-system plots saved to data/")
     else:
         run_closed_loop(
             arguments.links,

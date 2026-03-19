@@ -79,17 +79,17 @@ For 1 to 3 links, one RTI step is usually enough to produce a good control actio
 
 ## Effect On Current Winners
 
-| Links | Solver | Winner | Avg [ms] | Max [ms] |
-| ---: | --- | --- | ---: | ---: |
-| 1 | SQP_RTI | `100 ms`, `H=5` | 0.252 | 3.703 |
-| 2 | SQP_RTI | `70 ms`, `H=20` | 1.422 | 4.401 |
-| 3 | SQP_RTI | `50 ms`, `H=30` | 4.001 | 11.204 |
-| 4 | SQP | `100 ms`, `H=10` | 20.618 | 53.474 |
-| 5 | SQP | `70 ms`, `H=25` | 186.404 | 389.223 |
-| 6 | SQP | `70 ms`, `H=25` | 533.864 | 1341.482 |
-| 7 | SQP | `80 ms`, `H=25` | 986.780 | 1909.040 |
+| Links | Solver | Winner | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] |
+| ---: | --- | --- | ---: | ---: | ---: |
+| 1 | SQP_RTI | `100 ms`, `H=15` | 0.332 | 0.601 | 0.694 |
+| 2 | SQP_RTI | `50 ms`, `H=30` | 1.074 | 1.906 | 5.319 |
+| 3 | SQP_RTI | `50 ms`, `H=30` | 2.010 | 3.500 | 5.955 |
+| 4 | SQP | `20 ms`, `H=45` | 14.471 | 53.396 | 75.789 |
+| 5 | SQP | `30 ms`, `H=35` | 17.834 | 67.375 | 163.746 |
+| 6 | SQP | `60 ms`, `H=40` | 580.139 | 1142.913 | 1456.867 |
+| 7 | SQP | `60 ms`, `H=35` | 577.823 | 1276.732 | 3333.462 |
 
-That jump is why the current ranking becomes fallback-based for 5 to 7 links even though the solver is still able to produce converged simulations.
+The jump from 5 to 6 links is dramatic — solve times go from tens of milliseconds to over a second. All 7 link counts converge, but 6-7 links massively exceed their control interval deadlines.
 
 ## Cache Behavior
 

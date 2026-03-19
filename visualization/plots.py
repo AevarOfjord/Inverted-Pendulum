@@ -269,6 +269,20 @@ def plot_timing_results(
     trace_axis.set_ylabel("solve time [ms]")
     trace_axis.legend(loc="upper right")
 
+    # Auto-zoom: when solve times are tiny vs deadline, zoom to data range
+    # and add a textual deadline annotation instead of wasting axis space.
+    max_solve = float(np.max(solve_ms)) if solve_ms.size else 0.0
+    if max_solve > 0 and deadline_ms > max_solve * 5:
+        # Zoomed view — set y-limit to 3× max solve with deadline annotation
+        zoom_top = max_solve * 3.0
+        trace_axis.set_ylim(0, zoom_top)
+        trace_axis.annotate(
+            f"deadline = {deadline_ms:.0f} ms (above)",
+            xy=(step_index[-1] * 0.95, zoom_top * 0.92),
+            ha="right", va="top", fontsize=8.5, color=color("critical"),
+            fontweight=600,
+        )
+
     if solve_ms.size:
         bins = min(18, max(8, int(np.sqrt(solve_ms.size))))
         dist_axis.hist(solve_ms, bins=bins, color=color("teal"), alpha=0.45, density=True, label="density")
@@ -279,7 +293,19 @@ def plot_timing_results(
         cdf_axis.tick_params(length=0, colors=color("muted"))
         cdf_axis.spines["top"].set_visible(False)
         cdf_axis.spines["right"].set_visible(False)
-        dist_axis.axvline(deadline_ms, color=color("critical"), linestyle="--", linewidth=1.2)
+
+        # Auto-zoom histogram x-axis to data range when deadline is far away
+        if max_solve > 0 and deadline_ms > max_solve * 5:
+            hist_right = max_solve * 2.5
+            dist_axis.set_xlim(0, hist_right)
+            dist_axis.annotate(
+                f"deadline = {deadline_ms:.0f} ms (right)",
+                xy=(hist_right * 0.95, dist_axis.get_ylim()[1] * 0.9),
+                ha="right", va="top", fontsize=8.5, color=color("critical"),
+                fontweight=600,
+            )
+        else:
+            dist_axis.axvline(deadline_ms, color=color("critical"), linestyle="--", linewidth=1.2)
     dist_axis.set_xlabel("solve time [ms]")
     dist_axis.set_ylabel("density")
 
@@ -708,6 +734,17 @@ def save_visual_outputs(
             )
     except Exception as exc:
         logger.warning("Failed to save run summary artifacts: %s", exc)
+
+    # Phase portrait and energy landscape (non-blocking failures)
+    try:
+        from visualization.cross_system import plot_phase_portrait, plot_energy_decomposition
+
+        csv_path = output_directory / "time_series.csv"
+        if csv_path.exists():
+            plot_phase_portrait(csv_path, params.n_links)
+            plot_energy_decomposition(csv_path, params.n_links)
+    except Exception as exc:
+        logger.warning("Failed to save phase/energy plots: %s", exc)
 
     if not save_animation:
         plt.close("all")

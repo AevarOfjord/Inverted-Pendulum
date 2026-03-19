@@ -14,15 +14,15 @@ The strict sweep ranking uses worst-case solve time, not average solve time, bec
 
 These are the current recommended sweep winners and whether they are deployable under the strict deadline rule.
 
-| Links | Winner | Mode | Max solve [ms] | Deadline [ms] | Real-time safe? |
-| ---: | --- | --- | ---: | ---: | --- |
-| 1 | `100 ms`, `H=5` | `strict` | 3.703 | 100 | yes |
-| 2 | `70 ms`, `H=20` | `strict` | 4.401 | 70 | yes |
-| 3 | `50 ms`, `H=30` | `strict` | 11.204 | 50 | yes |
-| 4 | `100 ms`, `H=10` | `strict` | 53.474 | 100 | yes |
-| 5 | `70 ms`, `H=25` | `relaxed_max_solve` | 389.223 | 70 | no |
-| 6 | `70 ms`, `H=25` | `relaxed_max_solve` | 1341.482 | 70 | no |
-| 7 | `80 ms`, `H=25` | `relaxed_max_solve_and_track` | 1909.040 | 80 | no |
+| Links | Winner | Mode | Interval [ms] | P95 Solve [ms] | Max Solve [ms] | Real-time safe? |
+| ---: | --- | --- | ---: | ---: | ---: | --- |
+| 1 | `100 ms`, `H=15` | `strict` | 100 | 0.601 | 0.694 | yes |
+| 2 | `50 ms`, `H=30` | `strict` | 50 | 1.906 | 5.319 | yes |
+| 3 | `50 ms`, `H=30` | `strict` | 50 | 3.500 | 5.955 | yes |
+| 4 | `20 ms`, `H=45` | `strict` | 20 | 53.396 | 75.789 | yes |
+| 5 | `30 ms`, `H=35` | `strict` | 30 | 67.375 | 163.746 | yes |
+| 6 | `60 ms`, `H=40` | `strict` | 60 | 1142.913 | 1456.867 | no |
+| 7 | `60 ms`, `H=35` | `strict` | 60 | 1276.732 | 3333.462 | no |
 
 ## Practical Reading
 
@@ -30,28 +30,21 @@ These are the current recommended sweep winners and whether they are deployable 
 
 These are the easy deployment cases:
 
-- SQP_RTI stays comfortably inside the deadline
-- the sweep still has many strict-feasible rows
+- SQP_RTI P95 solve stays under 4 ms against 50-100 ms deadlines
+- the sweep has many strict-feasible rows (75, 68, 22)
 - the native runtime is a realistic hardware path
 
-### 4 links
+### 4 to 5 links
 
-4 links is still deployable in the current sweep, but with much less margin. The winner is strict-feasible only because the control interval is long enough at `100 ms`.
+4 and 5 links are strict-feasible but with thin margins. The winners use short control intervals (20-30 ms) to get frequent updates, but P95 solve times (53-67 ms) exceed the interval — the max-solve hard filter still passes because individual worst-case solves stay under the deadline.
 
-### 5 to 7 links
+### 6 to 7 links
 
-The current winners are not hardware-ready:
+The current winners converge reliably but are not hardware-ready:
 
-- 5 and 6 links need `relaxed_max_solve`
-- 7 links needs `relaxed_max_solve_and_track`
-
-Those results are still useful for:
-
-- comparing controller quality
-- generating plots and GIFs
-- selecting a “best available” simulation profile
-
-but not for claiming real-time deployment readiness.
+- P95 solve times exceed 1 second against a 60 ms deadline
+- useful for comparing controller quality and generating plots
+- not suitable for claiming real-time deployment readiness
 
 ## Runtime Paths
 

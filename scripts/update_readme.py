@@ -45,8 +45,8 @@ def _format_winner_note(link_count: int, scoring_mode: str) -> str:
 def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
     """Generate the 'Current Recommended Winners' markdown table for README.md."""
     lines = [
-        "| Links | Solver | Winner | Mode | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate | Notes |",
-        "| ---: | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- |"
+        "| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |",
+        "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
     ]
     for link_count in sorted(sweeps.keys()):
         rows = sweeps[link_count]
@@ -57,20 +57,20 @@ def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> st
         if not winner:
             continue
 
-        mode = scoring.get("scoring_mode", "unranked")
         solver = _get_solver_profile(link_count)
-        note = _format_winner_note(link_count, mode)
-
         ci_ms = int(winner["control_interval_ms"])
         h = int(winner["horizon"])
-        
+        h_time = float(winner.get("horizon_time_s", ci_ms * h / 1000.0))
+
         lines.append(
-            f"| {link_count} | {solver} | `{ci_ms} ms`, `H={h}` | `{mode}` | "
+            f"| {link_count} | {solver} | {ci_ms} ms | {h} | {h_time:.2f} | "
             f"{float(winner['convergence_time_s']):.3f} | "
             f"{float(winner['avg_solve_ms']):.3f} | "
-            f"{float(winner.get('p95_deadline_ratio', float('nan'))):.3f} | "
-            f"{float(winner.get('max_cart_utilization', float('nan'))):.3f} | "
-            f"{float(winner.get('retry_rate', float('nan'))):.3f} | {note} |"
+            f"{float(winner.get('p95_solve_ms', float('nan'))):.3f} | "
+            f"{float(winner.get('max_solve_ms', float('nan'))):.3f} | "
+            f"{float(winner.get('max_cart_excursion_m', float('nan'))):.3f} | "
+            f"{float(winner.get('peak_force_N', float('nan'))):.1f} | "
+            f"{float(winner.get('score', float('nan'))):.3f} |"
         )
     return "\n".join(lines)
 
@@ -78,8 +78,8 @@ def generate_readme_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> st
 def generate_docs_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
     """Generate the 'Current Winners' markdown table for docs/sweep_results.md."""
     lines = [
-        "| Links | Winner | Mode | Score | Conv. [s] | Avg [ms] | P95 Ratio | Cart Util. | Retry Rate |",
-        "| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
+        "| Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |",
+        "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"
     ]
     for link_count in sorted(sweeps.keys()):
         rows = sweeps[link_count]
@@ -90,18 +90,19 @@ def generate_docs_winners_table(sweeps: dict[int, list[dict[str, Any]]]) -> str:
         if not winner:
             continue
 
-        mode = scoring.get("scoring_mode", "unranked")
         ci_ms = int(winner["control_interval_ms"])
         h = int(winner["horizon"])
-        
+        h_time = float(winner.get("horizon_time_s", ci_ms * h / 1000.0))
+
         lines.append(
-            f"| {link_count} | `{ci_ms} ms`, `H={h}` | `{mode}` | "
-            f"{float(winner['score']):.3f} | "
+            f"| {link_count} | {ci_ms} ms | {h} | {h_time:.2f} | "
             f"{float(winner['convergence_time_s']):.3f} | "
             f"{float(winner['avg_solve_ms']):.3f} | "
-            f"{float(winner.get('p95_deadline_ratio', float('nan'))):.3f} | "
-            f"{float(winner.get('max_cart_utilization', float('nan'))):.3f} | "
-            f"{float(winner.get('retry_rate', float('nan'))):.3f} |"
+            f"{float(winner.get('p95_solve_ms', float('nan'))):.3f} | "
+            f"{float(winner.get('max_solve_ms', float('nan'))):.3f} | "
+            f"{float(winner.get('max_cart_excursion_m', float('nan'))):.3f} | "
+            f"{float(winner.get('peak_force_N', float('nan'))):.1f} | "
+            f"{float(winner.get('score', float('nan'))):.3f} |"
         )
     return "\n".join(lines)
 
