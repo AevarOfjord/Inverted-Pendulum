@@ -192,6 +192,8 @@ def save_control_interval_sweep_summary_markdown(
     horizons = sorted({_int(row.get("horizon")) for row in rows})
     recommended_row = scoring_metadata.get("recommended_row")
     scoring_mode = str(scoring_metadata.get("scoring_mode", "unranked"))
+    mode_label = str(scoring_metadata.get("mode_label", "")).strip()
+    title_suffix = f" ({mode_label} mode)" if mode_label else ""
     exclusion_counts = dict(scoring_metadata.get("exclusion_counts", {}))
     failure_counts: Dict[str, int] = {}
     for row in rows:
@@ -204,12 +206,13 @@ def save_control_interval_sweep_summary_markdown(
     best_headroom_row = _best_row_by(strict or converged, "max_solve_ms")
 
     lines = [
-        f"# Control-Interval Sweep Summary for {_pendulum_label(n_links)}",
+        f"# Control-Interval Sweep Summary for {_pendulum_label(n_links)}{title_suffix}",
         "",
         "## Executive Summary",
         "",
         f"- Search space: {len(control_intervals_ms)} intervals × {len(horizons)} horizons = {len(rows)} rows",
         f"- Successful / converged / strict-feasible rows: {len(successes)} / {len(converged)} / {len(strict)}",
+        f"- Sweep mode: `{mode_label or 'single'}`",
         f"- Recommendation mode: `{scoring_mode}`",
         (
             f"- Balance thresholds: |theta| <= {CONVERGENCE_ANGLE_THRESHOLD_RAD:.3f} rad, "
@@ -297,9 +300,9 @@ def save_control_interval_sweep_summary_markdown(
         "",
         f"- `failed_run`: {int(exclusion_counts.get('failed_run', 0))}",
         f"- `nonfinite_convergence`: {int(exclusion_counts.get('nonfinite_convergence', 0))}",
-        f"- `max_solve_exceeds_interval`: {int(exclusion_counts.get('max_solve_exceeds_interval', 0))}",
         f"- `track_limit_exceeded`: {int(exclusion_counts.get('track_limit_exceeded', 0))}",
-        f"- `strict_feasible`: {int(exclusion_counts.get('strict_feasible', 0))}",
+        f"- `insufficient_balance_fraction`: {int(exclusion_counts.get('insufficient_balance_fraction', 0))}",
+        f"- `feasible`: {int(exclusion_counts.get('feasible', 0))}",
     ])
     for category in sorted(key for key, count in failure_counts.items() if count > 0):
         lines.append(f"- failure category `{category}`: {failure_counts[category]}")

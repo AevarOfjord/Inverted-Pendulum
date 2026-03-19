@@ -12,8 +12,8 @@
     "t_step": 0.05
   },
   "4": {
-    "n_horizon": 45,
-    "t_step": 0.02
+    "n_horizon": 20,
+    "t_step": 0.05
   },
   "5": {
     "n_horizon": 35,

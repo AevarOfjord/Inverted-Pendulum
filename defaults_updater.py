@@ -5,42 +5,68 @@ This module is intentionally small. All sweep/scoring logic lives in sweep.py.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Optional
 
 from io_csv import load_sweep_summary_csv
 from scoring import compute_control_interval_score
 from simulation import prepare_runtime_assets
-from sweep import get_control_interval_sweep_output_directory
+from sweep import DUAL_MODE_MIN_LINKS, get_control_interval_sweep_output_directory
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 MODEL_PATH = PROJECT_ROOT / "template_model.py"
 
 
+def _load_and_score(csv_path: Path) -> Optional[dict]:
+    """Load a CSV, score it, return the recommended row or None."""
+    if not csv_path.exists():
+        return None
+    rows = load_sweep_summary_csv(csv_path)
+    if not rows:
+        return None
+    meta = compute_control_interval_score(rows)
+    return meta.get("recommended_row")
+
+
 def update_defaults_from_sweep(n_links: int) -> None:
     """Update the per-link profile override in configs/profiles.json.
 
-    Reads the sweep summary CSV, finds the top-ranked row, writes n_horizon and
-    t_step into configs/profiles.json for the selected link count, then
+    Reads the sweep summary CSV(s), finds the top-ranked row, writes n_horizon
+    and t_step into configs/profiles.json for the selected link count, then
     re-generates the runtime assets so Python and the C++ binary pick up the
     new defaults from the shared config file.
+
+    For n_links >= DUAL_MODE_MIN_LINKS, prefers the feasible (deadline-enforced)
+    winner. Falls back to nonfeasible, then to the legacy single CSV.
     """
     sweep_dir = get_control_interval_sweep_output_directory(n_links)
-    summary_csv = sweep_dir / "control_interval_sweep_summary.csv"
+    dual_mode = n_links >= DUAL_MODE_MIN_LINKS
 
-    if not summary_csv.exists():
-        raise FileNotFoundError(
-            f"No sweep summary at {summary_csv}. Run `make test{n_links}` first."
-        )
+    best = None
+    if dual_mode:
+        for csv_name in [
+            "control_interval_sweep_summary_feasible.csv",
+            "control_interval_sweep_summary_nonfeasible.csv",
+            "control_interval_sweep_summary.csv",
+        ]:
+            best = _load_and_score(sweep_dir / csv_name)
+            if best is not None:
+                print(f"Using winner from {csv_name}")
+                break
+    else:
+        summary_csv = sweep_dir / "control_interval_sweep_summary.csv"
+        if not summary_csv.exists():
+            raise FileNotFoundError(
+                f"No sweep summary at {summary_csv}. Run `make test{n_links}` first."
+            )
+        rows = load_sweep_summary_csv(summary_csv)
+        if not rows:
+            raise RuntimeError(f"Sweep summary at {summary_csv} is empty.")
+        scoring_metadata = compute_control_interval_score(rows)
+        best = scoring_metadata.get("recommended_row")
 
-    rows = load_sweep_summary_csv(summary_csv)
-    if not rows:
-        raise RuntimeError(f"Sweep summary at {summary_csv} is empty.")
-
-    scoring_metadata = compute_control_interval_score(rows)
-    best = scoring_metadata.get("recommended_row")
     if best is None:
-        from scoring import get_no_scored_rows_message
-        print(f"Skipping defaults update for {n_links} links: {get_no_scored_rows_message(scoring_metadata)}")
-        print("Keeping current profile — run `make test{n_links}` with different settings to find a viable config.")
+        print(f"Skipping defaults update for {n_links} links: no viable winner found in any sweep CSV.")
+        print(f"Keeping current profile — run `make test{n_links}` with different settings to find a viable config.")
         return
 
     new_horizon = int(best["horizon"])

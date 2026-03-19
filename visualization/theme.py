@@ -1,6 +1,7 @@
 """Shared visual theme helpers for Matplotlib outputs."""
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from typing import Dict, Literal
 
@@ -199,12 +200,24 @@ def reserve_header_space(
     layout: Literal["default", "compact", "dense"] = "default",
 ) -> None:
     if not SHOW_FIGURE_HEADERS:
-        figure.tight_layout()
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message="This figure includes Axes that are not compatible with tight_layout",
+                category=UserWarning,
+            )
+            figure.tight_layout()
         return
     policy = HEADER_LAYOUTS[layout]
     top_inches = policy.content_top_in if has_subtitle else policy.content_top_no_subtitle_in
     top = _y_from_top_inches(figure, top_inches)
-    figure.tight_layout(rect=(0.0, 0.0, 1.0, top))
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore",
+            message="This figure includes Axes that are not compatible with tight_layout",
+            category=UserWarning,
+        )
+        figure.tight_layout(rect=(0.0, 0.0, 1.0, top))
 
 
 def format_seconds(value: float, decimals: int = 2) -> str:
@@ -218,5 +231,4 @@ def format_milliseconds(value: float, decimals: int = 1) -> str:
 def format_formatter(decimals: int = 1, suffix: str = "") -> FuncFormatter:
     """Return a compact number formatter for axes."""
     return FuncFormatter(lambda value, _pos: f"{value:.{decimals}f}{suffix}")
-
 

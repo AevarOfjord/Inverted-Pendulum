@@ -92,34 +92,57 @@ The MPC controller solves a nonlinear optimal control problem at each timestep, 
 
 ### Parameter Tuning
 
-Each link count is tuned via an automated 2D sweep over **150 configurations**:
+Each link count is tuned via an automated 2D sweep over the same **150 interval/horizon configurations**:
 
 | Axis | Range |
 | --- | --- |
 | Control interval | 10 ms to 100 ms in 10 ms steps |
 | Prediction horizon | 5 to 75 in 5 step increments |
 
-Winners are ranked by a strict feasibility pipeline (real-time safe, track limits, convergence) then scored by `norm(convergence_time) + norm(p95_solve_time)`.
+For **1-3 links**, that grid is run once because they are already real-time capable. For **4-7 links**, each grid cell is run twice:
+
+- **Feasible mode**: deadline-enforced solve, meant to reflect hardware-deployable behavior
+- **Non-feasible mode**: unlimited-time solve, meant to show best achievable control quality
+
+That means 1-3 links still sweep **150 jobs**, while 4-7 links sweep **300 jobs**.
+
+Winners are ranked by hard feasibility gates (successful run, convergence, track limits, sustained balance) and then scored from convergence quality.
 
 ## Results
 
-### Sweep Winners
+### Sweep Winners: Real-Time Feasible
 
 All 7 link counts converge from a hanging start to sustained upright balance:
 
-<!-- WINNERS_TABLE_START -->
+<!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 100 ms | 15 | 1.50 | 2.700 | 0.332 | 0.601 | 0.694 | 0.800 | 30.0 | 0.150 |
-| 2 | SQP_RTI | 50 ms | 30 | 1.50 | 2.550 | 1.074 | 1.906 | 5.319 | 0.645 | 40.0 | 0.160 |
-| 3 | SQP_RTI | 50 ms | 30 | 1.50 | 2.350 | 2.010 | 3.500 | 5.955 | 0.639 | 45.5 | 0.143 |
-| 4 | SQP | 20 ms | 45 | 0.90 | 2.220 | 14.471 | 53.396 | 75.789 | 1.212 | 65.0 | 0.141 |
-| 5 | SQP | 30 ms | 35 | 1.05 | 2.370 | 17.834 | 67.375 | 163.746 | 1.327 | 79.9 | 0.300 |
+| 1 | SQP_RTI | 100 ms | 15 | 1.50 | 2.700 | 0.494 | 0.853 | 7.311 | 0.800 | 30.0 | 0.150 |
+| 2 | SQP_RTI | 50 ms | 30 | 1.50 | 2.550 | 1.158 | 2.020 | 7.647 | 0.645 | 40.0 | 0.160 |
+| 3 | SQP_RTI | 50 ms | 30 | 1.50 | 2.350 | 1.885 | 3.325 | 7.105 | 0.639 | 45.5 | 0.143 |
+| 4 | SQP | 50 ms | 20 | 1.00 | 2.250 | 6.505 | 23.108 | 33.506 | 1.070 | 60.5 | 0.137 |
+| 5 | SQP | 60 ms | 30 | 1.80 | 3.480 | 54.488 | 81.652 | 90.557 | 1.600 | 68.7 | 0.300 |
 | 6 | SQP | 60 ms | 40 | 2.40 | 3.360 | 580.139 | 1142.913 | 1456.867 | 1.741 | 85.6 | 0.200 |
 | 7 | SQP | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
-<!-- WINNERS_TABLE_END -->
+<!-- WINNERS_TABLE_FEASIBLE_END -->
 
-**Real-time budget**: compare P95 Solve to the control interval. 1-3 links solve in < 4 ms against 50-100 ms deadlines. 6-7 links need 1+ seconds against a 60 ms deadline — convergence works, but not in real time.
+### Sweep Winners: Best Quality
+
+These winners ignore the real-time deadline for 4-7 links and show the best control-quality configuration when the solver is allowed to run to convergence.
+
+<!-- WINNERS_TABLE_QUALITY_START -->
+| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | SQP_RTI | 100 ms | 15 | 1.50 | 2.700 | 0.494 | 0.853 | 7.311 | 0.800 | 30.0 | 0.150 |
+| 2 | SQP_RTI | 50 ms | 30 | 1.50 | 2.550 | 1.158 | 2.020 | 7.647 | 0.645 | 40.0 | 0.160 |
+| 3 | SQP_RTI | 50 ms | 30 | 1.50 | 2.350 | 1.885 | 3.325 | 7.105 | 0.639 | 45.5 | 0.143 |
+| 4 | SQP | 50 ms | 20 | 1.00 | 2.250 | 6.505 | 23.108 | 33.506 | 1.070 | 60.5 | 0.137 |
+| 5 | SQP | 60 ms | 30 | 1.80 | 3.480 | 54.488 | 81.652 | 90.557 | 1.600 | 68.7 | 0.300 |
+| 6 | SQP | 60 ms | 40 | 2.40 | 3.360 | 580.139 | 1142.913 | 1456.867 | 1.741 | 85.6 | 0.200 |
+| 7 | SQP | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
+<!-- WINNERS_TABLE_QUALITY_END -->
+
+**Real-time budget**: compare P95 Solve to the control interval in the feasible table. 1-3 links solve comfortably inside their deadlines. The non-feasible table is intentionally allowed to violate that budget so you can compare pure control quality separately from deployability.
 
 ### Cross-System Comparison
 
@@ -174,7 +197,7 @@ configs/profiles.json    Per-link-count tuned solver parameters
 | `build-native` | Generate runtime assets + build C++ runtime |
 | `run1` ... `run7` | Run the sweep winner for N links |
 | `run-native1` ... `run-native7` | Run via the C++ runtime |
-| `test1` ... `test7` | Run the 150-config parameter sweep |
+| `test1` ... `test7` | Run the parameter sweep (`150` jobs for 1-3, `300` jobs for 4-7) |
 | `results1` ... `results7` | Re-score and regenerate reports from existing CSVs |
 | `update1` ... `update7` | Update `configs/profiles.json` if the winner changed |
 | `full1` ... `full7` | Sweep + score + update + rebuild + run |

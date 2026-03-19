@@ -5,6 +5,8 @@ PIP := $(VENV_PYTHON) -m pip
 BREW := $(shell if [ -x /opt/homebrew/bin/brew ]; then printf '%s' /opt/homebrew/bin/brew; else command -v brew 2>/dev/null; fi)
 LIBOMP_PREFIX := $(shell if [ -n "$(BREW)" ]; then $(BREW) --prefix libomp 2>/dev/null; fi)
 LINK_COUNTS := 1 2 3 4 5 6 7
+SINGLE_MODE_LINK_COUNTS := 1 2 3
+DUAL_MODE_LINK_COUNTS := 4 5 6 7
 TEST_CONTROL_INTERVAL_START_MS := 10
 TEST_CONTROL_INTERVAL_STOP_MS := 100
 TEST_CONTROL_INTERVAL_STEP_MS := 10
@@ -14,7 +16,9 @@ TEST_HORIZON_STEP := 5
 TEST_INTERVAL_COUNT := $(shell expr \( $(TEST_CONTROL_INTERVAL_STOP_MS) - $(TEST_CONTROL_INTERVAL_START_MS) \) / $(TEST_CONTROL_INTERVAL_STEP_MS) + 1)
 TEST_HORIZON_COUNT := $(shell expr \( $(TEST_HORIZON_STOP) - $(TEST_HORIZON_START) \) / $(TEST_HORIZON_STEP) + 1)
 TEST_SWEEP_TOTAL_PER_LINK := $(shell expr $(TEST_INTERVAL_COUNT) \* $(TEST_HORIZON_COUNT))
-TEST_SWEEP_TOTAL_ALL := $(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* $(words $(LINK_COUNTS)))
+TEST_SWEEP_TOTAL_SINGLE_ALL := $(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* $(words $(SINGLE_MODE_LINK_COUNTS)))
+TEST_SWEEP_TOTAL_DUAL_ALL := $(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 2 \* $(words $(DUAL_MODE_LINK_COUNTS)))
+TEST_SWEEP_TOTAL_ALL := $(shell expr $(TEST_SWEEP_TOTAL_SINGLE_ALL) + $(TEST_SWEEP_TOTAL_DUAL_ALL))
 TEST_PARALLEL_WORKERS := 8
 TEST_SWEEP_ARGS = \
 	--sweep-control-intervals \
@@ -157,13 +161,17 @@ update$(1):
 	@$(PYTHON) main.py --links $(1) --update-defaults-from-sweep
 
 full$(1):
-	@$(MAKE) test$(1)
-	@$(MAKE) results$(1)
+	@printf "\033[1;36m>> Sweep $(1)-link search\033[0m\n"
+	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS) --progress-style full
+	@printf "\033[1;36m>> Analyze $(1)-link sweep\033[0m\n"
+	@$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis
+	@printf "\033[1;36m>> Update $(1)-link defaults\033[0m\n"
 	@$(MAKE) update$(1)
-	@$(PYTHON) main.py --prepare-runtime --links $(1)
+	@printf "\033[1;36m>> Rebuild native runtime\033[0m\n"
 	@cmake -S cpp_runtime -B cpp_runtime/build
 	@cmake --build cpp_runtime/build -j4
-	@$(MAKE) run$(1)
+	@printf "\033[1;36m>> Run $(1)-link winner\033[0m\n"
+	@$(PYTHON) main.py --links $(1) --run-best-from-sweep
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-test-targets,$(n))))
 
@@ -173,9 +181,9 @@ test-all:
 	@$(MAKE) test2 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(TEST_SWEEP_TOTAL_PER_LINK)
 	@$(MAKE) test3 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 2)
 	@$(MAKE) test4 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 3)
-	@$(MAKE) test5 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 4)
-	@$(MAKE) test6 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 5)
-	@$(MAKE) test7 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 6)
+	@$(MAKE) test5 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 5)
+	@$(MAKE) test6 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 7)
+	@$(MAKE) test7 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 9)
 	@printf "Sweep simulations complete. Starting result analysis...\n"
 	@$(MAKE) results-all
 
