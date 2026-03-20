@@ -35,7 +35,6 @@ data/tests/
 .env.*
 
 # Logs
-firebase-debug.log
 *.log
 
 # macOS

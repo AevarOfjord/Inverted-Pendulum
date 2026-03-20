@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PIL import Image
 
+import template_mpc
 import template_model
 from visualization.sweep_plots import save_placeholder_artifact
 
@@ -40,3 +41,17 @@ def test_placeholder_artifact_respects_gif_suffix(tmp_path):
 
     with Image.open(output_path) as image:
         assert image.format == "GIF"
+
+
+def test_solver_max_iter_split_by_link_count():
+    for n_links in range(1, 4):
+        profile = template_mpc._solver_profile(n_links)
+        assert profile["nlp_solver_max_iter"] == 1
+
+    for n_links in range(4, 6):
+        profile = template_mpc._solver_profile(n_links)
+        assert profile["nlp_solver_max_iter"] == 2
+
+    for n_links in range(6, 8):
+        profile = template_mpc._solver_profile(n_links)
+        assert profile["nlp_solver_max_iter"] == 3
