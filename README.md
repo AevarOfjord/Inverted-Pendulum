@@ -101,12 +101,12 @@ Each link count is tuned via an automated 2D sweep over the same **150 interval/
 
 For **1-3 links**, that grid is run once because they are already real-time capable. For **4-7 links**, each grid cell is run twice:
 
-- **Feasible mode**: deadline-enforced solve, meant to reflect hardware-deployable behavior
-- **Non-feasible mode**: unlimited-time solve, meant to show best achievable control quality
+- **Deadline-enforced mode**: solve budget is capped by the control interval, meant to reflect hardware deployment
+- **Unbounded mode**: solve budget is not capped, meant to show best achievable control quality
 
 That means 1-3 links still sweep **150 jobs**, while 4-7 links sweep **300 jobs**.
 
-Winners are ranked by hard feasibility gates (successful run, convergence, track limits, sustained balance) and then scored from convergence quality.
+Winners are ranked by hard feasibility gates (successful run, convergence, at least 2 s of continuous hold, track limits, zero missed deadlines) and then scored from convergence time.
 
 ## Results
 
@@ -142,7 +142,7 @@ These winners ignore the real-time deadline for 4-7 links and show the best cont
 | 7 | SQP | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
 <!-- WINNERS_TABLE_QUALITY_END -->
 
-**Real-time budget**: compare P95 Solve to the control interval in the feasible table. 1-3 links solve comfortably inside their deadlines. The non-feasible table is intentionally allowed to violate that budget so you can compare pure control quality separately from deployability.
+**Real-time budget**: deployable rows must have zero missed deadlines, which is equivalent to keeping every solve under the control interval. P95 Solve remains a diagnostic summary, not the feasibility gate.
 
 ### Cross-System Comparison
 
@@ -174,6 +174,12 @@ These winners ignore the real-time deadline for 4-7 links and show the best cont
   <img src="data/3%20Pendulums/sweep_landscape.png" alt="3-link sweep heatmap" width="700">
 </p>
 
+## Limitations
+
+- **6-7 link systems are not real-time feasible.** Solver times for 6-7 links routinely exceed the control interval (P95 of ~1.1-1.3 s against a 60 ms budget). These configurations demonstrate scalability of the approach, not deployable controllers. 1-5 link systems meet all real-time deadlines.
+- **Simulation only.** No hardware interface is implemented. The C++ runtime is structured for hardware deployment but has not been validated on physical hardware.
+- **acados dependency.** The build requires compiling acados from source as a git submodule. This takes a few minutes and requires CMake + a C compiler.
+
 ## Architecture
 
 ```text
@@ -202,6 +208,8 @@ configs/profiles.json    Per-link-count tuned solver parameters
 | `update1` ... `update7` | Update `configs/profiles.json` if the winner changed |
 | `full1` ... `full7` | Sweep + score + update + rebuild + run |
 | `test-all` / `results-all` / `update-all` | Batch versions |
+
+> **Note:** Full sweep data (`data/tests/`) is not included in the repository — it is regenerated locally by `make testN`. Each sweep runs 150-300 configurations and takes 5-30 minutes depending on link count.
 
 ## Tech Stack
 
