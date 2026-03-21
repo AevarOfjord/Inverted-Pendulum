@@ -209,8 +209,6 @@ configs/profiles.json    Per-link-count tuned solver parameters
 | `full1` ... `full7` | Sweep + score + update + rebuild + run |
 | `test-all` / `results-all` / `update-all` | Batch versions |
 
-> **Note:** Full sweep data (`data/tests/`) is not included in the repository — it is regenerated locally by `make testN`. Each sweep runs 150-300 configurations and takes 5-30 minutes depending on link count.
-
 ## Tech Stack
 
 - **[CasADi](https://web.casadi.org/)** — symbolic framework for automatic differentiation and nonlinear optimization

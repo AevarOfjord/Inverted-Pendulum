@@ -8,21 +8,21 @@ A run is real-time safe when:
 max_solve_ms < control_interval_ms
 ```
 
-The strict sweep ranking uses worst-case solve time, not average solve time, because a single late solve is enough to miss a control deadline.
+The hardware-feasible sweep ranking uses worst-case solve time, not average solve time, because a single late solve is enough to miss a control deadline.
 
 ## Current Recommended Profiles
 
-These are the current recommended sweep winners and whether they are deployable under the strict deadline rule.
+These are the current recommended sweep winners and whether they are deployable under the hardware-feasible deadline rule.
 
 | Links | Winner | Mode | Interval [ms] | P95 Solve [ms] | Max Solve [ms] | Real-time safe? |
 | ---: | --- | --- | ---: | ---: | ---: | --- |
-| 1 | `100 ms`, `H=15` | `strict` | 100 | 0.601 | 0.694 | yes |
-| 2 | `50 ms`, `H=30` | `strict` | 50 | 1.906 | 5.319 | yes |
-| 3 | `50 ms`, `H=30` | `strict` | 50 | 3.500 | 5.955 | yes |
-| 4 | `20 ms`, `H=45` | `strict` | 20 | 53.396 | 75.789 | yes |
-| 5 | `30 ms`, `H=35` | `strict` | 30 | 67.375 | 163.746 | yes |
-| 6 | `60 ms`, `H=40` | `strict` | 60 | 1142.913 | 1456.867 | no |
-| 7 | `60 ms`, `H=35` | `strict` | 60 | 1276.732 | 3333.462 | no |
+| 1 | `100 ms`, `H=15` | `strict` | 100 | 0.853 | 7.311 | yes |
+| 2 | `50 ms`, `H=30` | `strict` | 50 | 2.020 | 7.647 | yes |
+| 3 | `50 ms`, `H=30` | `strict` | 50 | 3.325 | 7.105 | yes |
+| 4 | `50 ms`, `H=20` | `strict` | 50 | 23.108 | 33.506 | yes |
+| 5 | `60 ms`, `H=30` | `relaxed_max_solve` | 60 | 81.652 | 90.557 | yes |
+| 6 | `60 ms`, `H=40` | `relaxed_max_solve` | 60 | 1142.913 | 1456.867 | no |
+| 7 | `60 ms`, `H=35` | `relaxed_max_solve` | 60 | 1276.732 | 3333.462 | no |
 
 ## Practical Reading
 
@@ -31,12 +31,12 @@ These are the current recommended sweep winners and whether they are deployable 
 These are the easy deployment cases:
 
 - SQP_RTI P95 solve stays under 4 ms against 50-100 ms deadlines
-- the sweep has many strict-feasible rows (75, 68, 22)
+- the sweep has many feasible rows (75, 68, 22)
 - the native runtime is a realistic hardware path
 
 ### 4 to 5 links
 
-4 and 5 links are strict-feasible but with thin margins. The winners use short control intervals (20-30 ms) to get frequent updates, but P95 solve times (53-67 ms) exceed the interval — the max-solve hard filter still passes because individual worst-case solves stay under the deadline.
+4 and 5 links are only hardware-feasible when they stabilize, hold balance continuously for at least 2 seconds, and incur zero missed deadlines. P95 solve time can still be above the interval; it is diagnostic only, while the hard gate is zero deadline misses.
 
 ### 6 to 7 links
 

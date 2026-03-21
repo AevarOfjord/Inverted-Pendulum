@@ -315,6 +315,24 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
     return u_current, solve_time, retried
 
 
+def _resolve_applied_control(
+    solved_u: np.ndarray,
+    solve_time: float,
+    deadline_s: float,
+    previous_applied_u: np.ndarray,
+    enforce_deadline: bool,
+) -> Tuple[np.ndarray, bool]:
+    """Return the control sent to the plant, falling back when the solve is late."""
+    solved_vector = np.asarray(solved_u, dtype=float).reshape(1, 1)
+    fallback_vector = np.asarray(previous_applied_u, dtype=float).reshape(1, 1)
+    if not enforce_deadline:
+        return solved_vector.copy(), False
+    deadline_missed = bool(np.isfinite(solve_time) and solve_time > deadline_s)
+    if deadline_missed:
+        return fallback_vector.copy(), True
+    return solved_vector.copy(), False
+
+
 # ---------------------------------------------------------------------------
 # Logging / display helpers
 # ---------------------------------------------------------------------------
@@ -381,6 +399,8 @@ def _build_log_row(
     aux: Dict[str, float],
     params: SimulationParams,
     retried: bool = False,
+    late_control_fallback: bool = False,
+    solver_force: float = float("nan"),
 ) -> Dict[str, Any]:
     """Build one CSV row of state, timing, and auxiliary information."""
     pos, theta, dpos, dtheta = unpack_state(state, params=params)
@@ -400,8 +420,10 @@ def _build_log_row(
         "deadline_s": deadline,
         "deadline_missed": int(solve_time > deadline),
         "retry_count": int(retried) if retried is not None else 0,
+        "late_control_fallback": int(late_control_fallback),
         "solve_time_margin_ms": float(deadline_ms - solve_time_ms) if np.isfinite(solve_time_ms) else float("nan"),
         "solve_time_utilization": float(solve_time / deadline) if np.isfinite(solve_time) and deadline > 0.0 else float("nan"),
+        "solver_force_N": solver_force,
         "force_N": force,
         "force_utilization": float(abs(force) / force_limit) if np.isfinite(force) and force_limit > 0.0 else float("nan"),
         "pos_m": pos,
@@ -640,7 +662,9 @@ def execute_closed_loop(
     hold_steps_elapsed = 0
     total_retries = 0
     total_deadline_terminations = 0
+    late_control_fallback_count = 0
     early_abort_reason: Optional[str] = None
+    previous_applied_u = np.zeros((1, 1), dtype=float)
 
     for step in range(max_steps):
         if convergence_step is None and sweep_early_abort_grace_s is not None:
@@ -673,7 +697,16 @@ def execute_closed_loop(
             )
             break
 
-        applied_force = float(u_current[0, 0])
+        applied_u, late_control_fallback = _resolve_applied_control(
+            u_current,
+            solve_time,
+            params.t_step,
+            previous_applied_u,
+            force_deadline is True,
+        )
+        if late_control_fallback:
+            late_control_fallback_count += 1
+        applied_force = float(applied_u[0, 0])
         wall_elapsed_before_sim = time.perf_counter() - wall_clock_start
         sim_time = step * params.t_step
         if print_steps:
@@ -687,7 +720,8 @@ def execute_closed_loop(
                 params=params,
             )
 
-        x_current = np.asarray(simulator.make_step(u_current), dtype=float).reshape(-1, 1)
+        x_current = np.asarray(simulator.make_step(applied_u), dtype=float).reshape(-1, 1)
+        previous_applied_u = applied_u.copy()
 
         states_log.append(x_current.reshape(-1).copy())
         inputs_log.append(applied_force)
@@ -707,6 +741,8 @@ def execute_closed_loop(
                     aux=current_aux,
                     params=params,
                     retried=retried,
+                    late_control_fallback=late_control_fallback,
+                    solver_force=float(u_current[0, 0]),
                 )
             )
 
@@ -768,6 +804,8 @@ def execute_closed_loop(
         _print_timing_summary(solve_times_array, params.t_step, "All solves")
         if total_deadline_terminations > 0:
             print(f"  deadline early-stops = {total_deadline_terminations}")
+        if late_control_fallback_count > 0:
+            print(f"  late-control fallbacks = {late_control_fallback_count}")
         if csv_path is not None:
             print(f"Saved CSV data to {csv_path}\n")
     if save_visuals:
@@ -809,5 +847,6 @@ def execute_closed_loop(
         "hold_steps_elapsed": hold_steps_elapsed,
         "hold_balanced_steps": hold_balanced_steps,
         "total_retries": total_retries,
+        "late_control_fallback_count": late_control_fallback_count,
         "early_abort_reason": early_abort_reason,
     }

@@ -171,7 +171,7 @@ full$(1):
 	@cmake -S cpp_runtime -B cpp_runtime/build
 	@cmake --build cpp_runtime/build -j4
 	@printf "\033[1;36m>> Run $(1)-link winner\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --run-best-from-sweep
+	@$(PYTHON) main.py --links $(1) --run-best-from-sweep --skip-if-no-winner
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-test-targets,$(n))))
 

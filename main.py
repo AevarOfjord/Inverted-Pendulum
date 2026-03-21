@@ -159,6 +159,11 @@ def parse_args() -> argparse.Namespace:
         help="Run a single simulation using the scored sweep winner.",
     )
     parser.add_argument(
+        "--skip-if-no-winner",
+        action="store_true",
+        help="When used with --run-best-from-sweep, skip instead of failing if no viable winner exists.",
+    )
+    parser.add_argument(
         "--sweep-start",
         type=int,
         default=int(sweep_cfg.get("horizon_start", 5)),
@@ -275,6 +280,7 @@ if __name__ == "__main__":
             arguments.links,
             output_directory=arguments.output_dir,
             print_steps=not arguments.quiet_run_steps,
+            allow_missing_winner=arguments.skip_if_no_winner,
         )
     elif arguments.postprocess_only:
         postprocess_saved_csv(

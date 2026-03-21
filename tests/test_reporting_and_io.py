@@ -13,8 +13,8 @@ from visualization.reports import save_control_interval_sweep_summary_markdown, 
 from visualization.sweep_plots import (
     plot_control_interval_sweep_landscape,
     plot_control_interval_sweep_tradeoffs,
-    plot_top10_metrics_vs_horizon,
-    plot_top10_summary,
+    plot_top3_metrics_vs_horizon,
+    plot_top3_summary,
 )
 
 
@@ -97,8 +97,8 @@ def test_sweep_reports_and_plots_smoke(tmp_path, make_row):
     metadata = compute_control_interval_score(rows)
 
     report_path = save_control_interval_sweep_summary_markdown(rows, tmp_path, 3, metadata)
-    metrics_path = plot_top10_metrics_vs_horizon(rows, tmp_path, 3, metadata)
-    summary_path = plot_top10_summary(rows, tmp_path, 3, metadata)
+    metrics_path = plot_top3_metrics_vs_horizon(rows, tmp_path, 3, metadata)
+    summary_path = plot_top3_summary(rows, tmp_path, 3, metadata)
     landscape_path = plot_control_interval_sweep_landscape(rows, tmp_path, 3, metadata)
     tradeoff_path = plot_control_interval_sweep_tradeoffs(rows, tmp_path, 3, metadata)
 

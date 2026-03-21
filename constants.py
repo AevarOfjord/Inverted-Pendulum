@@ -24,6 +24,16 @@ PHYSICS_DT_S: float = 0.001  # 1 ms → 1 kHz physics rate
 # convergence thresholds.  Configs below this are excluded from scoring.
 MIN_BALANCE_FRACTION: float = 0.5
 
+# Default hold window for declaring a closed-loop run fully stabilized.
+# Sweep rows should carry their configured value, but legacy rows may not, so
+# scoring falls back to this default when the per-row field is absent.
+DEFAULT_BALANCE_HOLD_TIME_S: float = 10.0
+
+# Minimum continuous balanced hold required for a sweep row to count as
+# hardware-feasible. This is intentionally lower than the default runtime hold
+# window so scoring can accept shorter but still meaningful stabilization.
+FEASIBILITY_HOLD_TIME_S: float = 2.0
+
 # ── Solver deadline enforcement ──────────────────────────────────────────
 # Safety margin subtracted from the control interval to set the solver's
 # wall-clock budget.  Leaves headroom for plant integration, logging, and

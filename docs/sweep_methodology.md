@@ -59,7 +59,7 @@ Equivalent CLI:
 ./.venv/bin/python main.py --links 3 --analyze-sweep-results
 ```
 
-This does not rerun simulations. It only re-reads the CSV, reapplies ranking, and regenerates the markdown report, full-grid landscape plots, shortlist views, and top-10 GIF.
+This does not rerun simulations. It only re-reads the CSV, reapplies ranking, and regenerates the markdown report, full-grid landscape plots, shortlist views, and top-3 GIF.
 
 ## Feasibility Stages
 
@@ -124,9 +124,9 @@ After `make resultsN`, the repo writes:
 | `control_interval_sweep_summary.md` | Human-readable recommendation report |
 | `control_interval_sweep_landscape.png` | 2×2 full-grid heatmap dashboard |
 | `control_interval_sweep_tradeoffs.png` | Full-sweep convergence vs latency tradeoff scatter |
-| `control_interval_sweep_top10_metrics.png` | Ranked top-candidate engineering metrics comparison |
-| `control_interval_sweep_top10_summary.png` | Winner card, shortlist table, and delta-to-winner panel |
-| `control_interval_sweep_top10.gif` | Top-10 animation montage |
+| `control_interval_sweep_top3_metrics.png` | Ranked top-candidate engineering metrics comparison |
+| `control_interval_sweep_top3_summary.png` | Winner card, shortlist table, and delta-to-winner panel |
+| `control_interval_sweep_top3.gif` | Top-3 animation montage |
 
 All files are written under `data/tests/<N Pendulum(s)>/`.
 

@@ -35,8 +35,8 @@ def update_defaults_from_sweep(n_links: int) -> None:
     re-generates the runtime assets so Python and the C++ binary pick up the
     new defaults from the shared config file.
 
-    For n_links >= DUAL_MODE_MIN_LINKS, prefers the feasible (deadline-enforced)
-    winner. Falls back to nonfeasible, then to the legacy single CSV.
+    For n_links >= DUAL_MODE_MIN_LINKS, prefers the deadline-enforced winner.
+    Falls back to the unbounded pass, then to the legacy single CSV.
     """
     sweep_dir = get_control_interval_sweep_output_directory(n_links)
     dual_mode = n_links >= DUAL_MODE_MIN_LINKS

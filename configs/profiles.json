@@ -13,30 +13,33 @@
   },
   "4": {
     "n_horizon": 20,
-    "t_step": 0.05
+    "t_step": 0.06,
+    "nlp_solver_max_iter": 2
   },
   "5": {
-    "n_horizon": 35,
+    "n_horizon": 65,
     "t_step": 0.03,
     "sim_method_num_steps": 1,
     "qp_solver_cond_N": 4,
-    "qp_solver_iter_max": 100
+    "qp_solver_iter_max": 100,
+    "nlp_solver_max_iter": 2
   },
   "6": {
-    "n_horizon": 35,
-    "t_step": 0.06,
+    "n_horizon": 75,
+    "t_step": 0.03,
     "sim_method_num_steps": 3,
     "qp_solver_cond_N": 8,
     "qp_solver_iter_max": 300,
-    "nlp_solver_max_iter": 4,
+    "nlp_solver_max_iter": 3,
     "slack_zl": 100.0,
     "slack_Zl": 50.0,
     "levenberg_marquardt": 0.05
   },
   "7": {
-    "n_horizon": 35,
-    "t_step": 0.06,
+    "n_horizon": 25,
+    "t_step": 0.07,
     "sim_method_num_steps": 4,
+    "nlp_solver_max_iter": 3,
     "slack_zl": 100.0,
     "slack_Zl": 50.0,
     "levenberg_marquardt": 0.05

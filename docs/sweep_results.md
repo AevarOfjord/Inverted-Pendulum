@@ -2,7 +2,7 @@
 
 ## Current Winners: Real-Time Feasible
 
-These rows are the current recommended winners from the live sweep CSVs. For 1-3 links, the same single-mode CSV is used. For 4-7 links, this table uses `control_interval_sweep_summary_feasible.csv`.
+These rows are the current recommended winners from the live sweep CSVs. For 1-3 links, the same single-mode CSV is used. For 4-7 links, this table uses the deadline-enforced pass from `control_interval_sweep_summary_feasible.csv`.
 
 <!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
@@ -34,23 +34,23 @@ This table uses `control_interval_sweep_summary_nonfeasible.csv` for 4-7 links, 
 
 ## What The Modes Mean
 
-- `feasible`
-  Deadline enforcement is enabled during the sweep run. This is the hardware-oriented table and the source used by `make updateN` when it exists.
-- `nonfeasible`
+- `deadline_enforced`
+  Deadline enforcement is enabled during the sweep run. This is the hardware-oriented sweep pass.
+- `unbounded`
   Deadline enforcement is disabled during the sweep run. This shows the best control result when the solver is allowed to spend as long as it needs.
 - `strict`
-  The scorer found at least one row that passed all hard gates: successful run, finite convergence time, in-track motion, and sufficient balance fraction.
+  The scorer found at least one row that passed all hard gates: successful run, finite convergence time, at least 2 seconds of continuous hold, in-track motion, and zero missed deadlines.
 - `no_viable_config`
   No row passed those gates, so the report is diagnostic only and should not be used as a deployment default.
 
-The feasible/nonfeasible distinction is about how the simulation was run. The scoring mode is about whether any row survived the hard feasibility gates afterward.
+The deadline-enforced/unbounded distinction is about how the simulation was run. The scoring mode is about whether any row survived the hard hardware-feasibility gates afterward.
 
 ## Coverage By Link Count
 
-This is the current shape of the search space. Links 1-3 contribute one 150-row sweep each; links 4-7 contribute separate feasible and non-feasible sweeps.
+This is the current shape of the search space. Links 1-3 contribute one 150-row sweep each; links 4-7 contribute separate deadline-enforced and unbounded sweeps.
 
 <!-- COVERAGE_TABLE_START -->
-| Links | Mode | Successful | Real-time safe | Converged | Strict-feasible |
+| Links | Mode | Successful | Real-time safe | Converged | Feasible |
 | ---: | --- | ---: | ---: | ---: | ---: |
 | 1 | — | 103 | 96 | 103 | 70 |
 | 2 | — | 94 | 87 | 94 | 67 |
@@ -68,30 +68,30 @@ This is the current shape of the search space. Links 1-3 contribute one 150-row 
 The low-link systems remain a conventional real-time MPC tuning problem:
 
 - single-mode sweep only
-- broad feasible region
+- broad hardware-feasible region
 - solver latency is small relative to the tested control intervals
 
 ### 4 and 5 links
 
 These are the first systems where dual-mode sweeps are useful:
 
-- feasible mode highlights what still fits inside a realistic wall-clock budget
-- nonfeasible mode exposes whether better convergence is available if you relax that budget
+- deadline-enforced mode highlights what still fits inside a realistic wall-clock budget
+- unbounded mode exposes whether better convergence is available if you relax that budget
 - the gap between the two tables is the clearest measure of solver pressure
 
 ### 6 and 7 links
 
 These are dominated by solver cost:
 
-- feasible sweeps may produce few or no deployable winners depending on the current solver profile and hardware
-- nonfeasible sweeps remain useful for understanding whether the controller design is fundamentally capable when time budget is removed
-- if the feasible table stays empty, the next lever is solver/runtime work, not just retuning horizon and interval
+- deadline-enforced sweeps may produce few or no deployable winners depending on the current solver profile and hardware
+- unbounded sweeps remain useful for understanding whether the controller design is fundamentally capable when time budget is removed
+- if the deadline-enforced table stays empty, the next lever is solver/runtime work, not just retuning horizon and interval
 
 ## Current Pattern
 
 - Winning horizons still cluster in the same broad range, but the dual-mode split makes the latency-versus-quality tradeoff explicit for 4-7 links.
 - For higher link counts, the main bottleneck is solver wall-clock cost rather than lack of controller authority.
-- Coverage rows marked `legacy` mean only the old single CSV exists for that link count; rerun `make testN` to generate the new feasible/nonfeasible pair.
+- Coverage rows marked `legacy` mean only the old single CSV exists for that link count; rerun `make testN` to generate the new dual-mode pair.
 
 ## Rebuild The Results
 
@@ -107,7 +107,7 @@ For one link count:
 make results7
 ```
 
-The generated markdown reports under `data/tests/*/feasible/control_interval_sweep_summary.md` and `data/tests/*/nonfeasible/control_interval_sweep_summary.md` are the detailed machine-generated companions to this summary for dual-mode sweeps.
+The generated markdown reports under `data/tests/*/feasible/control_interval_sweep_summary.md` and `data/tests/*/nonfeasible/control_interval_sweep_summary.md` are the detailed machine-generated companions to this summary for the deadline-enforced and unbounded sweep passes.
 
 ## Related Docs
 
