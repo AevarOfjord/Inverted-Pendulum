@@ -59,16 +59,18 @@ def _candidate_label(row: Dict[str, Any]) -> str:
 
 def _row_mode(row: Dict[str, Any]) -> str:
     if _int(row.get("strict_feasible")) == 1:
-        return "strict"
+        return "feasible"
     if str(row.get("status")) != "success":
         return "failed"
     reason = str(row.get("exclusion_reason", ""))
     if reason == "nonfinite_convergence":
         return "nonfinite_convergence"
+    if reason == "incomplete_hold":
+        return "incomplete_hold"
     if reason == "track_limit_exceeded":
         return "track_limit_exceeded"
-    if reason == "insufficient_balance_fraction":
-        return "insufficient_balance_fraction"
+    if reason == "deadline_missed":
+        return "deadline_missed"
     return reason or "warning"
 
 
@@ -169,8 +171,9 @@ def plot_control_interval_sweep_landscape(
     category_grid = np.full_like(score_grid, np.nan)
     category_labels = [
         "feasible",
-        "low_balance_frac",
+        "incomplete_hold",
         "track_exceeded",
+        "deadline_missed",
         "no_convergence",
         "failed",
     ]
@@ -179,6 +182,7 @@ def plot_control_interval_sweep_landscape(
         color("warning"),
         color("pink"),
         color("brown"),
+        color("muted"),
         color("critical"),
     ]
     for row in rows:
@@ -187,14 +191,16 @@ def plot_control_interval_sweep_landscape(
         reason = str(row.get("exclusion_reason", ""))
         if reason == "feasible":
             category_grid[i, j] = 0
-        elif reason == "insufficient_balance_fraction":
+        elif reason == "incomplete_hold":
             category_grid[i, j] = 1
         elif reason == "track_limit_exceeded":
             category_grid[i, j] = 2
-        elif reason == "nonfinite_convergence":
+        elif reason == "deadline_missed":
             category_grid[i, j] = 3
-        else:
+        elif reason == "nonfinite_convergence":
             category_grid[i, j] = 4
+        else:
+            category_grid[i, j] = 5
 
     heatmaps = [
         (axes[0], score_grid, "Score", "viridis_r"),
@@ -299,15 +305,15 @@ def plot_control_interval_sweep_tradeoffs(
     return plot_path
 
 
-def plot_top10_metrics_vs_horizon(
+def plot_top3_metrics_vs_horizon(
     rows: List[Dict[str, Any]],
     output_directory: Path,
     n_links: int,
     scoring_metadata: Dict[str, Any],
 ) -> Path:
     """Render a shortlist comparison chart using absolute engineering metrics."""
-    top_rows = get_top_rows(rows, limit=10)
-    plot_path = output_directory / "control_interval_sweep_top10_metrics.png"
+    top_rows = get_top_rows(rows, limit=3)
+    plot_path = output_directory / "control_interval_sweep_top3_metrics.png"
     if not top_rows:
         return save_placeholder_artifact(get_no_scored_rows_message(scoring_metadata), plot_path)
 
@@ -431,15 +437,15 @@ def plot_top10_metrics_vs_horizon(
     return plot_path
 
 
-def plot_top10_summary(
+def plot_top3_summary(
     rows: List[Dict[str, Any]],
     output_directory: Path,
     n_links: int,
     scoring_metadata: Dict[str, Any],
 ) -> Path:
     """Render a briefing panel for the recommended run and nearest alternatives."""
-    top_rows = get_top_rows(rows, limit=10)
-    plot_path = output_directory / "control_interval_sweep_top10_summary.png"
+    top_rows = get_top_rows(rows, limit=3)
+    plot_path = output_directory / "control_interval_sweep_top3_summary.png"
     if not top_rows:
         return save_placeholder_artifact(get_no_scored_rows_message(scoring_metadata), plot_path)
 
@@ -679,8 +685,8 @@ def save_top_control_interval_gif(
     """Render a row-packed GIF of the ten best control-interval sweep runs."""
     from io_csv import load_time_series_csv
 
-    top_rows = get_top_rows(rows, limit=10)
-    gif_path = output_directory / "control_interval_sweep_top10.gif"
+    top_rows = get_top_rows(rows, limit=3)
+    gif_path = output_directory / "control_interval_sweep_top3.gif"
     if not top_rows:
         return save_placeholder_artifact(get_no_scored_rows_message(scoring_metadata), gif_path)
 

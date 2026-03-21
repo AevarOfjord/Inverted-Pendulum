@@ -122,7 +122,7 @@ def _solver_profile(n_links: int) -> Dict[str, Any]:
     # have more nonlinear dynamics and benefit from extra iterations, while
     # relaxed tolerance lets the solver converge in fewer steps.
     if 4 <= n_links <= 7:
-        scaled_max_iter = {4: 4, 5: 6, 6: 8, 7: 8}[n_links]
+        scaled_max_iter = {4: 2, 5: 2, 6: 3, 7: 3}[n_links]
         scaled_tol = {4: 1.0e-4, 5: 5.0e-4, 6: 1.0e-3, 7: 1.0e-3}[n_links]
         scaled_qp_iter = {4: 400, 5: 500, 6: 600, 7: 600}[n_links]
         profile = {

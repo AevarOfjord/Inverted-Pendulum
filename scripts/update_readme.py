@@ -30,7 +30,7 @@ def _read_all_sweeps() -> dict[int, list[dict[str, Any]]]:
 
 
 def _read_dual_mode_sweeps() -> dict[int, dict[str, list[dict[str, Any]]]]:
-    """Load feasible and nonfeasible CSVs for dual-mode link counts (>= DUAL_MODE_MIN_LINKS).
+    """Load deadline-enforced and unbounded CSVs for dual-mode link counts.
 
     Returns {link_count: {"feasible": rows, "nonfeasible": rows}}.
     """
@@ -103,7 +103,7 @@ def _build_winners_table(
 ) -> str:
     """Build a winners table using single-mode for 1-3 links and dual-mode for 4-7.
 
-    ``mode`` is "feasible" or "nonfeasible" and selects which dual CSV to use.
+    ``mode`` is the persisted CSV suffix ("feasible" or "nonfeasible").
     """
     header_cols = (
         "| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |"
@@ -145,7 +145,7 @@ def generate_coverage_table(
 ) -> str:
     """Generate the 'Coverage By Link Count' markdown table for docs/sweep_results.md."""
     lines = [
-        "| Links | Mode | Successful | Real-time safe | Converged | Strict-feasible |",
+        "| Links | Mode | Successful | Real-time safe | Converged | Feasible |",
         "| ---: | --- | ---: | ---: | ---: | ---: |"
     ]
     for link_count in range(1, 8):
@@ -159,7 +159,8 @@ def generate_coverage_table(
             for mode_name in ["feasible", "nonfeasible"]:
                 rows = dual.get(mode_name)
                 if rows:
-                    _add_coverage_row(lines, link_count, rows, mode_name)
+                    display_mode = "deadline_enforced" if mode_name == "feasible" else "unbounded"
+                    _add_coverage_row(lines, link_count, rows, display_mode)
             if not dual:
                 rows = single_sweeps.get(link_count)
                 if rows:
@@ -217,11 +218,11 @@ def main() -> None:
 
     readme_path = PROJECT_ROOT / "README.md"
 
-    # Feasible table (real-time safe, hardware-deployable)
+    # Feasible table (hardware-feasible winner from the deadline-enforced pass)
     feasible_table = _build_winners_table(single_sweeps, dual_sweeps, mode="feasible", include_solver=True)
     _patch_markdown_file(readme_path, "WINNERS_TABLE_FEASIBLE", feasible_table)
 
-    # Quality table (best convergence, unlimited compute)
+    # Quality table (best convergence when the solver is allowed to run unbounded)
     quality_table = _build_winners_table(single_sweeps, dual_sweeps, mode="nonfeasible", include_solver=True)
     _patch_markdown_file(readme_path, "WINNERS_TABLE_QUALITY", quality_table)
 

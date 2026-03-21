@@ -54,7 +54,7 @@ def _candidate_label(row: Dict[str, Any]) -> str:
 
 def _feasibility_label(row: Dict[str, Any]) -> str:
     if _int(row.get("strict_feasible")) == 1:
-        return "strict"
+        return "feasible"
     if _int(row.get("relaxed_feasible")) == 1:
         return "relaxed"
     if str(row.get("status")) != "success":
@@ -211,7 +211,7 @@ def save_control_interval_sweep_summary_markdown(
         "## Executive Summary",
         "",
         f"- Search space: {len(control_intervals_ms)} intervals × {len(horizons)} horizons = {len(rows)} rows",
-        f"- Successful / converged / strict-feasible rows: {len(successes)} / {len(converged)} / {len(strict)}",
+        f"- Successful / converged / feasible rows: {len(successes)} / {len(converged)} / {len(strict)}",
         f"- Sweep mode: `{mode_label or 'single'}`",
         f"- Recommendation mode: `{scoring_mode}`",
         (
@@ -267,7 +267,7 @@ def save_control_interval_sweep_summary_markdown(
             f"- Smallest cart displacement among converged rows: {_candidate_label(best_cart_row)} with cart max {_format_markdown_value(best_cart_row.get('max_cart_excursion_m'), 3)} m."
         )
     lines.append(
-        f"- Strict-feasible coverage is {_format_markdown_value(len(strict) / max(1, len(rows)), 3)} of the explored grid; relaxed-feasible coverage is {_format_markdown_value(len(relaxed) / max(1, len(rows)), 3)}."
+        f"- Feasible coverage is {_format_markdown_value(len(strict) / max(1, len(rows)), 3)} of the explored grid; relaxed-feasible coverage is {_format_markdown_value(len(relaxed) / max(1, len(rows)), 3)}."
     )
 
     if top_scored_rows:
@@ -300,8 +300,9 @@ def save_control_interval_sweep_summary_markdown(
         "",
         f"- `failed_run`: {int(exclusion_counts.get('failed_run', 0))}",
         f"- `nonfinite_convergence`: {int(exclusion_counts.get('nonfinite_convergence', 0))}",
+        f"- `incomplete_hold`: {int(exclusion_counts.get('incomplete_hold', 0))}",
         f"- `track_limit_exceeded`: {int(exclusion_counts.get('track_limit_exceeded', 0))}",
-        f"- `insufficient_balance_fraction`: {int(exclusion_counts.get('insufficient_balance_fraction', 0))}",
+        f"- `deadline_missed`: {int(exclusion_counts.get('deadline_missed', 0))}",
         f"- `feasible`: {int(exclusion_counts.get('feasible', 0))}",
     ])
     for category in sorted(key for key, count in failure_counts.items() if count > 0):

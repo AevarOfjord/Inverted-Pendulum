@@ -1,8 +1,9 @@
-"""Sweep scoring and feasibility analysis for control-interval matrix sweeps.
+"""Sweep scoring and hardware-feasibility analysis for control-interval sweeps.
 
-Hard gates filter out unsuitable configs. Survivors are ranked by a weighted
-score of convergence time and balance fraction. No fallback tiers — if nothing
-passes the gates, the sweep reports no viable config.
+Hard gates filter out unsuitable configs. Survivors are ranked by convergence
+time only after proving they stabilized the pendulum, held balance
+continuously for at least a short acceptance window, stayed on track, and met
+the real-time deadline.
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from typing import Any, Dict, List
 
 import numpy as np
 
-from constants import MIN_BALANCE_FRACTION, TRACK_HALF_LENGTH_M
+from constants import DEFAULT_BALANCE_HOLD_TIME_S, FEASIBILITY_HOLD_TIME_S, TRACK_HALF_LENGTH_M
 
 
 def _is_finite_number(value: Any) -> bool:
@@ -26,15 +27,30 @@ def _compute_row_analysis(row: Dict[str, Any]) -> Dict[str, str]:
 
     Gate order (first failing gate determines the exclusion reason):
       1. status == "success"
-      2. convergence_time_s is finite (pendulum balanced)
-      3. max_cart_excursion_m <= track limit (cart stayed on track)
-      4. balance_fraction >= MIN_BALANCE_FRACTION (sustained balance)
+      2. converged == 1 and convergence_time_s is finite
+      3. final continuous balanced hold >= acceptance window
+      4. max_cart_excursion_m <= track limit
+      5. real_time_safe == 1 (or equivalent zero missed deadlines) for
+         deadline-enforced rows only
     """
-    if row.get("status") != "success":
+    if row.get("status") != "success" or str(row.get("failure_category", "none")).strip() not in ("", "none"):
         return {"exclusion_reason": "failed_run"}
 
-    if not _is_finite_number(row.get("convergence_time_s")):
+    if int(float(row.get("converged", 0) or 0)) != 1 or not _is_finite_number(row.get("convergence_time_s")):
         return {"exclusion_reason": "nonfinite_convergence"}
+
+    configured_hold_s = (
+        float(row["balance_hold_time_s"])
+        if _is_finite_number(row.get("balance_hold_time_s"))
+        else DEFAULT_BALANCE_HOLD_TIME_S
+    )
+    required_hold_s = min(configured_hold_s, FEASIBILITY_HOLD_TIME_S)
+    final_hold_duration_s = float(row["final_hold_duration_s"]) if _is_finite_number(row.get("final_hold_duration_s")) else float("nan")
+    if (
+        not np.isfinite(final_hold_duration_s)
+        or final_hold_duration_s < required_hold_s
+    ):
+        return {"exclusion_reason": "incomplete_hold"}
 
     if _is_finite_number(row.get("cart_position_limit")):
         track_limit = float(row["cart_position_limit"])
@@ -45,9 +61,20 @@ def _compute_row_analysis(row: Dict[str, Any]) -> Dict[str, str]:
     if not max_cart_finite or float(row["max_cart_excursion_m"]) > track_limit:
         return {"exclusion_reason": "track_limit_exceeded"}
 
-    balance_frac = float(row.get("balance_fraction", 0.0) or 0.0)
-    if balance_frac < MIN_BALANCE_FRACTION:
-        return {"exclusion_reason": "insufficient_balance_fraction"}
+    mode = str(row.get("mode", "")).strip().lower()
+    if mode != "unbounded":
+        real_time_safe = row.get("real_time_safe")
+        if _is_finite_number(real_time_safe):
+            if int(float(real_time_safe)) != 1:
+                return {"exclusion_reason": "deadline_missed"}
+        elif _is_finite_number(row.get("missed_deadlines")):
+            if int(float(row["missed_deadlines"])) != 0:
+                return {"exclusion_reason": "deadline_missed"}
+        elif _is_finite_number(row.get("max_solve_ms")) and _is_finite_number(row.get("control_interval_ms")):
+            if float(row["max_solve_ms"]) >= float(row["control_interval_ms"]):
+                return {"exclusion_reason": "deadline_missed"}
+        else:
+            return {"exclusion_reason": "deadline_missed"}
 
     return {"exclusion_reason": "feasible"}
 
@@ -86,13 +113,15 @@ def get_no_scored_rows_message(scoring_metadata: Dict[str, Any]) -> str:
             parts.append(f"{counts['failed_run']} failed")
         if counts.get("nonfinite_convergence", 0):
             parts.append(f"{counts['nonfinite_convergence']} never converged")
+        if counts.get("incomplete_hold", 0):
+            parts.append(
+                f"{counts['incomplete_hold']} did not hold balance for "
+                f"{FEASIBILITY_HOLD_TIME_S:.0f}s"
+            )
         if counts.get("track_limit_exceeded", 0):
             parts.append(f"{counts['track_limit_exceeded']} exceeded track limits")
-        if counts.get("insufficient_balance_fraction", 0):
-            parts.append(
-                f"{counts['insufficient_balance_fraction']} had balance fraction below "
-                f"{MIN_BALANCE_FRACTION:.0%}"
-            )
+        if counts.get("deadline_missed", 0):
+            parts.append(f"{counts['deadline_missed']} missed control deadlines")
         return f"No viable config found: {', '.join(parts)}."
     return "No scoreable rows with a finite score."
 
@@ -111,22 +140,24 @@ def get_plot_title_suffix(scoring_metadata: Dict[str, Any]) -> str:
 
 
 def compute_control_interval_score(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Score sweep rows using hard gates and a weighted ranking formula.
+    """Score sweep rows after hardware-feasibility filtering.
 
     Hard gates (all must pass):
-      1. status == "success"
-      2. convergence_time_s is finite
-      3. cart stayed on track
-      4. balance_fraction >= MIN_BALANCE_FRACTION
+      1. successful run with no failure category
+      2. finite convergence and explicit converged flag
+      3. final continuous balanced hold reaches the acceptance window
+      4. cart stayed on track
+      5. no missed control deadlines for deadline-enforced rows
 
-    Score = 0.7 * norm(convergence_time) + 0.3 * norm(1 - balance_fraction)
-    Normalization uses percentile rank (immune to outliers).
+    Score = norm(convergence_time)
+    Normalization uses percentile rank.
     """
     exclusion_counts: Dict[str, int] = {
         "failed_run": 0,
         "nonfinite_convergence": 0,
+        "incomplete_hold": 0,
         "track_limit_exceeded": 0,
-        "insufficient_balance_fraction": 0,
+        "deadline_missed": 0,
         "feasible": 0,
     }
     feasible: List[Dict[str, Any]] = []
@@ -175,7 +206,6 @@ def compute_control_interval_score(rows: List[Dict[str, Any]]) -> Dict[str, Any]
     # Normalized to [0, 1] by dividing by (n - 1). Immune to outliers.
     n = len(feasible)
     conv_vals = np.array([float(r["convergence_time_s"]) for r in feasible])
-    bal_deficit = np.array([1.0 - float(r.get("balance_fraction", 0.0) or 0.0) for r in feasible])
 
     def _avg_percentile_rank(values: np.ndarray) -> np.ndarray:
         if len(values) <= 1:
@@ -190,10 +220,8 @@ def compute_control_interval_score(rows: List[Dict[str, Any]]) -> Dict[str, Any]
         return ranks / (len(values) - 1)
 
     conv_ranks = _avg_percentile_rank(conv_vals)
-    bal_ranks = _avg_percentile_rank(bal_deficit)
-
-    for row, cr, br in zip(feasible, conv_ranks, bal_ranks):
-        row["score"] = float(0.7 * cr + 0.3 * br)
+    for row, cr in zip(feasible, conv_ranks):
+        row["score"] = float(cr)
 
     scored_rows = get_sorted_scored_rows(rows)
     for rank, row in enumerate(scored_rows, start=1):

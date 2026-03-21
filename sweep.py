@@ -35,8 +35,8 @@ from visualization.reports import save_control_interval_sweep_summary_markdown
 from visualization.sweep_plots import (
     plot_control_interval_sweep_landscape,
     plot_control_interval_sweep_tradeoffs,
-    plot_top10_metrics_vs_horizon,
-    plot_top10_summary,
+    plot_top3_metrics_vs_horizon,
+    plot_top3_summary,
     save_top_control_interval_gif,
 )
 
@@ -45,7 +45,9 @@ SWEEP_SOLVER_CACHE_ROOT = PROJECT_ROOT / ".cache" / "acados_solver_cache"
 SWEEP_EARLY_ABORT_GRACE_S = 3.0
 SWEEP_EARLY_ABORT_CAP_S = 10.0
 SWEEP_MAX_SOLVE_TIME_S = 5.0
-# Minimum link count that gets dual-mode (feasible + nonfeasible) sweeps.
+MIN_FEASIBLE_ROWS_BEFORE_SKIP_UNBOUNDED = 3
+ENABLE_DEADLINE_PASS_5PLUS_ENV = "ENABLE_DEADLINE_ENFORCED_SWEEP_5PLUS"
+# Minimum link count that gets dual-mode (deadline-enforced + unbounded) sweeps.
 DUAL_MODE_MIN_LINKS: int = 4
 
 
@@ -68,6 +70,14 @@ def format_control_interval_directory_name(control_interval_ms: int, horizon: in
     return f"{control_interval_ms:03d}ms/horizon_{horizon:03d}"
 
 
+def _skip_deadline_enforced_pass_for_link_count(n_links: int) -> bool:
+    """Return True when the deadline-enforced pass should be skipped by default."""
+    if n_links < 5:
+        return False
+    raw = os.environ.get(ENABLE_DEADLINE_PASS_5PLUS_ENV, "").strip().lower()
+    return raw not in {"1", "true", "yes", "on"}
+
+
 # ---------------------------------------------------------------------------
 # Per-job runner (must be a module-level function for ProcessPoolExecutor pickling)
 # ---------------------------------------------------------------------------
@@ -77,7 +87,7 @@ def _make_failed_row(
     horizon: int,
     horizon_time_s: float,
     error_message: str,
-    mode: str = "nonfeasible",
+    mode: str = "unbounded",
 ) -> Dict[str, Any]:
     """Return a minimal failure-row with all metrics set to their null defaults."""
     nan = float("nan")
@@ -117,6 +127,7 @@ def _make_failed_row(
         "max_force_utilization": nan,
         "rms_cart_position_m": nan,
         "max_cart_utilization": nan,
+        "balance_hold_time_s": nan,
         "first_balance_time_s": nan,
         "balance_fraction": nan,
         "balance_entry_count": 0,
@@ -137,10 +148,10 @@ def _make_failed_row(
 def _resolve_sweep_mode(n_links: int, force_deadline: Optional[bool]) -> str:
     """Return the logical mode label for a sweep row."""
     if force_deadline is True:
-        return "feasible"
+        return "deadline_enforced"
     if force_deadline is False:
-        return "nonfeasible"
-    return "feasible" if n_links < DUAL_MODE_MIN_LINKS else "nonfeasible"
+        return "unbounded"
+    return "deadline_enforced" if n_links < DUAL_MODE_MIN_LINKS else "unbounded"
 
 
 def _classify_failure_reason(error_message: str) -> str:
@@ -216,6 +227,7 @@ def _row_missing_metrics(row: Dict[str, Any]) -> bool:
         "p95_deadline_ratio",
         "peak_force_N",
         "max_cart_utilization",
+        "balance_hold_time_s",
         "first_balance_time_s",
         "failure_category",
     )
@@ -263,6 +275,7 @@ def _enrich_sweep_rows(rows: List[Dict[str, Any]], n_links: int) -> None:
             row["max_force_utilization"] = control["max_force_utilization"]
             row["rms_cart_position_m"] = trajectory["rms_cart_position_m"]
             row["max_cart_utilization"] = trajectory["max_cart_utilization"]
+            row["balance_hold_time_s"] = params.balance_hold_time_s
             row["first_balance_time_s"] = convergence["first_balance_time_s"]
             row["balance_fraction"] = convergence["balance_fraction"]
             row["balance_entry_count"] = convergence["balance_entry_count"]
@@ -386,6 +399,7 @@ def _run_sweep_job(
             "max_force_utilization": result["control_metrics"]["max_force_utilization"],
             "rms_cart_position_m": trajectory["rms_cart_position_m"],
             "max_cart_utilization": trajectory["max_cart_utilization"],
+            "balance_hold_time_s": params.balance_hold_time_s,
             "first_balance_time_s": convergence["first_balance_time_s"],
             "balance_fraction": convergence["balance_fraction"],
             "balance_entry_count": int(convergence["balance_entry_count"]),
@@ -520,7 +534,7 @@ def _run_sweep_pass(
                     flush=True,
                 )
     else:
-        mode = _resolve_sweep_mode(jobs[0][0], force_deadline) if jobs else "nonfeasible"
+        mode = _resolve_sweep_mode(jobs[0][0], force_deadline) if jobs else "unbounded"
         futures: Dict[concurrent.futures.Future[Any], Tuple[int, int]] = {}
         with concurrent.futures.ProcessPoolExecutor(max_workers=workers) as pool:
             for job_args in jobs:
@@ -587,8 +601,8 @@ def sweep_control_intervals(
     """Run the 2D control-interval × horizon sweep and save summary CSVs.
 
     For n_links < DUAL_MODE_MIN_LINKS, produces one CSV (single-mode).
-    For n_links >= DUAL_MODE_MIN_LINKS, produces two CSVs: one with deadline
-    enforcement (feasible) and one without (nonfeasible).
+    For n_links >= DUAL_MODE_MIN_LINKS, produces two CSVs: one deadline-enforced
+    pass and one unbounded pass.
 
     Returns the path to the sweep output directory.
     """
@@ -600,7 +614,9 @@ def sweep_control_intervals(
     jobs = [(n_links, ci, h, sweep_root) for ci in control_intervals for h in horizons]
     jobs_per_pass = len(jobs)
     dual_mode = n_links >= DUAL_MODE_MIN_LINKS
-    total_jobs = jobs_per_pass * 2 if dual_mode else jobs_per_pass
+    skip_deadline_pass = dual_mode and _skip_deadline_enforced_pass_for_link_count(n_links)
+    pass_count = 2 if dual_mode and not skip_deadline_pass else 1
+    total_jobs = jobs_per_pass * pass_count if dual_mode else jobs_per_pass
     displayed_total = int(progress_total) if progress_total is not None else total_jobs
     progress_offset = max(0, int(progress_offset))
 
@@ -609,33 +625,63 @@ def sweep_control_intervals(
     if dual_mode:
         print(
             f"Sweep: {pendulum_folder_name(n_links)} — "
-            f"{len(control_intervals)} intervals × {len(horizons)} horizons × 2 modes = {total_jobs} jobs"
+            f"{len(control_intervals)} intervals × {len(horizons)} horizons × {pass_count} mode"
+            f"{'' if pass_count == 1 else 's'} = {total_jobs} jobs"
         )
         print(f"Workers: {workers}")
 
-        # Pass 1: feasible (deadline-enforced)
-        print(f"\n── Feasible pass (deadline-enforced) ──")
-        feasible_rows = _run_sweep_pass(
-            jobs, workers, sweep_abort_state, displayed_total, progress_offset,
-            force_deadline=True, mode_label="feasible",
-            progress_style=progress_style,
-        )
-        feasible_csv = save_sweep_summary_csv(
-            feasible_rows, sweep_root, filename="control_interval_sweep_summary_feasible.csv",
-        )
-        print(f"Feasible sweep saved to {feasible_csv}")
+        feasible_csv = sweep_root / "control_interval_sweep_summary_feasible.csv"
+        nonfeasible_csv = sweep_root / "control_interval_sweep_summary_nonfeasible.csv"
+        feasible_count = 0
 
-        # Pass 2: nonfeasible (unlimited time)
-        print(f"\n── Non-feasible pass (unlimited time) ──")
-        nonfeasible_rows = _run_sweep_pass(
-            jobs, workers, sweep_abort_state, displayed_total, progress_offset + jobs_per_pass,
-            force_deadline=False, mode_label="nonfeasible",
-            progress_style=progress_style,
-        )
-        nonfeasible_csv = save_sweep_summary_csv(
-            nonfeasible_rows, sweep_root, filename="control_interval_sweep_summary_nonfeasible.csv",
-        )
-        print(f"Non-feasible sweep saved to {nonfeasible_csv}")
+        if skip_deadline_pass:
+            if feasible_csv.exists():
+                feasible_csv.unlink()
+            print(
+                "\n── Deadline-enforced pass ──\n"
+                "Skipped due to predicted infeasibility for 5+ pendulums.\n"
+                f"To enable it again, run with `{ENABLE_DEADLINE_PASS_5PLUS_ENV}=1 make full{n_links}` "
+                f"or `{ENABLE_DEADLINE_PASS_5PLUS_ENV}=1 make test{n_links}`."
+            )
+        else:
+            # Pass 1: deadline-enforced
+            print(f"\n── Deadline-enforced pass ──")
+            feasible_rows = _run_sweep_pass(
+                jobs, workers, sweep_abort_state, displayed_total, progress_offset,
+                force_deadline=True, mode_label="deadline_enforced",
+                progress_style=progress_style,
+            )
+            feasible_csv = save_sweep_summary_csv(
+                feasible_rows, sweep_root, filename="control_interval_sweep_summary_feasible.csv",
+            )
+            print(f"Deadline-enforced sweep saved to {feasible_csv}")
+            feasible_count = compute_control_interval_score([dict(row) for row in feasible_rows])["strict_candidate_count"]
+
+        if feasible_count >= MIN_FEASIBLE_ROWS_BEFORE_SKIP_UNBOUNDED:
+            if nonfeasible_csv.exists():
+                nonfeasible_csv.unlink()
+            print(
+                "\n── Unbounded pass skipped ──\n"
+                f"Deadline-enforced pass already produced {feasible_count} feasible rows "
+                f"(threshold: {MIN_FEASIBLE_ROWS_BEFORE_SKIP_UNBOUNDED})."
+            )
+        else:
+            # Pass 2: unbounded
+            print(f"\n── Unbounded pass ──")
+            nonfeasible_rows = _run_sweep_pass(
+                jobs,
+                workers,
+                sweep_abort_state,
+                displayed_total,
+                progress_offset + (0 if skip_deadline_pass else jobs_per_pass),
+                force_deadline=False,
+                mode_label="unbounded",
+                progress_style=progress_style,
+            )
+            nonfeasible_csv = save_sweep_summary_csv(
+                nonfeasible_rows, sweep_root, filename="control_interval_sweep_summary_nonfeasible.csv",
+            )
+            print(f"Unbounded sweep saved to {nonfeasible_csv}")
 
         print(f"Dual-mode sweep complete for {pendulum_folder_name(n_links)}.")
         return sweep_root
@@ -673,7 +719,7 @@ def _ensure_top_row_csvs(
     """
     from scoring import get_top_rows
 
-    top = get_top_rows(rows, limit=10)
+    top = get_top_rows(rows, limit=3)
     missing = [r for r in top if not str(r.get("csv_path", "")).strip() or not Path(str(r["csv_path"])).is_file()]
     if not missing:
         return
@@ -754,11 +800,11 @@ def _analyze_single_csv(
     if verbose:
         print(f"Report written to {report_path}")
 
-    metrics_plot = plot_top10_metrics_vs_horizon(rows, output_dir, n_links, scoring_metadata)
+    metrics_plot = plot_top3_metrics_vs_horizon(rows, output_dir, n_links, scoring_metadata)
     if verbose:
         print(f"Metrics plot saved to {metrics_plot}")
 
-    summary_plot = plot_top10_summary(rows, output_dir, n_links, scoring_metadata)
+    summary_plot = plot_top3_summary(rows, output_dir, n_links, scoring_metadata)
     if verbose:
         print(f"Summary plot saved to {summary_plot}")
 
@@ -800,9 +846,9 @@ def analyze_control_interval_sweep(
 ) -> Optional[Dict[str, Any]]:
     """Re-read the sweep CSV(s), apply scoring, and regenerate all reports and plots.
 
-    For n_links >= DUAL_MODE_MIN_LINKS, analyzes both feasible and nonfeasible CSVs
-    in separate subdirectories. Returns the feasible scoring metadata (or nonfeasible
-    if feasible has no winner).
+    For n_links >= DUAL_MODE_MIN_LINKS, analyzes both dual-mode CSVs in separate
+    subdirectories. Returns the deadline-enforced scoring metadata (or the
+    unbounded one if the deadline-enforced pass has no winner).
     """
     sweep_dir = output_directory if output_directory is not None else get_control_interval_sweep_output_directory(n_links)
     dual_mode = n_links >= DUAL_MODE_MIN_LINKS
@@ -824,22 +870,22 @@ def analyze_control_interval_sweep(
         nonfeasible_meta = None
 
         if feasible_csv.exists():
-            print(f"\n── Analyzing feasible sweep ──")
+            print(f"\n── Analyzing deadline-enforced sweep ──")
             feasible_dir = sweep_dir / "feasible"
             feasible_meta = _analyze_single_csv(
                 feasible_csv, feasible_dir, n_links,
-                mode_label="feasible", force_deadline=True, verbose=verbose,
+                mode_label="deadline_enforced", force_deadline=True, verbose=verbose,
             )
 
         if nonfeasible_csv.exists():
-            print(f"\n── Analyzing nonfeasible sweep ──")
+            print(f"\n── Analyzing unbounded sweep ──")
             nonfeasible_dir = sweep_dir / "nonfeasible"
             nonfeasible_meta = _analyze_single_csv(
                 nonfeasible_csv, nonfeasible_dir, n_links,
-                mode_label="nonfeasible", force_deadline=False, verbose=verbose,
+                mode_label="unbounded", force_deadline=False, verbose=verbose,
             )
 
-        # Return feasible metadata if it has a winner, otherwise nonfeasible
+        # Return deadline-enforced metadata if it has a winner, otherwise unbounded
         if feasible_meta and feasible_meta.get("recommended_row"):
             return feasible_meta
         return nonfeasible_meta
@@ -866,23 +912,35 @@ def _load_and_score_csv(csv_path: Path, n_links: int) -> Optional[Dict[str, Any]
     return compute_control_interval_score(rows)
 
 
+def _normalize_sweep_selector(mode: str) -> str:
+    """Map public mode selectors onto the persisted CSV suffixes."""
+    normalized = str(mode or "").strip().lower()
+    if normalized in {"deadline_enforced", "feasible"}:
+        return "feasible"
+    if normalized in {"unbounded", "nonfeasible"}:
+        return "nonfeasible"
+    raise ValueError(
+        f"Unsupported sweep mode '{mode}'. Expected deadline_enforced/unbounded."
+    )
+
+
 def get_best_sweep_parameters(
     n_links: int,
-    mode: str = "feasible",
+    mode: str = "deadline_enforced",
 ) -> Tuple[SimulationParams, Dict[str, Any]]:
     """Read the sweep CSV and return (params_for_winner, winner_row).
 
     For n_links >= DUAL_MODE_MIN_LINKS, ``mode`` selects which CSV to use:
-    "feasible" (deadline-enforced) or "nonfeasible" (unlimited time).
-    Falls back to the other mode if the preferred one has no winner, then
-    to the legacy single CSV.
+    ``deadline_enforced`` or ``unbounded``. Legacy selectors
+    ``feasible``/``nonfeasible`` are also accepted.
     """
     sweep_dir = get_control_interval_sweep_output_directory(n_links)
     dual_mode = n_links >= DUAL_MODE_MIN_LINKS
 
     if dual_mode:
-        preferred = sweep_dir / f"control_interval_sweep_summary_{mode}.csv"
-        fallback_mode = "nonfeasible" if mode == "feasible" else "feasible"
+        preferred_mode = _normalize_sweep_selector(mode)
+        preferred = sweep_dir / f"control_interval_sweep_summary_{preferred_mode}.csv"
+        fallback_mode = "nonfeasible" if preferred_mode == "feasible" else "feasible"
         fallback = sweep_dir / f"control_interval_sweep_summary_{fallback_mode}.csv"
         legacy = sweep_dir / "control_interval_sweep_summary.csv"
 
@@ -923,11 +981,18 @@ def get_best_sweep_parameters(
 def run_best_from_sweep(
     n_links: int,
     output_directory: Optional[Path] = None,
-    mode: str = "feasible",
+    mode: str = "deadline_enforced",
     print_steps: bool = True,
+    allow_missing_winner: bool = False,
 ) -> None:
     """Run the sweep winner and save outputs to the given directory (or default)."""
-    params, best = get_best_sweep_parameters(n_links, mode=mode)
+    try:
+        params, best = get_best_sweep_parameters(n_links, mode=mode)
+    except (FileNotFoundError, RuntimeError) as exc:
+        if not allow_missing_winner:
+            raise
+        print(f"Skipping sweep winner run for {n_links} links: {exc}")
+        return
     resolved_output_directory = output_directory if output_directory is not None else get_output_directory(params)
 
     mode_str = best.get("mode", "")
@@ -938,8 +1003,8 @@ def run_best_from_sweep(
     )
 
     # Use the same deadline setting as the sweep that produced this winner
-    force_deadline = True if best.get("mode") == "feasible" else (
-        False if best.get("mode") == "nonfeasible" else None
+    force_deadline = True if best.get("mode") == "deadline_enforced" else (
+        False if best.get("mode") == "unbounded" else None
     )
     execute_closed_loop(
         params=params,
