@@ -149,8 +149,13 @@ def compute_control_interval_score(rows: List[Dict[str, Any]]) -> Dict[str, Any]
       4. cart stayed on track
       5. no missed control deadlines for deadline-enforced rows
 
-    Score = norm(convergence_time)
-    Normalization uses percentile rank.
+    Score = 0.7 * percentile_rank(convergence_time_s)
+          + 0.3 * percentile_rank(p95_deadline_ratio)
+
+    p95_deadline_ratio = p95_solve_ms / control_interval_ms, so a fast
+    solver on a short control interval is not penalized vs a fast solver on
+    a long one. Both terms use average-rank percentile normalization, which
+    is immune to outliers. Lower score is better.
     """
     exclusion_counts: Dict[str, int] = {
         "failed_run": 0,
@@ -204,8 +209,15 @@ def compute_control_interval_score(rows: List[Dict[str, Any]]) -> Dict[str, Any]
 
     # Average-rank percentile normalization: tied values get the same rank.
     # Normalized to [0, 1] by dividing by (n - 1). Immune to outliers.
-    n = len(feasible)
     conv_vals = np.array([float(r["convergence_time_s"]) for r in feasible])
+    p95_ratio_vals = np.array([
+        float(r["p95_deadline_ratio"])
+        if _is_finite_number(r.get("p95_deadline_ratio"))
+        else float(r["p95_solve_ms"]) / float(r["control_interval_ms"])
+        if _is_finite_number(r.get("p95_solve_ms")) and float(r.get("control_interval_ms", 0) or 0) > 0
+        else 1.0
+        for r in feasible
+    ])
 
     def _avg_percentile_rank(values: np.ndarray) -> np.ndarray:
         if len(values) <= 1:
@@ -220,8 +232,9 @@ def compute_control_interval_score(rows: List[Dict[str, Any]]) -> Dict[str, Any]
         return ranks / (len(values) - 1)
 
     conv_ranks = _avg_percentile_rank(conv_vals)
-    for row, cr in zip(feasible, conv_ranks):
-        row["score"] = float(cr)
+    p95_ranks = _avg_percentile_rank(p95_ratio_vals)
+    for row, cr, pr in zip(feasible, conv_ranks, p95_ranks):
+        row["score"] = float(0.7 * cr + 0.3 * pr)
 
     scored_rows = get_sorted_scored_rows(rows)
     for rank, row in enumerate(scored_rows, start=1):

@@ -55,3 +55,6 @@ def test_solver_max_iter_split_by_link_count():
     for n_links in range(6, 8):
         profile = template_mpc._solver_profile(n_links)
         assert profile["nlp_solver_max_iter"] == 3
+
+    profile = template_mpc._solver_profile(8)
+    assert profile["nlp_solver_max_iter"] == 4

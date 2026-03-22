@@ -18,7 +18,7 @@ def _read_all_sweeps() -> dict[int, list[dict[str, Any]]]:
     """Load the single-mode sweep CSV for every available link count."""
     data_dir = PROJECT_ROOT / "data" / "tests"
     sweeps = {}
-    for link_count in range(1, 8):
+    for link_count in range(1, 9):
         folder_name = f"{link_count} Pendulum{'s' if link_count > 1 else ''}"
         csv_path = data_dir / folder_name / "control_interval_sweep_summary.csv"
         if csv_path.exists():
@@ -36,7 +36,7 @@ def _read_dual_mode_sweeps() -> dict[int, dict[str, list[dict[str, Any]]]]:
     """
     data_dir = PROJECT_ROOT / "data" / "tests"
     dual = {}
-    for link_count in range(DUAL_MODE_MIN_LINKS, 8):
+    for link_count in range(DUAL_MODE_MIN_LINKS, 9):
         folder_name = f"{link_count} Pendulum{'s' if link_count > 1 else ''}"
         folder = data_dir / folder_name
         modes = {}
@@ -117,7 +117,7 @@ def _build_winners_table(
     )
     lines = [header_cols, sep_cols]
 
-    for link_count in range(1, 8):
+    for link_count in range(1, 9):
         if link_count < DUAL_MODE_MIN_LINKS:
             rows = single_sweeps.get(link_count)
             if not rows:
@@ -148,7 +148,7 @@ def generate_coverage_table(
         "| Links | Mode | Successful | Real-time safe | Converged | Feasible |",
         "| ---: | --- | ---: | ---: | ---: | ---: |"
     ]
-    for link_count in range(1, 8):
+    for link_count in range(1, 9):
         if link_count < DUAL_MODE_MIN_LINKS:
             rows = single_sweeps.get(link_count)
             if not rows:

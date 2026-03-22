@@ -25,7 +25,7 @@ from visualization.theme import (
 logger = logging.getLogger(__name__)
 
 
-def _load_all_metrics(data_dir: Path, max_links: int = 7) -> List[Dict[str, Any]]:
+def _load_all_metrics(data_dir: Path, max_links: int = 8) -> List[Dict[str, Any]]:
     """Load run_metrics.json for each link count that has data."""
     results = []
     for n in range(1, max_links + 1):
@@ -41,7 +41,7 @@ def _load_all_metrics(data_dir: Path, max_links: int = 7) -> List[Dict[str, Any]
 def plot_cross_system_comparison(
     data_dir: Path,
     output_path: Optional[Path] = None,
-    max_links: int = 7,
+    max_links: int = 8,
 ) -> Optional[Path]:
     """Generate a comparison dashboard across all link counts using the canonical 10 metrics.
 
@@ -81,7 +81,7 @@ def plot_cross_system_comparison(
     add_figure_header(
         fig,
         "Cross-System Comparison",
-        "Sweep winners for 1 to 7 linked pendulums. All 10 canonical metrics shown.",
+        "Sweep winners across all link counts. All 10 canonical metrics shown.",
         layout="compact",
     )
 
@@ -223,7 +223,7 @@ def plot_cross_system_comparison(
 def plot_scaling_analysis(
     data_dir: Path,
     output_path: Optional[Path] = None,
-    max_links: int = 7,
+    max_links: int = 8,
 ) -> Optional[Path]:
     """Generate a scaling analysis plot showing how complexity grows with link count."""
     metrics = _load_all_metrics(data_dir, max_links)
@@ -243,7 +243,7 @@ def plot_scaling_analysis(
     add_figure_header(
         fig,
         "Scaling Analysis",
-        "How computational cost grows from 1 to 7 linked pendulums.",
+        "How computational cost grows with link count.",
         layout="compact",
     )
 

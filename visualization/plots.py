@@ -318,6 +318,7 @@ def animate_closed_loop(
     inputs: np.ndarray,
     params: SimulationParams,
     solve_times: Optional[np.ndarray] = None,
+    run_metrics: Optional[Dict[str, Any]] = None,
 ) -> animation.FuncAnimation:
     """Animate the cart and pendulum links using Matplotlib only."""
     from template_model import compute_link_points, unpack_state
@@ -328,6 +329,14 @@ def animate_closed_loop(
     total_length = float(np.sum(params.link_lengths))
     x_limit = params.cart_position_limit + total_length + params.track_padding
     y_limit = total_length + 0.35
+
+    # Precompute aggregate timing for the static metrics panel
+    _solve_ms_arr = (np.asarray(solve_times, dtype=float) * 1000.0
+                     if solve_times is not None and len(solve_times) > 0
+                     else np.array([], dtype=float))
+    _avg_ms = float(np.mean(_solve_ms_arr))        if _solve_ms_arr.size else float("nan")
+    _p95_ms = float(np.percentile(_solve_ms_arr, 95)) if _solve_ms_arr.size else float("nan")
+    _max_ms = float(np.max(_solve_ms_arr))         if _solve_ms_arr.size else float("nan")
 
     figure, axis = plt.subplots(figsize=FIG_SIZE_ANIMATION)
     axis.set_xlim(-x_limit, x_limit)
@@ -343,8 +352,12 @@ def animate_closed_loop(
 
     axis.plot([-x_limit, x_limit], [0.0, 0.0], color=color("line"), linewidth=2.0)
     track_limit = params.cart_position_limit
-    axis.axvline(-track_limit, color=color("grid"), linestyle="--", linewidth=1.0)
-    axis.axvline(track_limit, color=color("grid"), linestyle="--", linewidth=1.0)
+    axis.axvline(-track_limit, color=color("warning"), linestyle="--", linewidth=1.8, alpha=0.75)
+    axis.axvline(track_limit, color=color("warning"), linestyle="--", linewidth=1.8, alpha=0.75)
+    axis.text(-track_limit, y_limit * 0.06, f"\u2212{track_limit:.1f} m",
+              ha="center", fontsize=8.5, color=color("warning"), va="bottom", fontweight="semibold")
+    axis.text( track_limit, y_limit * 0.06, f"+{track_limit:.1f} m",
+              ha="center", fontsize=8.5, color=color("warning"), va="bottom", fontweight="semibold")
 
     cart_width = params.cart_width
     cart_height = params.cart_height
@@ -382,6 +395,33 @@ def animate_closed_loop(
     force_text = axis.text(0.03, 0.86, "", transform=axis.transAxes, va="top", color=color("muted"))
     pos_text = axis.text(0.03, 0.79, "", transform=axis.transAxes, va="top", color=color("muted"))
     solver_text = axis.text(0.03, 0.72, "", transform=axis.transAxes, va="top", color=color("muted"))
+
+    # Static right-side aggregate metrics panel
+    _rm = run_metrics or {}
+    _conv   = float(_rm.get("convergence_time_s",   float("nan")) or float("nan"))
+    _cmax   = float(_rm.get("max_cart_excursion_m", float("nan")) or float("nan"))
+    _pforce = float(_rm.get("peak_force_N",         float("nan")) or float("nan"))
+    _avg_ms = float(_rm.get("avg_ms", _avg_ms))
+    _p95_ms = float(_rm.get("p95_ms", _p95_ms))
+    _max_ms = float(_rm.get("max_ms", _max_ms))
+
+    def _fmt(v: float, fmt: str) -> str:
+        return format(v, fmt) if np.isfinite(v) else "\u2014"
+
+    _metrics_lines = [
+        f"avg solve  {_fmt(_avg_ms,  '.1f')} ms",
+        f"p95 solve  {_fmt(_p95_ms,  '.1f')} ms",
+        f"max solve  {_fmt(_max_ms,  '.1f')} ms",
+        f"conv time  {_fmt(_conv,    '.2f')} s",
+        f"cart max   {_fmt(_cmax,    '.3f')} m",
+        f"peak force {_fmt(_pforce,  '.1f')} N",
+    ]
+    axis.text(
+        0.97, 0.95, "\n".join(_metrics_lines),
+        transform=axis.transAxes, ha="right", va="top",
+        fontsize=8.5, color=color("muted"),
+        bbox=info_box,
+    )
 
     def initialize() -> Tuple[Any, ...]:
         for line in link_lines:
@@ -766,7 +806,20 @@ def save_visual_outputs(
 
     if not quiet:
         print(f"Saving 2D animation to {params.gif_filename}...")
-    animation_object = animate_closed_loop(states, inputs, params, solve_times=solve_times)
+    _run_metrics: Dict[str, Any] = {}
+    if timing_metrics:
+        _run_metrics.update(timing_metrics)
+    if convergence_metrics:
+        _run_metrics["convergence_time_s"] = convergence_metrics.get("convergence_time_s")
+    if trajectory_metrics:
+        _run_metrics["max_cart_excursion_m"] = trajectory_metrics.get("max_cart_excursion_m")
+    if control_metrics:
+        _run_metrics["peak_force_N"] = control_metrics.get("peak_force_N")
+    animation_object = animate_closed_loop(
+        states, inputs, params,
+        solve_times=solve_times,
+        run_metrics=_run_metrics or None,
+    )
     try:
         gif_path = output_directory / params.gif_filename
         animation_object.save(str(gif_path), writer=pillow_writer)

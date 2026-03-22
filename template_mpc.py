@@ -24,7 +24,9 @@ from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
+    MEDIUM_DIFFICULTY_MAX_LINKS,
     PHYSICS_DT_S,
+    SQP_RTI_MAX_LINKS,
 )
 from template_model import PROFILES_PATH
 from template_model import get_state_size, template_model
@@ -92,9 +94,13 @@ def _shared_lib_suffix() -> str:
     return ".so"
 
 
-def _solver_profile(n_links: int) -> Dict[str, Any]:
-    """Select a speed/robustness tradeoff based on system size."""
-    if n_links <= 3:
+def _solver_profile(n_links: int, t_step_s: float = 0.05) -> Dict[str, Any]:
+    """Return fixed per-link solver parameters.
+
+    Links 1–3 use SQP_RTI (single real-time iteration, FIXED_STEP globalisation).
+    Links 4+  use full SQP with MERIT_BACKTRACKING and per-link scaled settings.
+    """
+    if n_links <= SQP_RTI_MAX_LINKS:
         profile = {
             "qp_solver": "PARTIAL_CONDENSING_HPIPM",
             "cost_type": "NONLINEAR_LS",
@@ -113,41 +119,33 @@ def _solver_profile(n_links: int) -> Dict[str, Any]:
             "tol_ineq": 1.0e-4,
             "tol_comp": 1.0e-4,
         }
-        return _apply_solver_profile_overrides(n_links, profile)
-
-    # Four to seven links need a more conservative configuration than the
-    # smaller systems to avoid HPIPM MINSTEP failures during the most nonlinear
-    # part of swing-up, but they are still tractable with a moderate SQP setup.
-    # NLP iterations and tolerance scale with link count: higher link counts
-    # have more nonlinear dynamics and benefit from extra iterations, while
-    # relaxed tolerance lets the solver converge in fewer steps.
-    if 4 <= n_links <= 7:
-        scaled_max_iter = {4: 2, 5: 2, 6: 3, 7: 3}[n_links]
-        scaled_tol = {4: 1.0e-4, 5: 5.0e-4, 6: 1.0e-3, 7: 1.0e-3}[n_links]
-        scaled_qp_iter = {4: 400, 5: 500, 6: 600, 7: 600}[n_links]
+    else:
+        _nlp_max_iter = {4: 4, 5: 5, 6: 6, 7: 7, 8: 15}.get(n_links, 15)
+        _qp_iter      = {4: 400, 5: 500, 6: 600, 7: 700, 8: 1000}.get(n_links, 1000)
+        _cond_N       = {4: 8, 5: 8, 6: 10, 7: 10, 8: 8}.get(n_links, 8)
+        _lm           = 5e-2 if n_links >= 8 else 1e-2
         profile = {
             "qp_solver": "PARTIAL_CONDENSING_HPIPM",
             "cost_type": "NONLINEAR_LS",
             "hessian_approx": "GAUSS_NEWTON",
             "nlp_solver_type": "SQP",
-            "nlp_solver_max_iter": scaled_max_iter,
+            "nlp_solver_max_iter": _nlp_max_iter,
             "globalization": "MERIT_BACKTRACKING",
             "globalization_line_search_use_sufficient_descent": 1,
             "regularize_method": "CONVEXIFY",
-            "levenberg_marquardt": 1.0e-2,
-            "qp_solver_iter_max": scaled_qp_iter,
-            "qp_solver_cond_N": 8,
-            "tol": scaled_tol,
-            "tol_stat": scaled_tol,
-            "tol_eq": scaled_tol,
-            "tol_ineq": scaled_tol,
-            "tol_comp": scaled_tol,
+            "levenberg_marquardt": _lm,
+            "qp_solver_iter_max": _qp_iter,
+            "qp_solver_cond_N": _cond_N,
+            "tol": 1.0e-4,
+            "tol_stat": 1.0e-4,
+            "tol_eq": 1.0e-4,
+            "tol_ineq": 1.0e-4,
+            "tol_comp": 1.0e-4,
             "reset_state_guess_each_step": False,
             "reset_full_guess_on_failure": True,
         }
-        return _apply_solver_profile_overrides(n_links, profile)
 
-    raise ValueError(f"Unsupported pendulum count for solver profile: {n_links}. Only 1-7 are supported.")
+    return _apply_solver_profile_overrides(n_links, profile)
 
 
 def _apply_solver_profile_overrides(n_links: int, profile: Dict[str, Any]) -> Dict[str, Any]:
@@ -195,7 +193,7 @@ def _apply_solver_profile_overrides(n_links: int, profile: Dict[str, Any]) -> Di
 
 def build_runtime_phase_schedule(n_links: int, profile: Optional[Mapping[str, Any]] = None) -> Dict[str, Dict[str, float]]:
     """Return runtime-settable phase overrides shared by Python and native runtimes."""
-    if n_links < 4:
+    if n_links <= SQP_RTI_MAX_LINKS:
         return {}
 
     resolved_profile = dict(profile) if profile is not None else _solver_profile(n_links)
@@ -211,7 +209,7 @@ def build_runtime_phase_schedule(n_links: int, profile: Optional[Mapping[str, An
         "qp_iter_max": float(qp_iter_full),
     }
     tracking = {
-        "max_iter": float(2 if n_links <= 5 else 3),
+        "max_iter": float(2 if n_links <= MEDIUM_DIFFICULTY_MAX_LINKS else 3),
         "tol_stat": max(4.0 * transient["tol_stat"], 1.0e-3),
         "tol_eq": max(4.0 * transient["tol_eq"], 1.0e-3),
         "tol_ineq": max(4.0 * transient["tol_ineq"], 1.0e-3),
@@ -226,7 +224,7 @@ def build_runtime_phase_schedule(n_links: int, profile: Optional[Mapping[str, An
 
 def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
     n_links = params.n_links
-    profile = _solver_profile(n_links)
+    profile = _solver_profile(n_links, t_step_s=params.t_step)
     return {
         "cache_version": 16,
         "n_links": n_links,
@@ -263,7 +261,7 @@ def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
         "qp_solver_cond_N": profile["qp_solver_cond_N"],
         "sim_method_num_stages": params.sim_method_num_stages,
         "sim_method_num_steps": params.sim_method_num_steps,
-        "sim_method_jac_reuse": n_links <= 3,
+        "sim_method_jac_reuse": n_links <= SQP_RTI_MAX_LINKS,
         "tol": profile["tol"],
         "reset_state_guess_each_step": bool(profile.get("reset_state_guess_each_step", False)),
         "reset_full_guess_on_failure": bool(profile.get("reset_full_guess_on_failure", False)),
@@ -398,7 +396,7 @@ def template_mpc(
 
     model = template_model(params)
     n_links = params.n_links
-    profile = _solver_profile(n_links)
+    profile = _solver_profile(n_links, t_step_s=params.t_step)
     nx = get_state_size(n_links)
     nu = 1
     horizon_steps = params.n_horizon
@@ -452,7 +450,7 @@ def template_mpc(
     # Soft constraints on angular velocities for 4+ link systems.
     # Hard angular velocity bounds cause QP infeasibility (HPIPM status 3)
     # during swing-up when the solver needs to transiently exceed limits.
-    if n_links >= 4:
+    if n_links > SQP_RTI_MAX_LINKS:
         slack_zl = float(profile.get("slack_zl", 100.0))
         slack_Zl = float(profile.get("slack_Zl", 50.0))
         # Indices 2..n_links+1 within idxbx are the angular velocity entries
@@ -487,13 +485,24 @@ def template_mpc(
     ocp.solver_options.qp_solver_iter_max = profile["qp_solver_iter_max"]
     ocp.solver_options.print_level = 0
     ocp.solver_options.sim_method_num_stages = params.sim_method_num_stages
-    ocp.solver_options.sim_method_num_steps = params.sim_method_num_steps
-    if n_links <= 3:
+    # Compute num_steps dynamically from the control interval so every sweep job
+    # uses an integration budget matched to its timestep: short CI = fewer steps,
+    # long CI = more steps.  1 step per 25 ms, minimum 1.
+    effective_num_steps = max(1, round(params.t_step / 0.025))
+    ocp.solver_options.sim_method_num_steps = effective_num_steps
+    if n_links <= SQP_RTI_MAX_LINKS:
         ocp.solver_options.sim_method_jac_reuse = np.array([1] * horizon_steps)
-    if profile["qp_solver_cond_N"] is not None:
-        effective_cond_N = min(max(2, horizon_steps // 3), int(profile["qp_solver_cond_N"]))
-        effective_cond_N = min(effective_cond_N, horizon_steps)
-        ocp.solver_options.qp_solver_cond_N = effective_cond_N
+    # Compute cond_N dynamically from the actual horizon using the sqrt heuristic.
+    # This ensures every sweep job is benchmarked at its own optimal condensing
+    # level rather than a fixed cap that over-condenses small horizons and
+    # under-condenses large ones.  The profile value, if set, acts as a hard
+    # override for cases that need manual tuning.
+    if profile.get("qp_solver_cond_N") is not None:
+        effective_cond_N = int(profile["qp_solver_cond_N"])
+    else:
+        effective_cond_N = max(2, round(horizon_steps ** 0.5))
+    effective_cond_N = min(effective_cond_N, horizon_steps)
+    ocp.solver_options.qp_solver_cond_N = effective_cond_N
     ocp.solver_options.tol = profile["tol"]
 
     rebuild_solver = _should_rebuild(export_directory, model.name, signature)
@@ -532,7 +541,7 @@ def template_mpc(
         deadline_s=(
             float(params.t_step) if force_deadline is True
             else 0.0 if force_deadline is False
-            else float(params.t_step) if params.n_links <= 5 else 0.0
+            else float(params.t_step) if params.n_links <= MEDIUM_DIFFICULTY_MAX_LINKS else 0.0
         ),
     )
 

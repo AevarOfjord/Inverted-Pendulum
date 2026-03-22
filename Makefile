@@ -4,9 +4,9 @@ VENV_PYTHON := ./.venv/bin/python
 PIP := $(VENV_PYTHON) -m pip
 BREW := $(shell if [ -x /opt/homebrew/bin/brew ]; then printf '%s' /opt/homebrew/bin/brew; else command -v brew 2>/dev/null; fi)
 LIBOMP_PREFIX := $(shell if [ -n "$(BREW)" ]; then $(BREW) --prefix libomp 2>/dev/null; fi)
-LINK_COUNTS := 1 2 3 4 5 6 7
+LINK_COUNTS := 1 2 3 4 5 6 7 8
 SINGLE_MODE_LINK_COUNTS := 1 2 3
-DUAL_MODE_LINK_COUNTS := 4 5 6 7
+DUAL_MODE_LINK_COUNTS := 4 5 6 7 8
 TEST_CONTROL_INTERVAL_START_MS := 10
 TEST_CONTROL_INTERVAL_STOP_MS := 100
 TEST_CONTROL_INTERVAL_STEP_MS := 10
@@ -132,7 +132,7 @@ run-native$(1):
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-run-target,$(n))))
 
-run-all: run1 run2 run3 run4 run5 run6 run7
+run-all: run1 run2 run3 run4 run5 run6 run7 run8
 	@:
 
 # ── Benchmark ────────────────────────────────────────────────────────────────
@@ -161,6 +161,14 @@ update$(1):
 	@$(PYTHON) main.py --links $(1) --update-defaults-from-sweep
 
 full$(1):
+	@printf "\033[1;36m>> Purging all caches and data for $(1)-link\033[0m\n"
+	@rm -rf ".cache/acados_solver_cache/cart_pendulum_$(1)link"
+	@rm -rf "c_generated_code/pendulum_$(1)link_ocp"
+	@if [ "$(1)" = "1" ]; then \
+		rm -rf "data/1 Pendulum" "data/tests/1 Pendulum"; \
+	else \
+		rm -rf "data/$(1) Pendulums" "data/tests/$(1) Pendulums"; \
+	fi
 	@printf "\033[1;36m>> Sweep $(1)-link search\033[0m\n"
 	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS) --progress-style full
 	@printf "\033[1;36m>> Analyze $(1)-link sweep\033[0m\n"
@@ -184,21 +192,22 @@ test-all:
 	@$(MAKE) test5 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 5)
 	@$(MAKE) test6 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 7)
 	@$(MAKE) test7 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 9)
+	@$(MAKE) test8 PROGRESS_TOTAL=$(TEST_SWEEP_TOTAL_ALL) PROGRESS_OFFSET=$(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* 11)
 	@printf "Sweep simulations complete. Starting result analysis...\n"
 	@$(MAKE) results-all
 
 	@:
 
-results-all: results1 results2 results3 results4 results5 results6 results7 cross-plots
+results-all: results1 results2 results3 results4 results5 results6 results7 results8 cross-plots
 	@:
 
 cross-plots:
 	$(PYTHON) main.py --cross-system-plots
 
-update-all: update1 update2 update3 update4 update5 update6 update7
+update-all: update1 update2 update3 update4 update5 update6 update7 update8
 	@:
 
-full-all: full1 full2 full3 full4 full5 full6 full7
+full-all: full1 full2 full3 full4 full5 full6 full7 full8
 	@:
 
 # ── Utility ──────────────────────────────────────────────────────────────────
@@ -223,8 +232,8 @@ help:
 	@printf "  distclean                Deep clean: completely remove venv, acados, and data caches\n"
 	@printf "\n"
 	@printf "Run:\n"
-	@printf "  run1 .. run7             Run scored sweep winner when available\n"
-	@printf "  run-native1 .. run-native7 Run native C++ runtime with default runtime config\n"
+	@printf "  run1 .. run8             Run scored sweep winner when available\n"
+	@printf "  run-native1 .. run-native8 Run native C++ runtime with default runtime config\n"
 	@printf "  run-all                  Run all link counts sequentially\n"
 	@printf "\n"
 	@printf "Benchmark:\n"
@@ -232,13 +241,13 @@ help:
 	@printf "  postprocess-native LINKS=N Re-run postprocessing only for N links\n"
 	@printf "\n"
 	@printf "Sweep tests:\n"
-	@printf "  test1 .. test7           Run parameter sweep for specific link count\n"
+	@printf "  test1 .. test8           Run parameter sweep for specific link count\n"
 	@printf "  test-all                 Run sweep for all link counts\n"
-	@printf "  results1 .. results7     Analyze sweep results for specific link count\n"
+	@printf "  results1 .. results8     Analyze sweep results for specific link count\n"
 	@printf "  results-all              Analyze sweep results for all link counts\n"
-	@printf "  update1 .. update7       Apply best sweep result as new defaults\n"
+	@printf "  update1 .. update8       Apply best sweep result as new defaults\n"
 	@printf "  update-all               Apply best sweep results for all link counts\n"
-	@printf "  full1 .. full7           Full pipeline: test -> results -> update -> build -> run\n"
+	@printf "  full1 .. full8           Full pipeline: test -> results -> update -> build -> run\n"
 	@printf "  full-all                 Full pipeline for all link counts\n"
 	@printf "\n"
 	@printf "Utility:\n"

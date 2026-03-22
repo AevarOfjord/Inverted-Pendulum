@@ -40,6 +40,7 @@ from simulation import (  # noqa: E402
 from sweep import (  # noqa: E402
     analyze_control_interval_sweep,
     run_best_from_sweep,
+    run_best_from_sweep_all_modes,
     sweep_control_intervals,
 )
 from defaults_updater import update_defaults_from_sweep  # noqa: E402
@@ -89,7 +90,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--links",
         type=int,
-        choices=(1, 2, 3, 4, 5, 6, 7),
+        choices=(1, 2, 3, 4, 5, 6, 7, 8),
         default=3,
         help="Number of pendulum links to simulate (default: 3).",
     )
@@ -276,12 +277,21 @@ if __name__ == "__main__":
     if arguments.prepare_runtime:
         prepare_runtime_assets(arguments.links)
     elif arguments.run_best_from_sweep:
-        run_best_from_sweep(
-            arguments.links,
-            output_directory=arguments.output_dir,
-            print_steps=not arguments.quiet_run_steps,
-            allow_missing_winner=arguments.skip_if_no_winner,
-        )
+        if arguments.output_dir is not None:
+            # Explicit output directory: run the single best (default mode selection)
+            run_best_from_sweep(
+                arguments.links,
+                output_directory=arguments.output_dir,
+                print_steps=not arguments.quiet_run_steps,
+                allow_missing_winner=arguments.skip_if_no_winner,
+            )
+        else:
+            # No explicit directory: run all modes (auto-subdirectory for 4+ links)
+            run_best_from_sweep_all_modes(
+                arguments.links,
+                print_steps=not arguments.quiet_run_steps,
+                allow_missing_winner=arguments.skip_if_no_winner,
+            )
     elif arguments.postprocess_only:
         postprocess_saved_csv(
             arguments.links,

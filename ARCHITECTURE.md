@@ -123,11 +123,15 @@ See [docs/solver_design.md](docs/solver_design.md) for parameter tables and rati
 
 The final score within the feasible subset is:
 
-```
-score = norm(convergence_time_s) + norm(p95_solve_ms)
+```text
+score = 0.7 × percentile_rank(convergence_time_s)
+      + 0.3 × percentile_rank(p95_deadline_ratio)
 ```
 
-Both terms are min-max normalized over the feasible subset only. Lower is better.
+`p95_deadline_ratio = p95_solve_ms / control_interval_ms` — normalizes solver
+speed by the available budget so short and long control intervals are judged
+fairly. Both terms use average-rank percentile normalization (immune to
+outliers). Lower score is better.
 
 ## C++ Runtime
 

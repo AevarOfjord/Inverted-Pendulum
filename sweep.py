@@ -12,6 +12,7 @@ from __future__ import annotations
 import concurrent.futures
 import math
 import os
+import random
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -30,6 +31,15 @@ from simulation import (
     get_output_directory,
 )
 from template_mpc import template_mpc
+from constants import (
+    DUAL_MODE_MIN_LINKS,
+    MIN_FEASIBLE_ROWS_BEFORE_SKIP_UNBOUNDED,
+    SWEEP_BALANCE_HOLD_TIME_S,
+    SWEEP_EARLY_ABORT_CAP_S,
+    SWEEP_EARLY_ABORT_GRACE_S,
+    SWEEP_MAX_SOLVE_TIME_S,
+    SWEEP_MAX_SOLVE_TIME_8LINK_S,
+)
 from utils import ms_to_s, pendulum_folder_name
 from visualization.reports import save_control_interval_sweep_summary_markdown
 from visualization.sweep_plots import (
@@ -37,18 +47,13 @@ from visualization.sweep_plots import (
     plot_control_interval_sweep_tradeoffs,
     plot_top3_metrics_vs_horizon,
     plot_top3_summary,
+    save_comparison_gif,
     save_top_control_interval_gif,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 SWEEP_SOLVER_CACHE_ROOT = PROJECT_ROOT / ".cache" / "acados_solver_cache"
-SWEEP_EARLY_ABORT_GRACE_S = 3.0
-SWEEP_EARLY_ABORT_CAP_S = 10.0
-SWEEP_MAX_SOLVE_TIME_S = 5.0
-MIN_FEASIBLE_ROWS_BEFORE_SKIP_UNBOUNDED = 3
 ENABLE_DEADLINE_PASS_5PLUS_ENV = "ENABLE_DEADLINE_ENFORCED_SWEEP_5PLUS"
-# Minimum link count that gets dual-mode (deadline-enforced + unbounded) sweeps.
-DUAL_MODE_MIN_LINKS: int = 4
 
 
 # ---------------------------------------------------------------------------
@@ -71,8 +76,13 @@ def format_control_interval_directory_name(control_interval_ms: int, horizon: in
 
 
 def _skip_deadline_enforced_pass_for_link_count(n_links: int) -> bool:
-    """Return True when the deadline-enforced pass should be skipped by default."""
-    if n_links < 5:
+    """Return True when the deadline-enforced pass should be skipped.
+
+    Links 4-6: deadline-enforced pass runs by default (feasibility is achievable).
+    Links 7-8: too computationally demanding for real-time deadlines — skip unless
+               explicitly enabled via the ENABLE_DEADLINE_PASS_5PLUS_ENV env var.
+    """
+    if n_links <= 6:
         return False
     raw = os.environ.get(ENABLE_DEADLINE_PASS_5PLUS_ENV, "").strip().lower()
     return raw not in {"1", "true", "yes", "on"}
@@ -295,11 +305,12 @@ def _run_sweep_job(
     sweep_early_abort_grace_s: Optional[float] = None,
     sweep_early_abort_cap_s: Optional[float] = None,
     sweep_max_solve_time_s: Optional[float] = None,
+    sweep_balance_hold_time_s: Optional[float] = None,
     force_deadline: Optional[bool] = None,
 ) -> Dict[str, Any]:
     """Execute one (control_interval, horizon) cell and return a summary row.
 
-    This function is intentionally top-level so ProcessPoolExecutor can pickle it.
+    Top-level so ProcessPoolExecutor can serialize it with its built-in mechanism.
     """
     # Suppress all acados/CasADi noise (version warnings, SQP_RTI messages).
     # These land on the C-level file descriptors, so we redirect at the OS level.
@@ -338,6 +349,7 @@ def _run_sweep_job(
                 sweep_early_abort_grace_s=sweep_early_abort_grace_s,
                 sweep_early_abort_cap_s=sweep_early_abort_cap_s,
                 sweep_max_solve_time_s=sweep_max_solve_time_s,
+                sweep_balance_hold_time_s=sweep_balance_hold_time_s,
                 force_deadline=force_deadline,
                 native_output_already_suppressed=False,
             )
@@ -428,9 +440,50 @@ def _run_sweep_job(
 
 def _format_conv(row: Dict[str, Any]) -> str:
     conv_t = float(row.get("convergence_time_s", float("nan")))
-    if math.isnan(conv_t):
-        return "no conv"
-    return f"conv={conv_t:.2f}s"
+    if not math.isnan(conv_t):
+        return f"conv={conv_t:.2f}s"
+
+    status = str(row.get("status", ""))
+    if status == "aborted":
+        category = str(row.get("failure_category") or "")
+        reason = category.replace("early_abort_", "").replace("solver_status_", "status")
+        if reason == "unexpected_error":
+            # Show the raw exception text so we can see what actually went wrong
+            raw = str(row.get("error_message") or "").strip()
+            snippet = raw.split("\n")[0][:60].strip()
+            reason = f"unexpected: {snippet}" if snippet else "unexpected_error"
+        return f"no conv [{reason}]"
+
+    # Completed run (success) that never balanced — show what the trajectory looked like
+    angle_rad = row.get("max_wrapped_angle_rad", float("nan"))
+    avg_ms = row.get("avg_solve_ms", float("nan"))
+    ci_s = row.get("control_interval_s", float("nan"))
+    cart_util = row.get("max_cart_utilization", float("nan"))
+    parts = []
+    try:
+        if math.isfinite(float(angle_rad)):
+            parts.append(f"θ={math.degrees(float(angle_rad)):.0f}°")
+    except (TypeError, ValueError):
+        pass
+    try:
+        avg_f = float(avg_ms)
+        ci_ms_f = float(ci_s) * 1000.0
+        if math.isfinite(avg_f):
+            if math.isfinite(ci_ms_f) and ci_ms_f > 0:
+                pct = avg_f / ci_ms_f * 100
+                parts.append(f"avg={avg_f:.1f}ms({pct:.0f}%)")
+            else:
+                parts.append(f"avg={avg_f:.1f}ms")
+    except (TypeError, ValueError):
+        pass
+    try:
+        cu = float(cart_util)
+        if math.isfinite(cu):
+            parts.append(f"cart={cu*100:.0f}%")
+    except (TypeError, ValueError):
+        pass
+    suffix = f" [{', '.join(parts)}]" if parts else ""
+    return f"no conv{suffix}"
 
 
 def _progress_line(
@@ -478,6 +531,7 @@ def _run_sweep_pass(
     force_deadline: Optional[bool] = None,
     mode_label: str = "",
     progress_style: str = "full",
+    clear_abort_state: bool = True,
 ) -> List[Dict[str, Any]]:
     """Execute one pass of sweep jobs (all configs with a fixed force_deadline setting).
 
@@ -488,10 +542,13 @@ def _run_sweep_pass(
     ok_count = 0
     aborted_count = 0
     failed_count = 0
-    try:
-        sweep_abort_state.unlink()
-    except FileNotFoundError:
-        pass
+    _n_links = jobs[0][0] if jobs else 0
+    _max_solve_time = SWEEP_MAX_SOLVE_TIME_8LINK_S if _n_links >= 8 else SWEEP_MAX_SOLVE_TIME_S
+    if clear_abort_state:
+        try:
+            sweep_abort_state.unlink()
+        except FileNotFoundError:
+            pass
 
     mode_suffix = f"  ({mode_label})" if mode_label else ""
 
@@ -502,7 +559,8 @@ def _run_sweep_pass(
                 sweep_abort_state=sweep_abort_state,
                 sweep_early_abort_grace_s=SWEEP_EARLY_ABORT_GRACE_S,
                 sweep_early_abort_cap_s=SWEEP_EARLY_ABORT_CAP_S,
-                sweep_max_solve_time_s=SWEEP_MAX_SOLVE_TIME_S,
+                sweep_max_solve_time_s=_max_solve_time,
+                sweep_balance_hold_time_s=SWEEP_BALANCE_HOLD_TIME_S,
                 force_deadline=force_deadline,
             )
             rows.append(row)
@@ -544,7 +602,8 @@ def _run_sweep_pass(
                     sweep_abort_state,
                     SWEEP_EARLY_ABORT_GRACE_S,
                     SWEEP_EARLY_ABORT_CAP_S,
-                    SWEEP_MAX_SOLVE_TIME_S,
+                    _max_solve_time,
+                    SWEEP_BALANCE_HOLD_TIME_S,
                     force_deadline,
                 )
                 futures[future] = (job_args[1], job_args[2])
@@ -600,9 +659,8 @@ def sweep_control_intervals(
 ) -> Path:
     """Run the 2D control-interval × horizon sweep and save summary CSVs.
 
-    For n_links < DUAL_MODE_MIN_LINKS, produces one CSV (single-mode).
-    For n_links >= DUAL_MODE_MIN_LINKS, produces two CSVs: one deadline-enforced
-    pass and one unbounded pass.
+    Produces two CSVs for all link counts: one deadline-enforced pass and one
+    unbounded pass (dual-mode for all).
 
     Returns the path to the sweep output directory.
     """
@@ -612,6 +670,7 @@ def sweep_control_intervals(
     control_intervals = list(range(control_interval_start_ms, control_interval_stop_ms + 1, control_interval_step_ms))
     horizons = list(range(horizon_start, horizon_stop + 1, horizon_step))
     jobs = [(n_links, ci, h, sweep_root) for ci in control_intervals for h in horizons]
+    random.shuffle(jobs)
     jobs_per_pass = len(jobs)
     dual_mode = n_links >= DUAL_MODE_MIN_LINKS
     skip_deadline_pass = dual_mode and _skip_deadline_enforced_pass_for_link_count(n_links)
@@ -639,7 +698,7 @@ def sweep_control_intervals(
                 feasible_csv.unlink()
             print(
                 "\n── Deadline-enforced pass ──\n"
-                "Skipped due to predicted infeasibility for 5+ pendulums.\n"
+                "Skipped due to predicted infeasibility for 7+ pendulums.\n"
                 f"To enable it again, run with `{ENABLE_DEADLINE_PASS_5PLUS_ENV}=1 make full{n_links}` "
                 f"or `{ENABLE_DEADLINE_PASS_5PLUS_ENV}=1 make test{n_links}`."
             )
@@ -657,14 +716,8 @@ def sweep_control_intervals(
             print(f"Deadline-enforced sweep saved to {feasible_csv}")
             feasible_count = compute_control_interval_score([dict(row) for row in feasible_rows])["strict_candidate_count"]
 
-        if feasible_count >= MIN_FEASIBLE_ROWS_BEFORE_SKIP_UNBOUNDED:
-            if nonfeasible_csv.exists():
-                nonfeasible_csv.unlink()
-            print(
-                "\n── Unbounded pass skipped ──\n"
-                f"Deadline-enforced pass already produced {feasible_count} feasible rows "
-                f"(threshold: {MIN_FEASIBLE_ROWS_BEFORE_SKIP_UNBOUNDED})."
-            )
+        if False:  # unbounded pass always runs — both modes needed for comparison
+            pass
         else:
             # Pass 2: unbounded
             print(f"\n── Unbounded pass ──")
@@ -677,6 +730,7 @@ def sweep_control_intervals(
                 force_deadline=False,
                 mode_label="unbounded",
                 progress_style=progress_style,
+                clear_abort_state=False,
             )
             nonfeasible_csv = save_sweep_summary_csv(
                 nonfeasible_rows, sweep_root, filename="control_interval_sweep_summary_nonfeasible.csv",
@@ -721,6 +775,23 @@ def _ensure_top_row_csvs(
 
     top = get_top_rows(rows, limit=3)
     missing = [r for r in top if not str(r.get("csv_path", "")).strip() or not Path(str(r["csv_path"])).is_file()]
+    if not missing:
+        return
+
+    # Before re-simulating, check if the time-series CSV already exists on disk at
+    # the expected location (e.g. from a previous make resultsN run where the
+    # source CSV was not updated).  Adopt the path without re-running.
+    still_missing = []
+    for row in missing:
+        ci_ms = int(row["control_interval_ms"])
+        horizon = int(row["horizon"])
+        expected = sweep_dir / format_control_interval_directory_name(ci_ms, horizon) / "time_series.csv"
+        if expected.is_file():
+            row["csv_path"] = str(expected)
+        else:
+            still_missing.append(row)
+    missing = still_missing
+
     if not missing:
         return
 
@@ -817,7 +888,10 @@ def _analyze_single_csv(
         print(f"Tradeoff plot saved to {tradeoff_plot}")
 
     _ensure_top_row_csvs(rows, n_links, output_dir, force_deadline=force_deadline, verbose=verbose)
-    save_sweep_summary_csv(rows, output_dir)  # persist updated csv_path values
+    save_sweep_summary_csv(rows, output_dir)  # persist updated csv_path values in subdirectory copy
+    # Also write csv_path values back to the source CSV so subsequent make resultsN
+    # runs see the paths and skip re-running the top-row simulations.
+    save_sweep_summary_csv(rows, summary_csv.parent, filename=summary_csv.name)
     gif_path = save_top_control_interval_gif(rows, output_dir, n_links, scoring_metadata)
     if verbose:
         print(f"Animation saved to {gif_path}")
@@ -846,9 +920,9 @@ def analyze_control_interval_sweep(
 ) -> Optional[Dict[str, Any]]:
     """Re-read the sweep CSV(s), apply scoring, and regenerate all reports and plots.
 
-    For n_links >= DUAL_MODE_MIN_LINKS, analyzes both dual-mode CSVs in separate
-    subdirectories. Returns the deadline-enforced scoring metadata (or the
-    unbounded one if the deadline-enforced pass has no winner).
+    Analyzes both dual-mode CSVs (feasible + nonfeasible) for all link counts.
+    Returns the deadline-enforced scoring metadata (or the unbounded one if the
+    deadline-enforced pass has no winner).
     """
     sweep_dir = output_directory if output_directory is not None else get_control_interval_sweep_output_directory(n_links)
     dual_mode = n_links >= DUAL_MODE_MIN_LINKS
@@ -884,6 +958,23 @@ def analyze_control_interval_sweep(
                 nonfeasible_csv, nonfeasible_dir, n_links,
                 mode_label="unbounded", force_deadline=False, verbose=verbose,
             )
+
+        # Comparison GIF — deadline-enforced winner vs unbounded winner side by side
+        if feasible_meta is not None or nonfeasible_meta is not None:
+            try:
+                from simulation import build_runtime_parameters as _brp
+                _main_dir = get_output_directory(_brp(n_links))
+                _main_dir.mkdir(parents=True, exist_ok=True)
+                comparison_gif = save_comparison_gif(
+                    feasible_meta or {},
+                    nonfeasible_meta or {},
+                    _main_dir,
+                    n_links,
+                )
+                if verbose:
+                    print(f"Comparison animation saved to {comparison_gif}")
+            except Exception as exc:
+                print(f"Warning: failed to save comparison GIF: {exc}")
 
         # Return deadline-enforced metadata if it has a winner, otherwise unbounded
         if feasible_meta and feasible_meta.get("recommended_row"):
@@ -927,12 +1018,17 @@ def _normalize_sweep_selector(mode: str) -> str:
 def get_best_sweep_parameters(
     n_links: int,
     mode: str = "deadline_enforced",
+    strict: bool = False,
 ) -> Tuple[SimulationParams, Dict[str, Any]]:
     """Read the sweep CSV and return (params_for_winner, winner_row).
 
     For n_links >= DUAL_MODE_MIN_LINKS, ``mode`` selects which CSV to use:
     ``deadline_enforced`` or ``unbounded``. Legacy selectors
     ``feasible``/``nonfeasible`` are also accepted.
+
+    When ``strict=True``, only the preferred CSV is consulted — no fallback to
+    the other mode's CSV.  Use this when you need a winner specifically from one
+    mode and do not want a cross-mode fallback.
     """
     sweep_dir = get_control_interval_sweep_output_directory(n_links)
     dual_mode = n_links >= DUAL_MODE_MIN_LINKS
@@ -940,11 +1036,16 @@ def get_best_sweep_parameters(
     if dual_mode:
         preferred_mode = _normalize_sweep_selector(mode)
         preferred = sweep_dir / f"control_interval_sweep_summary_{preferred_mode}.csv"
-        fallback_mode = "nonfeasible" if preferred_mode == "feasible" else "feasible"
-        fallback = sweep_dir / f"control_interval_sweep_summary_{fallback_mode}.csv"
-        legacy = sweep_dir / "control_interval_sweep_summary.csv"
 
-        for csv_path in [preferred, fallback, legacy]:
+        if strict:
+            csv_candidates = [preferred]
+        else:
+            fallback_mode = "nonfeasible" if preferred_mode == "feasible" else "feasible"
+            fallback = sweep_dir / f"control_interval_sweep_summary_{fallback_mode}.csv"
+            legacy = sweep_dir / "control_interval_sweep_summary.csv"
+            csv_candidates = [preferred, fallback, legacy]
+
+        for csv_path in csv_candidates:
             meta = _load_and_score_csv(csv_path, n_links)
             if meta and meta.get("recommended_row"):
                 best = meta["recommended_row"]
@@ -956,7 +1057,7 @@ def get_best_sweep_parameters(
                 return params, best
 
         raise FileNotFoundError(
-            f"No sweep data with a viable winner for {n_links} links. Run `make test{n_links}` first."
+            f"No sweep data with a viable winner for {n_links} links ({mode}). Run `make test{n_links}` first."
         )
     else:
         summary_csv = sweep_dir / "control_interval_sweep_summary.csv"
@@ -984,16 +1085,34 @@ def run_best_from_sweep(
     mode: str = "deadline_enforced",
     print_steps: bool = True,
     allow_missing_winner: bool = False,
+    strict_mode: bool = False,
 ) -> None:
-    """Run the sweep winner and save outputs to the given directory (or default)."""
+    """Run the sweep winner and save outputs to the given directory (or default).
+
+    When ``strict_mode=True``, only the requested mode's CSV is consulted — no
+    cross-mode fallback.  Set this when running each mode independently.
+
+    For n_links >= DUAL_MODE_MIN_LINKS and no explicit output_directory, outputs
+    are saved under a mode-named subdirectory (deadline_enforced/ or unbounded/).
+    """
     try:
-        params, best = get_best_sweep_parameters(n_links, mode=mode)
+        params, best = get_best_sweep_parameters(n_links, mode=mode, strict=strict_mode)
     except (FileNotFoundError, RuntimeError) as exc:
         if not allow_missing_winner:
             raise
         print(f"Skipping sweep winner run for {n_links} links: {exc}")
         return
-    resolved_output_directory = output_directory if output_directory is not None else get_output_directory(params)
+
+    if output_directory is not None:
+        resolved_output_directory = output_directory
+    elif n_links >= DUAL_MODE_MIN_LINKS:
+        _mode_to_dir = {"deadline_enforced": "feasible", "unbounded": "nonfeasible"}
+        resolved_mode = best.get("mode", mode)
+        subdir = _mode_to_dir.get(resolved_mode, resolved_mode)
+        resolved_output_directory = get_output_directory(params) / subdir
+        resolved_output_directory.mkdir(parents=True, exist_ok=True)
+    else:
+        resolved_output_directory = get_output_directory(params)
 
     mode_str = best.get("mode", "")
     mode_display = f" ({mode_str})" if mode_str else ""
@@ -1015,3 +1134,28 @@ def run_best_from_sweep(
         print_summary=True,
         force_deadline=force_deadline,
     )
+
+
+def run_best_from_sweep_all_modes(
+    n_links: int,
+    print_steps: bool = True,
+    allow_missing_winner: bool = False,
+) -> None:
+    """Run sweep winners for all applicable modes and save to mode subdirectories.
+
+    Runs deadline_enforced and unbounded winners in separate feasible/ and
+    nonfeasible/ subdirectories under data/<N> Pendulums/ for all link counts.
+    """
+    _mode_labels = {"deadline_enforced": "feasible", "unbounded": "nonfeasible"}
+    for mode in ("deadline_enforced", "unbounded"):
+        label = _mode_labels[mode]
+        print(f"\n{'─' * 60}")
+        print(f"  Best-run: {label}")
+        print(f"{'─' * 60}")
+        run_best_from_sweep(
+            n_links,
+            mode=mode,
+            print_steps=print_steps,
+            allow_missing_winner=True,
+            strict_mode=True,
+        )

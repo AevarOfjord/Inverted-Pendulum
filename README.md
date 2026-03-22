@@ -1,6 +1,6 @@
 # N-Link Inverted Pendulum on a Cart
 
-Nonlinear Model Predictive Control (NMPC) for swing-up and balance of 1 to 7 linked inverted pendulums on a cart. Built with CasADi for symbolic Lagrangian dynamics, acados for real-time NMPC solvers, and a native C++ runtime for the closed-loop control path.
+Nonlinear Model Predictive Control (NMPC) for swing-up and balance of 1 to 8 linked inverted pendulums on a cart. Built with CasADi for symbolic Lagrangian dynamics, acados for real-time NMPC solvers, and a native C++ runtime for the closed-loop control path.
 
 <p align="center">
   <img src="data/7%20Pendulums/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
@@ -69,26 +69,27 @@ Full nonlinear Lagrangian mechanics for an N-link pendulum on a cart. The equati
 | Cart damping | 0.15 N·s/m |
 | Physics tick rate | 1 kHz (1 ms) |
 
-**Link properties** (mass = length for links 2-7; link 1 is overridden):
+**Link properties** (uniform: all links share the same length and mass):
 
 | Link | Length [m] | Mass [kg] |
 | ---: | ---: | ---: |
-| 1 | 0.300 | 0.300 |
-| 2 | 0.225 | 0.225 |
-| 3 | 0.200 | 0.200 |
-| 4 | 0.175 | 0.175 |
-| 5 | 0.150 | 0.150 |
-| 6 | 0.125 | 0.125 |
-| 7 | 0.100 | 0.100 |
+| 1 | 0.25 | 0.25 |
+| 2 | 0.25 | 0.25 |
+| 3 | 0.25 | 0.25 |
+| 4 | 0.25 | 0.25 |
+| 5 | 0.25 | 0.25 |
+| 6 | 0.25 | 0.25 |
+| 7 | 0.25 | 0.25 |
+| 8 | 0.25 | 0.25 |
 
-Each system uses links 1 through N. For example, the 3-link pendulum uses links 1-3 (total chain length 0.725 m, total link mass 0.725 kg). Track half-lengths range from ±0.8 m (1-link) to ±2.0 m (7-link), and force limits scale from 30 N to 110 N.
+Each system uses links 1 through N. For example, the 3-link pendulum has a total chain length of 0.75 m and total link mass of 0.75 kg. Track half-lengths scale with link count (±0.8 m for 1-link up to ±2.0 m for 7-link). The 8-link system uses a simulation-only track of ±20 m and a force limit of 200 N.
 
 ### Control
 
 The MPC controller solves a nonlinear optimal control problem at each timestep, minimizing a cost that balances swing-up energy shaping with upright stabilization:
 
 - **1-3 links**: SQP_RTI (single-iteration real-time) — solves in < 2 ms
-- **4-7 links**: Full SQP with multiple iterations — trades latency for convergence on harder problems
+- **4-8 links**: Full SQP with multiple iterations — trades latency for convergence on harder problems
 
 ### Parameter Tuning
 
@@ -99,12 +100,12 @@ Each link count is tuned via an automated 2D sweep over the same **150 interval/
 | Control interval | 10 ms to 100 ms in 10 ms steps |
 | Prediction horizon | 5 to 75 in 5 step increments |
 
-For **1-3 links**, that grid is run once because they are already real-time capable. For **4-7 links**, each grid cell is run twice:
+For **1-3 links**, that grid is run once because they are already real-time capable. For **4-8 links**, each grid cell is run twice:
 
 - **Deadline-enforced mode**: solve budget is capped by the control interval, meant to reflect hardware deployment
 - **Unbounded mode**: solve budget is not capped, meant to show best achievable control quality
 
-That means 1-3 links still sweep **150 jobs**, while 4-7 links sweep **300 jobs**.
+That means 1-3 links still sweep **150 jobs**, while 4-8 links sweep **300 jobs**.
 
 Winners are ranked by hard feasibility gates (successful run, convergence, at least 2 s of continuous hold, track limits, zero missed deadlines) and then scored from convergence time.
 
@@ -112,7 +113,7 @@ Winners are ranked by hard feasibility gates (successful run, convergence, at le
 
 ### Sweep Winners: Real-Time Feasible
 
-All 7 link counts converge from a hanging start to sustained upright balance:
+Links 1–7 converge from a hanging start to sustained upright balance:
 
 <!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
@@ -128,7 +129,7 @@ All 7 link counts converge from a hanging start to sustained upright balance:
 
 ### Sweep Winners: Best Quality
 
-These winners ignore the real-time deadline for 4-7 links and show the best control-quality configuration when the solver is allowed to run to convergence.
+These winners ignore the real-time deadline for 4-8 links and show the best control-quality configuration when the solver is allowed to run to convergence.
 
 <!-- WINNERS_TABLE_QUALITY_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
@@ -153,7 +154,7 @@ These winners ignore the real-time deadline for 4-7 links and show the best cont
 ### Scaling Analysis
 
 <p align="center">
-  <img src="data/scaling_analysis.png" alt="Solver scaling from 1 to 7 links" width="800">
+  <img src="data/scaling_analysis.png" alt="Solver scaling across link counts" width="800">
 </p>
 
 ### Phase Portrait (3-Link Swing-Up)
@@ -177,6 +178,7 @@ These winners ignore the real-time deadline for 4-7 links and show the best cont
 ## Limitations
 
 - **6-7 link systems are not real-time feasible.** Solver times for 6-7 links routinely exceed the control interval (P95 of ~1.1-1.3 s against a 60 ms budget). These configurations demonstrate scalability of the approach, not deployable controllers. 1-5 link systems meet all real-time deadlines.
+- **8-link system is beyond current solver capacity.** Even with generous track limits (±20 m), 200 N force, and an extended per-step budget, the 8-link SQP solver cannot generate useful swing-up trajectories within the simulation. It is included in the codebase as an aspirational upper bound, not a working result.
 - **Simulation only.** No hardware interface is implemented. The C++ runtime is structured for hardware deployment but has not been validated on physical hardware.
 - **acados dependency.** The build requires compiling acados from source as a git submodule. This takes a few minutes and requires CMake + a C compiler.
 
