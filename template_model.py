@@ -70,7 +70,7 @@ except ImportError:  # pragma: no cover - handled at runtime when acados is not 
     AcadosModel = None
 
 
-BASE_LINK_LENGTHS = np.array([0.25, 0.225, 0.20, 0.175, 0.15, 0.125, 0.10], dtype=float)
+BASE_LINK_LENGTHS = np.array([0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25], dtype=float)
 BASE_LINK_MASSES = BASE_LINK_LENGTHS.copy()
 _MISSING = object()
 
@@ -118,13 +118,13 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
     """Return link-count-specific defaults."""
     profiles: Dict[int, Dict[str, Any]] = {
         1: {
-            "link_masses": np.array([0.30], dtype=float),
-            "link_lengths": np.array([0.30], dtype=float),
+            "link_masses": np.array([0.25], dtype=float),
+            "link_lengths": np.array([0.25], dtype=float),
             "joint_damping": np.array([0.035], dtype=float),
             "n_horizon": 5,
             "t_step": 0.10,
-            "max_swingup_time_s": 20.0,
-            "force_limit": 30.0,
+            "max_swingup_time_s": 7.0,
+            "force_limit": 80.0,
             "cart_position_limit": 0.8,
             "cart_velocity_limit": 6.0,
             "angular_velocity_limit": 12.0,
@@ -149,8 +149,8 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "joint_damping": np.array([0.03, 0.025], dtype=float),
             "n_horizon": 20,
             "t_step": 0.07,
-            "max_swingup_time_s": 20.0,
-            "force_limit": 40.0,
+            "max_swingup_time_s": 7.0,
+            "force_limit": 80.0,
             "cart_position_limit": 1.0,
             "cart_velocity_limit": 7.0,
             "angular_velocity_limit": 15.0,
@@ -175,8 +175,8 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "joint_damping": np.array([0.03, 0.025, 0.02], dtype=float),
             "n_horizon": 30,
             "t_step": 0.05,
-            "max_swingup_time_s": 20.0,
-            "force_limit": 50.0,
+            "max_swingup_time_s": 7.0,
+            "force_limit": 80.0,
             "cart_position_limit": 1.2,
             "cart_velocity_limit": 8.0,
             "angular_velocity_limit": 20.0,
@@ -201,8 +201,8 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018], dtype=float),
             "n_horizon": 10,
             "t_step": 0.10,
-            "max_swingup_time_s": 25.0,
-            "force_limit": 65.0,
+            "max_swingup_time_s": 7.0,
+            "force_limit": 80.0,
             "cart_position_limit": 1.4,
             "cart_velocity_limit": 9.0,
             "angular_velocity_limit": 24.0,
@@ -227,7 +227,7 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016], dtype=float),
             "n_horizon": 25,
             "t_step": 0.07,
-            "max_swingup_time_s": 25.0,
+            "max_swingup_time_s": 7.0,
             "force_limit": 80.0,
             "cart_position_limit": 1.6,
             "cart_velocity_limit": 10.0,
@@ -253,8 +253,8 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016, 0.014], dtype=float),
             "n_horizon": 25,
             "t_step": 0.07,
-            "max_swingup_time_s": 30.0,
-            "force_limit": 95.0,
+            "max_swingup_time_s": 7.0,
+            "force_limit": 80.0,
             "cart_position_limit": 1.8,
             "cart_velocity_limit": 11.0,
             "angular_velocity_limit": 32.0,
@@ -282,8 +282,8 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016, 0.014, 0.012], dtype=float),
             "n_horizon": 25,
             "t_step": 0.08,
-            "max_swingup_time_s": 30.0,
-            "force_limit": 110.0,
+            "max_swingup_time_s": 7.0,
+            "force_limit": 80.0,
             "cart_position_limit": 2.0,
             "cart_velocity_limit": 12.0,
             "angular_velocity_limit": 36.0,
@@ -305,10 +305,39 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
                 dtype=float,
             ),
         },
+        8: {
+            "link_masses": BASE_LINK_MASSES[:8].copy(),
+            "link_lengths": BASE_LINK_LENGTHS[:8].copy(),
+            "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016, 0.014, 0.012, 0.010], dtype=float),
+            "n_horizon": 25,
+            "t_step": 0.07,
+            "max_swingup_time_s": 7.0,
+            "force_limit": 200.0,
+            "cart_position_limit": 20.0,
+            "cart_velocity_limit": 13.0,
+            "angular_velocity_limit": 40.0,
+            "w_energy_stage": 40.0,
+            "include_energy_stage_residual": True,
+            "w_upright_stage": 5.5,
+            "w_angular_velocity_stage": 0.20,
+            "w_cart_position_stage": 0.75,
+            "w_cart_velocity_stage": 0.20,
+            "w_energy_terminal": 20.0,
+            "w_upright_terminal": 70.0,
+            "w_angular_velocity_terminal": 4.2,
+            "w_cart_position_terminal": 7.5,
+            "w_cart_velocity_terminal": 2.0,
+            "system_label": "Octuple Inverted Pendulum on a Cart",
+            "gif_filename": "octuple_inverted_pendulum.gif",
+            "initial_theta": np.array(
+                [np.pi - 0.20, np.pi + 0.12, np.pi - 0.09, np.pi + 0.07, np.pi - 0.05, np.pi + 0.03, np.pi - 0.02, np.pi + 0.01],
+                dtype=float,
+            ),
+        },
     }
 
     if n_links not in profiles:
-        raise ValueError(f"Unsupported pendulum count: {n_links}. Only 1, 2, 3, 4, 5, 6, or 7 are supported.")
+        raise ValueError(f"Unsupported pendulum count: {n_links}. Only 1, 2, 3, 4, 5, 6, 7, or 8 are supported.")
 
     profile = dict(profiles[n_links])
     if PROFILES_PATH.exists():
@@ -354,11 +383,7 @@ def _compute_configuration_potential(theta: np.ndarray, params: Mapping[str, Any
 
 def _default_integrator_settings(n_links: int) -> Tuple[int, int]:
     """Return link-count-specific acados IRK defaults."""
-    if n_links <= 3:
-        return 4, 4
-    if n_links <= 5:
-        return 4, 2
-    return 4, 1
+    return 4, 4
 
 
 def _finalize_parameters(user_params: Dict[str, Any]) -> SimulationParams:
@@ -463,7 +488,7 @@ def get_default_parameters(n_links: int = 3) -> SimulationParams:
                                                   # for real near-singularity protection use >= 1e-6
 
         "t_step": 0.05,
-        "max_swingup_time_s": 20.0,
+        "max_swingup_time_s": 7.0,
         "balance_hold_time_s": 10.0,
         "input_regularization": 5.0e-3,
         "include_energy_stage_residual": True,

@@ -602,6 +602,7 @@ def execute_closed_loop(
     sweep_early_abort_grace_s: Optional[float] = None,
     sweep_early_abort_cap_s: Optional[float] = None,
     sweep_max_solve_time_s: Optional[float] = None,
+    sweep_balance_hold_time_s: Optional[float] = None,
     force_deadline: Optional[bool] = None,
     native_output_already_suppressed: bool = False,
 ) -> Dict[str, Any]:
@@ -656,6 +657,8 @@ def execute_closed_loop(
     x_current = x0.copy()
     max_swingup_steps = max(1, int(round(params.max_swingup_time_s / params.t_step)))
     hold_steps_total = max(1, int(round(params.balance_hold_time_s / params.t_step)))
+    if sweep_balance_hold_time_s is not None:
+        hold_steps_total = max(1, int(round(float(sweep_balance_hold_time_s) / params.t_step)))
     max_steps = max_swingup_steps + hold_steps_total
     convergence_step: Optional[int] = None
     hold_balanced_steps = 0
@@ -745,6 +748,14 @@ def execute_closed_loop(
                     solver_force=float(u_current[0, 0]),
                 )
             )
+
+        cart_pos = float(x_current.reshape(-1)[0])
+        if sweep_early_abort_grace_s is not None and abs(cart_pos) > params.cart_position_limit:
+            early_abort_reason = (
+                f"early_abort_cart_limit: cart_pos={cart_pos:.3f}m "
+                f"exceeded limit={params.cart_position_limit:.3f}m"
+            )
+            break
 
         in_balance = _state_within_balance_thresholds(x_current, params)
 
