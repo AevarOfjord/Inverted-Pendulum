@@ -3,23 +3,23 @@
 Nonlinear Model Predictive Control (NMPC) for swing-up and balance of 1 to 8 linked inverted pendulums on a cart. Built with CasADi for symbolic Lagrangian dynamics, acados for real-time NMPC solvers, and a native C++ runtime for the closed-loop control path.
 
 <p align="center">
-  <img src="data/7%20Pendulums/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
+  <img src="data/7%20Pendulums/nonfeasible/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
 </p>
 
 ## Gallery
 
 <table>
 <tr>
-<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/single_inverted_pendulum.gif" alt="1-link swing-up" width="200"></td>
-<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/double_inverted_pendulum.gif" alt="2-link swing-up" width="200"></td>
-<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/triple_inverted_pendulum.gif" alt="3-link swing-up" width="200"></td>
-<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="200"></td>
+<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/feasible/single_inverted_pendulum.gif" alt="1-link swing-up" width="200"></td>
+<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/feasible/double_inverted_pendulum.gif" alt="2-link swing-up" width="200"></td>
+<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/feasible/triple_inverted_pendulum.gif" alt="3-link swing-up" width="200"></td>
+<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/feasible/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="200"></td>
 </tr>
 <tr>
-<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="200"></td>
-<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/sextuple_inverted_pendulum.gif" alt="6-link swing-up" width="200"></td>
-<td align="center"><strong>7 Links</strong><br><img src="data/7%20Pendulums/septuple_inverted_pendulum.gif" alt="7-link swing-up" width="200"></td>
-<td align="center"><strong>3D View</strong><br><img src="data/3%20Pendulums/triple_inverted_pendulum_3d.gif" alt="3-link 3D perspective" width="200"></td>
+<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/nonfeasible/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="200"></td>
+<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/nonfeasible/sextuple_inverted_pendulum.gif" alt="6-link swing-up" width="200"></td>
+<td align="center"><strong>7 Links</strong><br><img src="data/7%20Pendulums/nonfeasible/septuple_inverted_pendulum.gif" alt="7-link swing-up" width="200"></td>
+<td align="center"><strong>3D View</strong><br><img src="data/3%20Pendulums/feasible/triple_inverted_pendulum_3d.gif" alt="3-link 3D perspective" width="200"></td>
 </tr>
 </table>
 
