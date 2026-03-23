@@ -16,18 +16,25 @@ from constants import (
     FIG_SIZE_ANIMATION_3D,
     FIG_SIZE_DIAGNOSTIC,
     FIG_SIZE_TIMING,
+    GIF_DPI,
+    GIF_FPS,
     PLOT_DPI,
 )
 from params_schema import SimulationParams
-from utils import s_to_ms as _s_to_ms
+from utils import pendulum_folder_name as _pendulum_label, s_to_ms as _s_to_ms
+from visualization.animation import create_pendulum_panel, panel_artists, update_pendulum_panel
 from visualization.theme import (
+    GIF_INFO_BOX,
+    GIF_TEXT_FONTSIZE,
+    HEADER_LAYOUTS,
     add_figure_header,
     apply_theme,
     color,
     format_formatter,
     format_milliseconds,
-    link_color,
     reserve_header_space,
+    save_animation as save_animation_file,
+    save_figure,
     status_color,
     style_axis,
 )
@@ -321,140 +328,44 @@ def animate_closed_loop(
     run_metrics: Optional[Dict[str, Any]] = None,
 ) -> animation.FuncAnimation:
     """Animate the cart and pendulum links using Matplotlib only."""
-    from template_model import compute_link_points, unpack_state
-    from matplotlib.patches import Circle, FancyBboxPatch
-
     apply_theme()
 
-    total_length = float(np.sum(params.link_lengths))
-    x_limit = params.cart_position_limit + total_length + params.track_padding
-    y_limit = total_length + 0.35
-
-    # Precompute aggregate timing for the static metrics panel
-    _solve_ms_arr = (np.asarray(solve_times, dtype=float) * 1000.0
-                     if solve_times is not None and len(solve_times) > 0
-                     else np.array([], dtype=float))
-    _avg_ms = float(np.mean(_solve_ms_arr))        if _solve_ms_arr.size else float("nan")
-    _p95_ms = float(np.percentile(_solve_ms_arr, 95)) if _solve_ms_arr.size else float("nan")
-    _max_ms = float(np.max(_solve_ms_arr))         if _solve_ms_arr.size else float("nan")
-
-    figure, axis = plt.subplots(figsize=FIG_SIZE_ANIMATION)
-    axis.set_xlim(-x_limit, x_limit)
-    axis.set_ylim(-y_limit, y_limit)
-    axis.set_aspect("equal")
+    panel_h_in = FIG_SIZE_ANIMATION[1]
+    fig_w_in = FIG_SIZE_ANIMATION[0]
+    header_inches = HEADER_LAYOUTS["default"].content_top_in + 0.35
+    bottom_margin_in = 0.25
+    figure_height = header_inches + panel_h_in + bottom_margin_in
+    figure = plt.figure(figsize=(fig_w_in, figure_height))
     figure.patch.set_facecolor(color("figure"))
-    axis.set_facecolor(color("panel"))
-    axis.set_xticks([])
-    axis.set_yticks([])
-    for side in axis.spines.values():
-        side.set_visible(False)
-    axis.set_title(params.system_label, loc="left", pad=18)
 
-    axis.plot([-x_limit, x_limit], [0.0, 0.0], color=color("line"), linewidth=2.0)
-    track_limit = params.cart_position_limit
-    axis.axvline(-track_limit, color=color("warning"), linestyle="--", linewidth=1.8, alpha=0.75)
-    axis.axvline(track_limit, color=color("warning"), linestyle="--", linewidth=1.8, alpha=0.75)
-    axis.text(-track_limit, y_limit * 0.06, f"\u2212{track_limit:.1f} m",
-              ha="center", fontsize=8.5, color=color("warning"), va="bottom", fontweight="semibold")
-    axis.text( track_limit, y_limit * 0.06, f"+{track_limit:.1f} m",
-              ha="center", fontsize=8.5, color=color("warning"), va="bottom", fontweight="semibold")
+    top_margin = header_inches / figure_height
+    bottom_margin = bottom_margin_in / figure_height
+    side_margin = 0.015
+    axis = figure.add_axes((side_margin, bottom_margin, 1.0 - 2.0 * side_margin, 1.0 - top_margin - bottom_margin))
 
-    cart_width = params.cart_width
-    cart_height = params.cart_height
-    wheel_radius = params.wheel_radius
-
-    cart = FancyBboxPatch(
-        (-cart_width / 2.0, -cart_height / 2.0),
-        cart_width,
-        cart_height,
-        boxstyle=f"round,pad=0.02,rounding_size={cart_height * 0.35}",
-        facecolor=color("blue"),
-        edgecolor="none",
-        linewidth=0.0,
-        alpha=0.95,
+    add_figure_header(
+        figure,
+        f"Single Run \u2014 {_pendulum_label(params.n_links)}",
+        "Closed-loop trajectory with unified solver telemetry and balance-state overlays.",
+        layout="default",
     )
-    axis.add_patch(cart)
-
-    wheel_offset_x = 0.35 * cart_width
-    wheel_y = -cart_height / 2.0 - wheel_radius
-    left_wheel = Circle((0.0, wheel_y), wheel_radius, facecolor=color("text"), edgecolor="none", alpha=0.88)
-    right_wheel = Circle((0.0, wheel_y), wheel_radius, facecolor=color("text"), edgecolor="none", alpha=0.88)
-    axis.add_patch(left_wheel)
-    axis.add_patch(right_wheel)
-
-    n_links = params.n_links
-    link_lines = []
-    for i in range(n_links):
-        line, = axis.plot([], [], "-o", linewidth=3.4, markersize=6.0, color=link_color(i))
-        link_lines.append(line)
-    # Joint dot at cart pivot
-    pivot_dot, = axis.plot([], [], "o", markersize=6.0, color=link_color(0), zorder=5)
-
-    info_box = dict(boxstyle="round,pad=0.35", facecolor=color("panel"), edgecolor="none", alpha=0.92)
-    time_text = axis.text(0.03, 0.95, "", transform=axis.transAxes, va="top", color=color("text"), bbox=info_box)
-    force_text = axis.text(0.03, 0.86, "", transform=axis.transAxes, va="top", color=color("muted"))
-    pos_text = axis.text(0.03, 0.79, "", transform=axis.transAxes, va="top", color=color("muted"))
-    solver_text = axis.text(0.03, 0.72, "", transform=axis.transAxes, va="top", color=color("muted"))
-
-    # Static right-side aggregate metrics panel
-    _rm = run_metrics or {}
-    _conv   = float(_rm.get("convergence_time_s",   float("nan")) or float("nan"))
-    _cmax   = float(_rm.get("max_cart_excursion_m", float("nan")) or float("nan"))
-    _pforce = float(_rm.get("peak_force_N",         float("nan")) or float("nan"))
-    _avg_ms = float(_rm.get("avg_ms", _avg_ms))
-    _p95_ms = float(_rm.get("p95_ms", _p95_ms))
-    _max_ms = float(_rm.get("max_ms", _max_ms))
-
-    def _fmt(v: float, fmt: str) -> str:
-        return format(v, fmt) if np.isfinite(v) else "\u2014"
-
-    _metrics_lines = [
-        f"avg solve  {_fmt(_avg_ms,  '.1f')} ms",
-        f"p95 solve  {_fmt(_p95_ms,  '.1f')} ms",
-        f"max solve  {_fmt(_max_ms,  '.1f')} ms",
-        f"conv time  {_fmt(_conv,    '.2f')} s",
-        f"cart max   {_fmt(_cmax,    '.3f')} m",
-        f"peak force {_fmt(_pforce,  '.1f')} N",
-    ]
-    axis.text(
-        0.97, 0.95, "\n".join(_metrics_lines),
-        transform=axis.transAxes, ha="right", va="top",
-        fontsize=8.5, color=color("muted"),
-        bbox=info_box,
+    panel = create_pendulum_panel(
+        axis,
+        params,
+        params.system_label,
+        states,
+        inputs=inputs,
+        solve_times=solve_times,
+        summary_metrics=run_metrics,
     )
 
     def initialize() -> Tuple[Any, ...]:
-        for line in link_lines:
-            line.set_data([], [])
-        pivot_dot.set_data([], [])
-        time_text.set_text("")
-        force_text.set_text("")
-        pos_text.set_text("")
-        solver_text.set_text("")
-        return (cart, left_wheel, right_wheel, pivot_dot, *link_lines, time_text, force_text, pos_text, solver_text)
+        update_pendulum_panel(panel, 0)
+        return tuple(panel_artists(panel))
 
     def update(frame: int) -> Tuple[Any, ...]:
-        state = states[frame]
-        pos, theta, _, _ = unpack_state(state, params=params)
-        points = compute_link_points(pos, theta, params)
-
-        cart.set_bounds(pos - cart_width / 2.0, -cart_height / 2.0, cart_width, cart_height)
-        left_wheel.center = (pos - wheel_offset_x, wheel_y)
-        right_wheel.center = (pos + wheel_offset_x, wheel_y)
-        pivot_dot.set_data([points[0, 0]], [points[0, 1]])
-        for i in range(n_links):
-            link_lines[i].set_data(points[i:i+2, 0], points[i:i+2, 1])
-
-        current_time = frame * params.t_step
-        current_force = inputs[min(frame, inputs.size - 1)] if inputs.size else 0.0
-        time_text.set_text(f"t {current_time:5.2f} s")
-        force_text.set_text(f"control  {current_force:6.2f} N")
-        pos_text.set_text(f"cart      {pos:+6.2f} m")
-        if solve_times is not None and frame < len(solve_times):
-            solver_text.set_text(f"solver    {_s_to_ms(solve_times[frame]):5.1f} ms")
-        else:
-            solver_text.set_text("")
-        return (cart, left_wheel, right_wheel, pivot_dot, *link_lines, time_text, force_text, pos_text, solver_text)
+        update_pendulum_panel(panel, frame)
+        return tuple(panel_artists(panel))
 
     return animation.FuncAnimation(
         figure,
@@ -462,7 +373,7 @@ def animate_closed_loop(
         init_func=initialize,
         frames=states.shape[0],
         interval=_s_to_ms(params.t_step),
-        blit=True,
+        blit=False,
         repeat=False,
     )
 
@@ -624,10 +535,10 @@ def animate_closed_loop_3d(
         joint_polys.append(jp)
 
     # ── Info overlays ─────────────────────────────────────────────────────
-    info_box = dict(boxstyle="round,pad=0.4", facecolor=color("panel"), edgecolor=color("line"), alpha=0.92)
+    info_box = GIF_INFO_BOX
     time_text = ax.text2D(
         0.03, 0.97, "", transform=figure.transFigure,
-        va="top", fontsize=10.5, color=color("text"), fontfamily="monospace", bbox=info_box,
+        va="top", fontsize=GIF_TEXT_FONTSIZE, color=color("text"), fontfamily="monospace", bbox=info_box,
     )
     title_text = ax.text2D(
         0.03, 0.03, params.system_label, transform=figure.transFigure,
@@ -754,7 +665,7 @@ def save_visual_outputs(
             convergence_metrics=convergence_metrics,
         )
         summary_plot_path = output_directory / "summary_plots.png"
-        summary_figure.savefig(summary_plot_path, dpi=PLOT_DPI)
+        save_figure(summary_figure, summary_plot_path, dpi=PLOT_DPI)
         if not quiet:
             print(f"Saved summary plots to {summary_plot_path}\n")
     except Exception as exc:
@@ -763,7 +674,7 @@ def save_visual_outputs(
     try:
         timing_figure = plot_timing_results(solve_times, params, trajectory_rows=trajectory_rows)
         timing_plot_path = output_directory / "solver_timing.png"
-        timing_figure.savefig(timing_plot_path, dpi=PLOT_DPI)
+        save_figure(timing_figure, timing_plot_path, dpi=PLOT_DPI)
         if not quiet:
             print(f"Saved solver timing plot to {timing_plot_path}\n")
     except Exception as exc:
@@ -802,7 +713,6 @@ def save_visual_outputs(
         return
 
     fps = int(round(1.0 / params.t_step))
-    pillow_writer = animation.PillowWriter(fps=fps)
 
     if not quiet:
         print(f"Saving 2D animation to {params.gif_filename}...")
@@ -822,7 +732,7 @@ def save_visual_outputs(
     )
     try:
         gif_path = output_directory / params.gif_filename
-        animation_object.save(str(gif_path), writer=pillow_writer)
+        save_animation_file(animation_object, gif_path, fps=fps, dpi=GIF_DPI)
         if not quiet:
             print(f"2D animation saved to {gif_path}\n")
     except Exception as exc:
@@ -836,7 +746,7 @@ def save_visual_outputs(
     try:
         anim_3d = animate_closed_loop_3d(states, inputs, params, solve_times=solve_times)
         gif_3d_path = output_directory / gif_3d_name
-        anim_3d.save(str(gif_3d_path), writer=animation.PillowWriter(fps=fps))
+        save_animation_file(anim_3d, gif_3d_path, fps=fps, dpi=GIF_DPI)
         if not quiet:
             print(f"3D animation saved to {gif_3d_path}\n")
     except Exception as exc:
