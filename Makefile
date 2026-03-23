@@ -42,7 +42,7 @@ CMAKE_CACHE_RESET = \
 		fi; \
 	fi
 
-.PHONY: install venv-shell build-acados build-acados-openmp build-acados-no-openmp \
+.PHONY: install venv-shell install-tera-renderer build-acados build-acados-openmp build-acados-no-openmp \
 	build-native prepare-runtime-all \
 	run-all benchmark-native postprocess-native \
 	test-all results-all \
@@ -56,6 +56,8 @@ install:
 	@if [ ! -d "acados/interfaces" ]; then git submodule update --init --recursive; fi
 	@if [ ! -x $(VENV_PYTHON) ]; then python3 -m venv .venv; fi
 	@$(PIP) install -r requirements.txt
+	@$(PIP) install -e acados/interfaces/acados_template/
+	@$(MAKE) install-tera-renderer
 	@$(MAKE) build-acados
 	@printf "\nVirtualenv created at .venv\n"
 	@printf "Current shell was not modified. Run 'source .venv/bin/activate' or 'make venv-shell'.\n"
@@ -63,6 +65,24 @@ install:
 venv-shell:
 	@if [ ! -x $(VENV_PYTHON) ]; then printf "Missing .venv. Run 'make install' first.\n"; exit 1; fi
 	@. .venv/bin/activate && exec $$SHELL -i
+
+install-tera-renderer:
+	@mkdir -p acados/bin
+	@if [ ! -x acados/bin/t_renderer ]; then \
+		TERA_VERSION=0.0.34; \
+		case "$$(uname -s)" in \
+			Darwin) TERA_PLATFORM=osx ;; \
+			Linux)  TERA_PLATFORM=linux ;; \
+			*)      printf "Unsupported platform for t_renderer auto-install.\n"; exit 1 ;; \
+		esac; \
+		printf "Downloading t_renderer v$$TERA_VERSION for $$TERA_PLATFORM...\n"; \
+		curl -fsSL "https://github.com/acados/tera_renderer/releases/download/v$$TERA_VERSION/t_renderer-v$$TERA_VERSION-$$TERA_PLATFORM" \
+			-o acados/bin/t_renderer; \
+		chmod +x acados/bin/t_renderer; \
+		printf "t_renderer installed at acados/bin/t_renderer\n"; \
+	else \
+		printf "t_renderer already installed, skipping.\n"; \
+	fi
 
 build-acados:
 	@if [ "$(shell uname -s)" = "Darwin" ] && { [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; }; then \
