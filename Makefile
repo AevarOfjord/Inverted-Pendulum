@@ -156,6 +156,7 @@ test$(1):
 
 results$(1):
 	@$(PYTHON) main.py --links $(1) --analyze-sweep-results
+	@$(PYTHON) main.py --cross-system-plots
 
 update$(1):
 	@$(PYTHON) main.py --links $(1) --update-defaults-from-sweep
@@ -180,6 +181,7 @@ full$(1):
 	@cmake --build cpp_runtime/build -j4
 	@printf "\033[1;36m>> Run $(1)-link winner\033[0m\n"
 	@$(PYTHON) main.py --links $(1) --run-best-from-sweep --skip-if-no-winner
+	@$(PYTHON) main.py --cross-system-plots
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-test-targets,$(n))))
 
@@ -198,7 +200,7 @@ test-all:
 
 	@:
 
-results-all: results1 results2 results3 results4 results5 results6 results7 results8 cross-plots
+results-all: results1 results2 results3 results4 results5 results6 results7 results8
 	@:
 
 cross-plots:
