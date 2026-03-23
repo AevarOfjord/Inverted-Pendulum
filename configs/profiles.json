@@ -1,7 +1,7 @@
 {
   "1": {
-    "n_horizon": 15,
-    "t_step": 0.06
+    "n_horizon": 25,
+    "t_step": 0.05
   },
   "2": {
     "n_horizon": 10,
