@@ -1,7 +1,13 @@
 {
   "1": {
-    "n_horizon": 15,
-    "t_step": 0.07
+    "n_horizon": 10,
+    "t_step": 0.07,
+    "input_regularization": 0.004315160177721263,
+    "w_energy_stage": 1.5736192679778604,
+    "w_upright_stage": 5.93238441494324,
+    "w_angular_velocity_stage": 0.10667846532906441,
+    "w_cart_position_stage": 0.052818738404495566,
+    "w_cart_velocity_stage": 0.1240003946140839
   },
   "2": {
     "n_horizon": 20,

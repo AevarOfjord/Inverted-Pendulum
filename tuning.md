@@ -286,13 +286,25 @@ Runs the whole pipeline:
 1. `make sweep`
 2. `make cmaes`
 
+### `make refine LINKS=N`
+
+Runs two complete full passes back-to-back:
+
+1. `make full`
+2. `make full` again, now starting from the improved defaults written by pass 1
+
+This is useful when the first sweep was performed with rough weights and you want
+to re-sweep timing after CMA-ES has improved the controller.
+
 ### Aliases
 
-- `make sweep1` is not defined; use `make sweep LINKS=1`
+- `make sweep1` … `make sweep8`
 - `make cmaes1` … `make cmaes8`
 - `make cmaes-all`
 - `make full1` … `make full8`
 - `make full-all`
+- `make refine1` … `make refine8`
+- `make refine-all`
 
 ## Documentation Refresh
 

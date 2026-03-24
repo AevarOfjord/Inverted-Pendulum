@@ -1,0 +1,133 @@
+{
+  "created_at_utc": "2026-03-24T15:58:54.844053+00:00",
+  "frozen_timing": {
+    "n_horizon": 20,
+    "t_step_s": 0.05,
+    "winner_row": {
+      "avg_solve_ms": "6.35229961440713",
+      "balance_entry_count": "1",
+      "balance_exit_count": "0",
+      "balance_fraction": "1.0",
+      "balance_hold_time_s": "10.0",
+      "cart_position_limit": "1.5",
+      "control_effort_l1": "527.5546582299559",
+      "control_interval_ms": "50",
+      "control_interval_s": "0.05",
+      "converged": "1",
+      "convergence_time_s": "1.8",
+      "csv_path": "/Users/aevar/Desktop/Inverted-Pendulum/data/4 Pendulums/Tuning/Sweep/Nonfeasible/050ms/horizon_020/time_series.csv",
+      "deadline_margin_min_ms": "-0.8397910000013553",
+      "deadline_overrun_rate": "0.00423728813559322",
+      "deadline_overrun_total_ms": "0.8397910000013553",
+      "error_message": "",
+      "exclusion_reason": "feasible",
+      "failure_category": "none",
+      "final_hold_duration_s": "10.05",
+      "first_balance_time_s": "1.8",
+      "horizon": "20",
+      "horizon_time_s": "1.0",
+      "is_recommended": 1,
+      "max_angular_rate_rad_s": "0.05019346379963042",
+      "max_cart_excursion_m": "0.7785988425355476",
+      "max_cart_utilization": "0.5190658950236984",
+      "max_deadline_ratio": "1.016795820000027",
+      "max_force_utilization": "0.7559513812703986",
+      "max_solve_ms": "50.839791000001355",
+      "max_wrapped_angle_rad": "0.002438376974602608",
+      "median_solve_ms": "4.307103999998674",
+      "missed_deadlines": "1",
+      "mode": "unbounded",
+      "p95_deadline_ratio": "0.40663646000005826",
+      "p95_solve_ms": "20.331823000002913",
+      "p99_solve_ms": "38.310816999998636",
+      "peak_force_N": "60.476110501631894",
+      "rank": 1,
+      "ranking_mode": "strict",
+      "real_time_safe": "0",
+      "relaxed_feasible": 1,
+      "retry_count": "0",
+      "retry_rate": "0.0",
+      "rms_cart_position_m": "0.15995983045416268",
+      "rms_force_N": "8.043222986475824",
+      "score": 0.03823529411764706,
+      "solve_time_std_ms": "7.190455576363148",
+      "status": "success",
+      "strict_feasible": 1
+    }
+  },
+  "generations": 12,
+  "initial_theta_variants": [
+    [
+      3.001592653589793,
+      3.231592653589793,
+      3.081592653589793,
+      3.181592653589793
+    ],
+    [
+      3.021592653589793,
+      3.248925986923126,
+      3.09625932025646,
+      3.193592653589793
+    ],
+    [
+      2.981592653589793,
+      3.2142593202564598,
+      3.0669259869231262,
+      3.169592653589793
+    ],
+    [
+      2.980592653589793,
+      3.2572593202564595,
+      3.0512593202564595,
+      3.2165926535897933
+    ],
+    [
+      3.022592653589793,
+      3.2059259869231265,
+      3.1119259869231266,
+      3.146592653589793
+    ]
+  ],
+  "max_evals": null,
+  "n_links": 4,
+  "objective_version": "cmaes_fast_feasible_balance_v1",
+  "popsize": 8,
+  "requested_mode": "unbounded",
+  "seed": 7,
+  "timing_source": "sweep_winner",
+  "tunable_weight_names": [
+    "input_regularization",
+    "w_energy_stage",
+    "w_upright_stage",
+    "w_angular_velocity_stage",
+    "w_cart_position_stage",
+    "w_cart_velocity_stage"
+  ],
+  "weight_bounds": {
+    "input_regularization": {
+      "lower": 1e-05,
+      "upper": 1.0
+    },
+    "w_angular_velocity_stage": {
+      "lower": 0.001,
+      "upper": 5.0
+    },
+    "w_cart_position_stage": {
+      "lower": 0.001,
+      "upper": 10.0
+    },
+    "w_cart_velocity_stage": {
+      "lower": 0.001,
+      "upper": 5.0
+    },
+    "w_energy_stage": {
+      "lower": 1.0,
+      "upper": 100.0
+    },
+    "w_upright_stage": {
+      "lower": 0.1,
+      "upper": 20.0
+    }
+  },
+  "winner_mode": "unbounded"
+}
