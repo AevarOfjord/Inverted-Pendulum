@@ -212,6 +212,22 @@ def _state_near_upright_for_fast_phase(state: np.ndarray, params: SimulationPara
     )
 
 
+def _phase_name_for_state(state: np.ndarray, params: SimulationParams) -> str:
+    """Return the phase label used for benchmark and runtime reporting."""
+    return "tracking" if _state_near_upright_for_fast_phase(state, params) else "transient"
+
+
+def _phase_split_time_series(phase_names: List[str], values: np.ndarray) -> Dict[str, np.ndarray]:
+    """Group timing values by transient vs tracking phase."""
+    labels = np.asarray(phase_names, dtype=object)
+    grouped: Dict[str, np.ndarray] = {}
+    for phase_name in ("transient", "tracking"):
+        mask = labels == phase_name
+        if np.any(mask):
+            grouped[phase_name] = values[mask]
+    return grouped
+
+
 def _apply_runtime_phase_schedule(mpc: Any, x_current: np.ndarray, params: SimulationParams) -> None:
     """Switch runtime-settable solver options between transient and tracking phases."""
     schedule = getattr(mpc, "runtime_phase_schedule", {})
@@ -534,9 +550,16 @@ def postprocess_saved_csv(
     )
 
 
-def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup: int) -> None:
+def benchmark_solver_timing(
+    n_links: int,
+    benchmark_steps: int,
+    benchmark_warmup: int,
+    *,
+    params: Optional[SimulationParams] = None,
+    benchmark_label: Optional[str] = None,
+) -> None:
     """Measure wall-clock MPC solve time over a closed-loop rollout."""
-    params = build_runtime_parameters(n_links)
+    params = params if params is not None else build_runtime_parameters(n_links)
     solver_build_start = time.perf_counter()
     mpc = template_mpc(params, verbose=False)
     solver_build_time = time.perf_counter() - solver_build_start
@@ -554,6 +577,10 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
     benchmark_warmup = max(0, int(benchmark_warmup))
 
     print(f"Timing benchmark for {params.system_label}")
+    if benchmark_label:
+        print(f"Timing source: {benchmark_label}")
+    print(f"Frozen timing pair: dt={params.t_step:.3f}s, H={params.n_horizon}")
+    print(f"Stage energy residual: {'on' if params.include_energy_stage_residual else 'off'}")
     print(f"Control interval target: {s_to_ms(deadline):.1f} ms")
     print(f"Measured MPC solves: {benchmark_steps}")
     print(f"Warmup solves excluded from steady-state stats: {benchmark_warmup}")
@@ -562,7 +589,9 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
     timed_make_step_times: List[float] = []
     plant_step_times: List[float] = []
     loop_times: List[float] = []
+    phase_names: List[str] = []
     for step in range(benchmark_steps):
+        phase_names.append(_phase_name_for_state(x_current, params))
         timed_make_step_start = time.perf_counter()
         u_current, solve_time, _retried = _timed_make_step(mpc, x_current, params=params)
         timed_make_step_times.append(time.perf_counter() - timed_make_step_start)
@@ -590,6 +619,21 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
     _print_timing_summary(plant_step_array, deadline, "Plant integration")
     print()
     _print_timing_summary(loop_times_array, deadline, "Closed-loop iteration")
+
+    phase_solver_groups = _phase_split_time_series(phase_names, solve_times_array)
+    phase_step_groups = _phase_split_time_series(phase_names, timed_make_step_array)
+    for phase_name in ("transient", "tracking"):
+        phase_values = phase_solver_groups.get(phase_name)
+        if phase_values is None:
+            print()
+            print(f"{phase_name.title()} phase not observed in benchmark window.")
+            continue
+        print()
+        _print_timing_summary(phase_values, deadline, f"{phase_name.title()} raw solver solves")
+        phase_step_values = phase_step_groups.get(phase_name)
+        if phase_step_values is not None:
+            print()
+            _print_timing_summary(phase_step_values, deadline, f"{phase_name.title()} timed_make_step")
 
     steady_state_times = solve_times_array[benchmark_warmup:]
     if steady_state_times.size > 0:

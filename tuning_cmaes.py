@@ -63,6 +63,11 @@ TUNABLE_WEIGHT_SPECS: Dict[str, Tuple[float, float]] = {
     "w_angular_velocity_stage": (1.0e-3, 5.0),
     "w_cart_position_stage": (1.0e-3, 10.0),
     "w_cart_velocity_stage": (1.0e-3, 5.0),
+    "w_energy_terminal": (1.0, 100.0),
+    "w_upright_terminal": (1.0, 100.0),
+    "w_angular_velocity_terminal": (1.0e-2, 10.0),
+    "w_cart_position_terminal": (1.0e-2, 20.0),
+    "w_cart_velocity_terminal": (1.0e-2, 10.0),
 }
 TUNABLE_WEIGHT_NAMES: Tuple[str, ...] = tuple(TUNABLE_WEIGHT_SPECS.keys())
 
@@ -725,7 +730,7 @@ def run_cmaes_weight_tuning(
     progress: bool = True,
     finalize: bool = True,
 ) -> Dict[str, Any]:
-    """Tune the selected stage-weight subset with CMA-ES using a frozen sweep timing pair."""
+    """Tune the selected cost-weight set with CMA-ES using a frozen sweep timing pair."""
     if generations <= 0:
         raise ValueError("CMA-ES generations must be positive.")
     if popsize <= 0:

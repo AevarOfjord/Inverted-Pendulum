@@ -16,6 +16,10 @@ TEST_HORIZON_COUNT := $(shell expr \( $(TEST_HORIZON_STOP) - $(TEST_HORIZON_STAR
 TEST_SWEEP_TOTAL_PER_LINK := $(shell expr $(TEST_INTERVAL_COUNT) \* $(TEST_HORIZON_COUNT) \* 2)
 TEST_SWEEP_TOTAL_ALL := $(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* $(words $(LINK_COUNTS)))
 TEST_PARALLEL_WORKERS := 8
+BENCHMARK_STEPS ?= 20
+BENCHMARK_WARMUP ?= 3
+BENCHMARK_TIMING_SOURCE ?= current_defaults
+BENCHMARK_MODE ?= auto
 CMAES_GENERATIONS ?= 12
 CMAES_POPSIZE ?= 8
 CMAES_WORKERS ?= 8
@@ -52,7 +56,7 @@ CMAKE_CACHE_RESET = \
 
 .PHONY: install venv-shell install-tera-renderer build-acados build-acados-openmp build-acados-no-openmp \
 	build-native prepare-runtime-all \
-	run run-all benchmark-native postprocess-native \
+	run run-all benchmark-python benchmark-native postprocess-native \
 	test-all results-all cmaes-all \
 	update update-all update-docs full-all refine-all \
 	sweep cmaes cmaes-study final-results full refine purge \
@@ -180,7 +184,11 @@ LINKS ?= 1
 benchmark-native:
 	@printf "\033[1;36m>> Running C++ benchmark for $(LINKS) link(s)\033[0m\n"
 	@if [ ! -f $(CPP_RUNTIME_BIN) ]; then echo "Runtime missing. Run 'make build-native' first."; exit 1; fi
-	$(CPP_RUNTIME_BIN) --links $(LINKS) --steps 20 --warmup 3 --quiet --no-csv --json-timing
+	$(CPP_RUNTIME_BIN) --links $(LINKS) --steps $(BENCHMARK_STEPS) --warmup $(BENCHMARK_WARMUP) --quiet --no-csv --json-timing
+
+benchmark-python:
+	@printf "\033[1;36m>> Running Python benchmark for $(LINKS) link(s)\033[0m\n"
+	$(PYTHON) main.py --links $(LINKS) --benchmark-timing --benchmark-steps $(BENCHMARK_STEPS) --benchmark-warmup $(BENCHMARK_WARMUP) --benchmark-timing-source $(BENCHMARK_TIMING_SOURCE) --benchmark-mode $(BENCHMARK_MODE)
 
 postprocess-native:
 	@printf "\033[1;36m>> Running Python post-processor for $(LINKS) link(s)\033[0m\n"
@@ -331,6 +339,7 @@ help:
 	@printf "  run-all                  Run all link counts sequentially\n"
 	@printf "\n"
 	@printf "Benchmark:\n"
+	@printf "  benchmark-python LINKS=N Time the Python/acados loop for N links\n"
 	@printf "  benchmark-native LINKS=N Time the C++ runtime for N links\n"
 	@printf "  postprocess-native LINKS=N Re-run postprocessing only for N links\n"
 	@printf "\n"

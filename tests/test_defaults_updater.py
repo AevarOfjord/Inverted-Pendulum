@@ -44,6 +44,11 @@ def test_update_defaults_from_cmaes_updates_timing_and_weights(tmp_path, monkeyp
                         "w_angular_velocity_stage": 0.045,
                         "w_cart_position_stage": 0.21,
                         "w_cart_velocity_stage": 0.031,
+                        "w_energy_terminal": 18.0,
+                        "w_upright_terminal": 42.0,
+                        "w_angular_velocity_terminal": 1.6,
+                        "w_cart_position_terminal": 4.2,
+                        "w_cart_velocity_terminal": 0.9,
                     }
                 },
                 "final_results": {
@@ -74,5 +79,10 @@ def test_update_defaults_from_cmaes_updates_timing_and_weights(tmp_path, monkeyp
     assert profile["w_angular_velocity_stage"] == 0.045
     assert profile["w_cart_position_stage"] == 0.21
     assert profile["w_cart_velocity_stage"] == 0.031
+    assert profile["w_energy_terminal"] == 18.0
+    assert profile["w_upright_terminal"] == 42.0
+    assert profile["w_angular_velocity_terminal"] == 1.6
+    assert profile["w_cart_position_terminal"] == 4.2
+    assert profile["w_cart_velocity_terminal"] == 0.9
     assert profile["levenberg_marquardt"] == 0.001
     assert prepared == [1]

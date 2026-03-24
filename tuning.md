@@ -7,7 +7,7 @@ The controller is still a **force-input** MPC:
 - MPC output is bounded cart force
 - cart acceleration is an outcome of the plant dynamics
 - sweep chooses timing
-- CMA-ES tunes stage weights
+- CMA-ES tunes all cost weights
 
 ## Overview
 
@@ -169,7 +169,7 @@ for the entire CMA-ES study.
 
 ## Stage 2: CMA-ES
 
-CMA-ES tunes only the stage-weight subset:
+CMA-ES tunes the full cost-weight set:
 
 - `input_regularization`
 - `w_energy_stage`
@@ -177,13 +177,17 @@ CMA-ES tunes only the stage-weight subset:
 - `w_angular_velocity_stage`
 - `w_cart_position_stage`
 - `w_cart_velocity_stage`
+- `w_energy_terminal`
+- `w_upright_terminal`
+- `w_angular_velocity_terminal`
+- `w_cart_position_terminal`
+- `w_cart_velocity_terminal`
 
 The following remain fixed during one study:
 
 - `t_step`
 - `n_horizon`
 - hardware caps
-- terminal weights
 - `angular_velocity_limit`
 - physical masses and lengths
 
@@ -237,7 +241,7 @@ The persisted profile includes:
 
 - `n_horizon`
 - `t_step`
-- the six tuned stage weights
+- all tuned cost weights
 
 Then runtime assets are regenerated from that final profile.
 

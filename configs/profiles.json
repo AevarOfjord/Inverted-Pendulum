@@ -20,18 +20,30 @@
     "w_cart_velocity_stage": 0.07862578527737962
   },
   "3": {
-    "n_horizon": 30,
-    "t_step": 0.03
+    "n_horizon": 35,
+    "t_step": 0.03,
+    "input_regularization": 0.04980698716546096,
+    "w_energy_stage": 1.683400618790174,
+    "w_upright_stage": 12.817949946374341,
+    "w_angular_velocity_stage": 0.3331150636657602,
+    "w_cart_position_stage": 0.10327530502563285,
+    "w_cart_velocity_stage": 0.3429828433946095
   },
   "4": {
     "n_horizon": 40,
     "t_step": 0.03,
-    "input_regularization": 0.05027111088149839,
-    "w_energy_stage": 6.15050485151157,
-    "w_upright_stage": 4.0086248971497636,
-    "w_angular_velocity_stage": 0.09015174740865844,
-    "w_cart_position_stage": 0.7740039109425843,
-    "w_cart_velocity_stage": 0.2541567212523051
+    "cart_velocity_limit": 10.0,
+    "input_regularization": 0.0031836361387013856,
+    "w_energy_stage": 2.0434769622883433,
+    "w_upright_stage": 1.0357663866167102,
+    "w_angular_velocity_stage": 0.07508392864774632,
+    "w_cart_position_stage": 0.6340227099210135,
+    "w_cart_velocity_stage": 0.23944705464539873,
+    "w_energy_terminal": 19.320432236653815,
+    "w_upright_terminal": 51.22192517837131,
+    "w_angular_velocity_terminal": 0.18647983767419135,
+    "w_cart_position_terminal": 18.891924270286143,
+    "w_cart_velocity_terminal": 5.131066210303882
   },
   "5": {
     "n_horizon": 25,

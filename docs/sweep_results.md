@@ -9,6 +9,7 @@ These rows are the current recommended winners from the live sweep CSVs. For 1-3
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 70 ms | 15 | 1.05 | 4.130 | 0.286 | 0.378 | 2.898 | 0.757 | 50.0 | 0.000 |
 | 2 | 50 ms | 15 | 0.75 | 1.700 | 0.376 | 0.680 | 1.390 | 0.432 | 43.3 | 0.024 |
+| 3 | 30 ms | 35 | 1.05 | 2.070 | 0.885 | 1.389 | 2.718 | 1.108 | 37.0 | 0.143 |
 <!-- WINNERS_TABLE_FEASIBLE_END -->
 
 ## Current Winners: Best Quality
@@ -20,6 +21,7 @@ This table uses `control_interval_sweep_summary_nonfeasible.csv` for 4-7 links, 
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 70 ms | 15 | 1.05 | 4.130 | 0.688 | 0.921 | 6.938 | 0.757 | 50.0 | 0.021 |
 | 2 | 50 ms | 15 | 0.75 | 1.700 | 0.347 | 0.449 | 5.984 | 0.432 | 43.3 | 0.065 |
+| 3 | 30 ms | 35 | 1.05 | 2.070 | 0.856 | 1.215 | 2.225 | 1.108 | 37.0 | 0.107 |
 | 4 | 30 ms | 40 | 1.20 | 2.190 | 14.338 | 49.972 | 101.639 | 1.187 | 36.5 | 0.127 |
 <!-- WINNERS_TABLE_QUALITY_END -->
 
@@ -47,6 +49,8 @@ This is the current shape of the search space. Links 1-3 contribute one 150-row 
 | 1 | unbounded | 33 | 27 | 29 | 29 |
 | 2 | deadline_enforced | 45 | 30 | 45 | 30 |
 | 2 | unbounded | 44 | 32 | 44 | 44 |
+| 3 | deadline_enforced | 13 | 9 | 12 | 8 |
+| 3 | unbounded | 17 | 13 | 17 | 16 |
 | 4 | deadline_enforced | 49 | 0 | 0 | 0 |
 | 4 | unbounded | 20 | 0 | 20 | 16 |
 <!-- COVERAGE_TABLE_END -->

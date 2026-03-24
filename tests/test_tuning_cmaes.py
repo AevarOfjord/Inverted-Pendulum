@@ -184,6 +184,11 @@ def _install_fake_tuner_environment(monkeypatch, tmp_path: Path):
         "w_angular_velocity_stage": 0.08,
         "w_cart_position_stage": 0.3,
         "w_cart_velocity_stage": 0.06,
+        "w_energy_terminal": 10.0,
+        "w_upright_terminal": 24.0,
+        "w_angular_velocity_terminal": 1.1,
+        "w_cart_position_terminal": 2.5,
+        "w_cart_velocity_terminal": 0.65,
     }
 
     def fake_execute_closed_loop(*, params, output_directory, **kwargs):
