@@ -190,6 +190,10 @@ def _classify_failure_reason(error_message: str) -> str:
     message = error_message.lower().strip()
     if not message:
         return "none"
+    if "early_abort_cart_limit" in message or "cart_pos=" in message and "exceeded limit" in message:
+        return "track_limit_exceeded"
+    if "deadline" in message and "exceed" in message:
+        return "deadline_exceeded"
     if "non-finite control" in message or "nonfinite" in message:
         return "nonfinite_control"
     if "status 4" in message:
@@ -207,9 +211,9 @@ def _classify_failure_reason(error_message: str) -> str:
     if "memory" in message:
         return "memory_error"
     if "early_abort_slow_convergence" in message:
-        return "early_abort_slow_convergence"
+        return "slow_convergence"
     if "early_abort_max_solve_time" in message:
-        return "early_abort_max_solve_time"
+        return "deadline_exceeded"
     return "unexpected_error"
 
 
@@ -478,21 +482,30 @@ def _build_result_summary_row(
 # Multi-job sweep runner
 # ---------------------------------------------------------------------------
 
-def _format_conv(row: Dict[str, Any]) -> str:
+def _format_conv_parts(row: Dict[str, Any]) -> Tuple[str, str]:
     conv_t = float(row.get("convergence_time_s", float("nan")))
     if not math.isnan(conv_t):
-        return f"conv={conv_t:.2f}s"
+        return f"conv={conv_t:.2f}s", ""
 
     status = str(row.get("status", ""))
     if status == "aborted":
         category = str(row.get("failure_category") or "")
-        reason = category.replace("early_abort_", "").replace("solver_status_", "status")
-        if reason == "unexpected_error":
-            # Show the raw exception text so we can see what actually went wrong
-            raw = str(row.get("error_message") or "").strip()
-            snippet = raw.split("\n")[0][:60].strip()
-            reason = f"unexpected: {snippet}" if snippet else "unexpected_error"
-        return f"no conv [{reason}]"
+        reason_lookup = {
+            "track_limit_exceeded": "track limit exceeded",
+            "deadline_exceeded": "deadline exceeded",
+            "slow_convergence": "slow convergence",
+            "solver_status_2": "solver failed",
+            "solver_status_3": "solver failed",
+            "solver_status_4": "solver failed",
+            "solver_failure": "solver failed",
+            "nonfinite_control": "non-finite control",
+            "missing_artifact": "missing artifact",
+            "timeout": "timeout",
+            "memory_error": "memory error",
+            "unexpected_error": "unexpected error",
+        }
+        reason = reason_lookup.get(category, category.replace("_", " ") if category else "aborted")
+        return "no conv", f"[{reason}]"
 
     # Completed run (success) that never balanced — show what the trajectory looked like
     angle_rad = row.get("max_wrapped_angle_rad", float("nan"))
@@ -522,8 +535,13 @@ def _format_conv(row: Dict[str, Any]) -> str:
             parts.append(f"cart={cu*100:.0f}%")
     except (TypeError, ValueError):
         pass
-    suffix = f" [{', '.join(parts)}]" if parts else ""
-    return f"no conv{suffix}"
+    suffix = f"[{', '.join(parts)}]" if parts else ""
+    return "no conv", suffix
+
+
+def _format_conv(row: Dict[str, Any]) -> str:
+    primary, detail = _format_conv_parts(row)
+    return f"{primary} {detail}".rstrip()
 
 
 def _select_serial_revalidation_candidates(
@@ -737,10 +755,11 @@ def _progress_line(
     mode_suffix: str,
 ) -> str:
     """Format one per-job progress line."""
+    result_primary, result_detail = _format_conv_parts(row)
     return (
         f"  [{display_index:3d}/{displayed_total}] {status:4s}  "
         f"ci={ci_ms:3d}ms  h={horizon:2d}  "
-        f"{_format_conv(row)}{mode_suffix}"
+        f"{result_primary:<12}{result_detail}"
     )
 
 
@@ -756,10 +775,11 @@ def _compact_progress_line(
     mode_suffix: str,
 ) -> str:
     """Format one compact sweep progress summary line."""
+    result_primary, result_detail = _format_conv_parts(row)
     return (
         f"  [{display_index:3d}/{displayed_total}]"
         f" ok={ok_count:3d} abrt={aborted_count:3d} fail={failed_count:3d}"
-        f"  last=ci={ci_ms:3d}ms h={horizon:2d} {_format_conv(row)}{mode_suffix}"
+        f"  last=ci={ci_ms:3d}ms h={horizon:2d} {result_primary:<12}{result_detail}"
     )
 
 
@@ -791,7 +811,7 @@ def _run_sweep_pass(
         except FileNotFoundError:
             pass
 
-    mode_suffix = f"  ({mode_label})" if mode_label else ""
+    mode_suffix = ""
 
     if workers <= 1:
         for job_args in jobs:

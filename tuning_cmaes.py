@@ -486,6 +486,7 @@ def evaluate_weight_candidate(
     weight_overrides: Mapping[str, float],
     *,
     output_directory: Path,
+    solver_cache_root: Optional[Path] = None,
     force_deadline: bool,
     initial_theta_variants: Optional[Sequence[np.ndarray]] = None,
 ) -> Dict[str, Any]:
@@ -506,6 +507,8 @@ def evaluate_weight_candidate(
             print_steps=False,
             print_summary=False,
             quiet=True,
+            solver_cache_root=solver_cache_root,
+            runtime_metadata_directory=output_directory / _variant_label(index),
             force_deadline=force_deadline,
         )
         objective_score, details = _single_variant_objective(
@@ -540,6 +543,7 @@ def _evaluate_weight_candidate_task(
     base_params: SimulationParams,
     encoded_vector: Sequence[float],
     output_directory: Path,
+    solver_cache_root: Optional[Path],
     force_deadline: bool,
     initial_theta_variants: Sequence[np.ndarray],
 ) -> Tuple[np.ndarray, Dict[str, Any]]:
@@ -550,6 +554,7 @@ def _evaluate_weight_candidate_task(
             base_params,
             decode_weight_vector(encoded),
             output_directory=output_directory,
+            solver_cache_root=solver_cache_root,
             force_deadline=force_deadline,
             initial_theta_variants=initial_theta_variants,
         )
@@ -726,6 +731,8 @@ def run_cmaes_weight_tuning(
     force_deadline = bool(frozen["force_deadline"])
     study_output_directory = output_directory if output_directory is not None else get_cmaes_output_directory(n_links)
     study_output_directory.mkdir(parents=True, exist_ok=True)
+    solver_cache_root = study_output_directory / "_solver_cache"
+    solver_cache_root.mkdir(parents=True, exist_ok=True)
 
     variants = generate_initial_theta_variants(base_params)
     encoded_mean = encode_weight_vector(base_params)
@@ -810,6 +817,7 @@ def run_cmaes_weight_tuning(
                         base_params=base_params,
                         encoded_vector=vector,
                         output_directory=study_output_directory / f"generation_{generation:03d}" / f"candidate_{generation_index:03d}",
+                        solver_cache_root=solver_cache_root,
                         force_deadline=force_deadline,
                         initial_theta_variants=variants,
                     )
@@ -823,6 +831,7 @@ def run_cmaes_weight_tuning(
                             base_params=base_params,
                             encoded_vector=np.asarray(vector, dtype=float).tolist(),
                             output_directory=study_output_directory / f"generation_{generation:03d}" / f"candidate_{generation_index:03d}",
+                            solver_cache_root=solver_cache_root,
                             force_deadline=force_deadline,
                             initial_theta_variants=[np.asarray(v, dtype=float) for v in variants],
                         )
