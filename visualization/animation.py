@@ -14,6 +14,7 @@ from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
+    TRACK_HALF_LENGTH_M,
 )
 from params_schema import SimulationParams
 from utils import s_to_ms as _s_to_ms
@@ -21,7 +22,7 @@ from visualization.theme import color, link_color
 
 SWING_UP_THRESHOLD_RAD = float(np.deg2rad(30.0))
 TIP_TRAIL_FRAMES = 40
-DISPLAY_TRACK_LIMIT_M = 1.0
+DISPLAY_TRACK_LIMIT_M = TRACK_HALF_LENGTH_M
 
 
 def _float(value: Any) -> float:
@@ -156,6 +157,33 @@ def _compute_bounds(states: np.ndarray, params: SimulationParams) -> tuple[float
     )
     y_bounds = (-total_length - 0.28, total_length + 0.18)
     return x_limit, y_bounds
+
+
+def _smooth_trail_points(points: np.ndarray, samples_per_segment: int = 6) -> np.ndarray:
+    """Return a densified Catmull-Rom trail for smoother ghost paths."""
+    trail = np.asarray(points, dtype=float)
+    if trail.shape[0] < 4:
+        return trail
+
+    padded = np.vstack([trail[0], trail, trail[-1]])
+    smoothed: list[np.ndarray] = [trail[0]]
+    for index in range(1, padded.shape[0] - 2):
+        p0 = padded[index - 1]
+        p1 = padded[index]
+        p2 = padded[index + 1]
+        p3 = padded[index + 2]
+        for step in range(1, samples_per_segment + 1):
+            t = step / float(samples_per_segment)
+            t2 = t * t
+            t3 = t2 * t
+            sample = 0.5 * (
+                (2.0 * p1)
+                + (-p0 + p2) * t
+                + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+                + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+            )
+            smoothed.append(sample)
+    return np.asarray(smoothed, dtype=float)
 
 
 def create_pendulum_panel(
@@ -469,7 +497,8 @@ def update_pendulum_panel(
     start_index = max(0, state_index - TIP_TRAIL_FRAMES + 1)
     trail_points = panel["tip_positions"][start_index : state_index + 1]
     if trail_points.shape[0] > 1:
-        segments = np.stack([trail_points[:-1], trail_points[1:]], axis=1)
+        smoothed_trail = _smooth_trail_points(trail_points)
+        segments = np.stack([smoothed_trail[:-1], smoothed_trail[1:]], axis=1)
         base_color = str(panel["phase_colors"][state_index])
         alphas = np.linspace(0.08, 0.65, segments.shape[0])
         colors = [to_rgba(base_color, alpha=float(alpha)) for alpha in alphas]

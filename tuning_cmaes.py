@@ -21,6 +21,7 @@ from simulation import build_runtime_parameters
 from simulation import execute_closed_loop
 from sweep import (
     _build_result_summary_row,
+    _format_conv,
     _select_serial_revalidation_candidates,
     format_control_interval_directory_name,
     get_best_sweep_parameters,
@@ -337,45 +338,50 @@ def _rerun_original_top_ten_with_tuned_weights(
     if verbose:
         print(f"\nPost-CMA-ES rerun: {mode_results_folder_name(mode)} top {len(selected)}")
 
-    for index, row in enumerate(selected, start=1):
-        ci_ms = int(row["control_interval_ms"])
-        horizon = int(row["horizon"])
-        job_dir = mode_output_dir / format_control_interval_directory_name(ci_ms, horizon)
-        job_dir.mkdir(parents=True, exist_ok=True)
-        params = build_runtime_parameters(
-            n_links,
-            horizon_override=horizon,
-            control_interval_override_s=float(row["control_interval_s"]),
-            parameter_overrides={name: float(weight_overrides[name]) for name in TUNABLE_WEIGHT_NAMES},
-        )
-        try:
-            result = execute_closed_loop(
-                params=params,
-                output_directory=job_dir,
-                save_visuals=False,
-                save_animation=False,
-                print_steps=False,
-                print_summary=False,
-                quiet=True,
-                summary_only=True,
-                save_csv=True,
-                collect_aux=False,
-                force_deadline=force_deadline,
+    with _suppress_repeated_casadi_version_warning():
+        for index, row in enumerate(selected, start=1):
+            ci_ms = int(row["control_interval_ms"])
+            horizon = int(row["horizon"])
+            job_dir = mode_output_dir / format_control_interval_directory_name(ci_ms, horizon)
+            job_dir.mkdir(parents=True, exist_ok=True)
+            params = build_runtime_parameters(
+                n_links,
+                horizon_override=horizon,
+                control_interval_override_s=float(row["control_interval_s"]),
+                parameter_overrides={name: float(weight_overrides[name]) for name in TUNABLE_WEIGHT_NAMES},
             )
-            rerun_row = _build_result_summary_row(
-                control_interval_ms=ci_ms,
-                horizon=horizon,
-                params=params,
-                result=result,
-                mode=mode_label,
-                csv_path=str(result["csv_path"]) if result["csv_path"] is not None else "",
-            )
-            rerun_rows.append(rerun_row)
-            if verbose:
-                print(f"  [{index}/{len(selected)}] ci={ci_ms}ms h={horizon} — rerun")
-        except Exception as exc:
-            if verbose:
-                print(f"  [{index}/{len(selected)}] ci={ci_ms}ms h={horizon} — failed: {exc}")
+            try:
+                result = execute_closed_loop(
+                    params=params,
+                    output_directory=job_dir,
+                    save_visuals=False,
+                    save_animation=False,
+                    print_steps=False,
+                    print_summary=False,
+                    quiet=True,
+                    summary_only=True,
+                    save_csv=True,
+                    collect_aux=False,
+                    force_deadline=force_deadline,
+                )
+                rerun_row = _build_result_summary_row(
+                    control_interval_ms=ci_ms,
+                    horizon=horizon,
+                    params=params,
+                    result=result,
+                    mode=mode_label,
+                    csv_path=str(result["csv_path"]) if result["csv_path"] is not None else "",
+                )
+                rerun_rows.append(rerun_row)
+                if verbose:
+                    status = "OK" if rerun_row["status"] == "success" else "ABRT" if rerun_row["status"] == "aborted" else "FAIL"
+                    result_primary = _format_conv(rerun_row)
+                    print(
+                        f"  [{index:2d}/{len(selected)}] {status:4s}  ci={ci_ms:3d}ms  h={horizon:2d}  {result_primary}"
+                    )
+            except Exception as exc:
+                if verbose:
+                    print(f"  [{index:2d}/{len(selected)}] FAIL  ci={ci_ms:3d}ms  h={horizon:2d}  {exc}")
 
     if not rerun_rows:
         return {
@@ -870,7 +876,7 @@ def run_cmaes_weight_tuning(
                         f"  [{evaluations_used:3d}/{total_budget}] "
                         f"cand={generation_index:2d}/{len(active_candidates)} "
                         f"score={_format_progress_metric(float(evaluation['objective_score']))} "
-                        f"feasible={int(evaluation['feasible_count'])}/{int(evaluation['variant_count'])} "
+                        f"passed={int(evaluation['feasible_count'])}/{int(evaluation['variant_count'])} "
                         f"mean_conv={_format_progress_metric(float(evaluation['mean_convergence_time_s']))}s{marker}"
                     )
 

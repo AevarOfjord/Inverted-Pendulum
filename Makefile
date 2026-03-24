@@ -54,10 +54,10 @@ CMAKE_CACHE_RESET = \
 	build-native prepare-runtime-all \
 	run run-all benchmark-native postprocess-native \
 	test-all results-all cmaes-all \
-	update update-all update-docs full-all \
-	sweep cmaes full purge \
+	update update-all update-docs full-all refine-all \
+	sweep cmaes full refine purge \
 	clean help \
-	$(foreach n,$(LINK_COUNTS),run$(n) run-native$(n) purge$(n) sweep$(n) test$(n) results$(n) update$(n) cmaes$(n) full$(n))
+	$(foreach n,$(LINK_COUNTS),run$(n) run-native$(n) purge$(n) sweep$(n) test$(n) results$(n) update$(n) cmaes$(n) full$(n) refine$(n))
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 
@@ -217,6 +217,13 @@ full:
 	@$(MAKE) sweep LINKS=$(LINKS) PROGRESS_TOTAL=$(PROGRESS_TOTAL) PROGRESS_OFFSET=$(PROGRESS_OFFSET)
 	@$(MAKE) cmaes LINKS=$(LINKS)
 
+refine:
+	@printf "\033[1;36m>> Refine $(LINKS)-link: two full optimization passes\033[0m\n"
+	@printf "\033[1;36m>> Refine pass 1/2 for $(LINKS)-link\033[0m\n"
+	@$(MAKE) full LINKS=$(LINKS)
+	@printf "\033[1;36m>> Refine pass 2/2 for $(LINKS)-link\033[0m\n"
+	@$(MAKE) full LINKS=$(LINKS)
+
 define make-test-targets
 purge$(1):
 	@$(MAKE) purge LINKS=$(1)
@@ -239,6 +246,9 @@ cmaes$(1):
 
 full$(1):
 	@$(MAKE) full LINKS=$(1)
+
+refine$(1):
+	@$(MAKE) refine LINKS=$(1)
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-test-targets,$(n))))
 
@@ -265,6 +275,9 @@ cmaes-all: cmaes1 cmaes2 cmaes3 cmaes4 cmaes5 cmaes6 cmaes7 cmaes8
 	@:
 
 full-all: full1 full2 full3 full4 full5 full6 full7 full8
+	@:
+
+refine-all: refine1 refine2 refine3 refine4 refine5 refine6 refine7 refine8
 	@:
 
 # ── Utility ──────────────────────────────────────────────────────────────────
@@ -308,6 +321,7 @@ help:
 	@printf "  cmaes-all                Run CMA-ES for all link counts\n"
 	@printf "  full LINKS=N             Purge old link data, then run the full dual-mode sweep + CMA-ES pipeline\n"
 	@printf "                           CMA-ES worker count is controlled by CMAES_WORKERS (default: $(CMAES_WORKERS))\n"
+	@printf "  refine LINKS=N           Run two full optimization passes back-to-back for one link count\n"
 	@printf "  test1 .. test8           Run raw sweep only for a specific link count (no analysis)\n"
 	@printf "  test-all                 Run sweep for all link counts\n"
 	@printf "  results1 .. results8     Analyze sweep results for specific link count\n"
@@ -317,6 +331,8 @@ help:
 	@printf "  update-all               Refresh markdown tables and cross-system plots for all links\n"
 	@printf "  full1 .. full8           Full pipeline: purge -> sweep -> CMA-ES -> final results\n"
 	@printf "  full-all                 Full pipeline for all link counts\n"
+	@printf "  refine1 .. refine8       Two full passes for a specific link count\n"
+	@printf "  refine-all               Two full passes for all link counts\n"
 	@printf "\n"
 	@printf "Utility:\n"
 	@printf "  clean                    Remove build artifacts\n"
