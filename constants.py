@@ -69,6 +69,8 @@ MEDIUM_DIFFICULTY_MAX_LINKS: int = 5  # 4-5 → 2 tracking iters; 6+ → 3 track
 
 # ── Visualization constants ──────────────────────────────────────────────────
 PLOT_DPI: int = 180
+GIF_DPI: int = 100
+GIF_FPS: int = 20
 GRID_ALPHA: float = 0.16
 FIG_SIZE_DIAGNOSTIC = (12.5, 13.0)   # 5-panel closed-loop plots
 FIG_SIZE_ANIMATION = (12.5, 5.8)     # single-pendulum animation
