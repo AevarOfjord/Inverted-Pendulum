@@ -10,7 +10,7 @@ converted incrementally instead of via one large rewrite.
 """
 from __future__ import annotations
 
-from dataclasses import MISSING, dataclass, fields, replace
+from dataclasses import dataclass, fields, replace
 from typing import Any, Dict, Iterator, Mapping
 
 import numpy as np
@@ -18,8 +18,6 @@ import numpy as np
 
 @dataclass(frozen=True, eq=False)
 class SimulationConfig(Mapping[str, Any]):
-    _BACKWARD_COMPAT_DEFAULTS = {}
-
     # --- System identity ---
     n_links: int
     system_label: str
@@ -101,42 +99,16 @@ class SimulationConfig(Mapping[str, Any]):
 
     def to_dict(self) -> Dict[str, Any]:
         """Return a plain dict copy for JSON serialization or legacy APIs."""
-        values: Dict[str, Any] = {}
-        for field in fields(self):
-            if hasattr(self, field.name):
-                values[field.name] = getattr(self, field.name)
-            elif field.name in self._BACKWARD_COMPAT_DEFAULTS:
-                values[field.name] = self._BACKWARD_COMPAT_DEFAULTS[field.name]
-            elif field.default is not MISSING:
-                values[field.name] = field.default
-            elif field.default_factory is not MISSING:  # type: ignore[attr-defined]
-                values[field.name] = field.default_factory()
-            else:
-                raise AttributeError(f"{type(self).__name__!s} object has no attribute {field.name!r}")
-        return values
+        return {field.name: getattr(self, field.name) for field in fields(self)}
 
     def with_overrides(self, **overrides: Any) -> "SimulationConfig":
         """Return a copy with a small number of explicit field overrides."""
-        values = self.to_dict()
-        values.update(overrides)
-        return type(self).from_dict(values)
+        return replace(self, **overrides)
 
     @classmethod
     def from_dict(cls, values: Mapping[str, Any]) -> "SimulationConfig":
         """Build a config object from a fully normalized mapping."""
-        resolved: Dict[str, Any] = {}
-        for field in fields(cls):
-            if field.name in values:
-                resolved[field.name] = values[field.name]
-            elif field.name in cls._BACKWARD_COMPAT_DEFAULTS:
-                resolved[field.name] = cls._BACKWARD_COMPAT_DEFAULTS[field.name]
-            elif field.default is not MISSING:
-                resolved[field.name] = field.default
-            elif field.default_factory is not MISSING:  # type: ignore[attr-defined]
-                resolved[field.name] = field.default_factory()
-            else:
-                raise KeyError(field.name)
-        return cls(**resolved)
+        return cls(**{field.name: values[field.name] for field in fields(cls)})
 
 
 # Backwards-compatible name used throughout the current codebase.

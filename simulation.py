@@ -39,7 +39,7 @@ from template_model import (
 )
 from template_mpc import build_runtime_phase_schedule, template_mpc
 from template_simulator import PhysicsSimulator
-from utils import pendulum_results_directory, s_to_ms
+from utils import pendulum_folder_name, s_to_ms
 from visualization.plots import save_visual_outputs
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -51,7 +51,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 
 def get_output_directory(params: SimulationParams) -> Path:
     """Return the output directory for the selected pendulum count."""
-    output_directory = pendulum_results_directory(params.n_links)
+    output_directory = PROJECT_ROOT / "data" / pendulum_folder_name(params.n_links)
     output_directory.mkdir(parents=True, exist_ok=True)
     return output_directory
 
@@ -71,7 +71,6 @@ def build_runtime_parameters(
     horizon_override: Optional[int] = None,
     control_interval_override_s: Optional[float] = None,
     code_export_directory_override: Optional[str] = None,
-    parameter_overrides: Optional[Dict[str, Any]] = None,
 ) -> SimulationParams:
     """Build runtime parameters with optional horizon and control-interval overrides."""
     overrides: Dict[str, Any] = {}
@@ -81,34 +80,9 @@ def build_runtime_parameters(
         overrides["t_step"] = float(control_interval_override_s)
     if code_export_directory_override is not None:
         overrides["code_export_directory"] = str(code_export_directory_override)
-    if parameter_overrides:
-        overrides.update(parameter_overrides)
 
     params = get_default_parameters(n_links)
     return params.with_overrides(**overrides) if overrides else params
-
-
-def initialize_closed_loop_with_params(
-    params: SimulationParams,
-    verbose: bool = True,
-    solver_cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
-    force_deadline: Optional[bool] = None,
-) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
-    """Instantiate the controller, simulator, and initial state from a full params object."""
-    mpc = template_mpc(
-        params,
-        verbose=verbose,
-        cache_root=solver_cache_root,
-        runtime_metadata_directory=runtime_metadata_directory,
-        force_deadline=force_deadline,
-    )
-    mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
-    mpc.runtime_phase_name = None
-    simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
-    x0 = build_initial_state(params)
-    simulator.set_initial_state(x0)
-    return params, mpc, simulator, x0
 
 
 def initialize_closed_loop(
@@ -131,13 +105,19 @@ def initialize_closed_loop(
         control_interval_override_s=control_interval_override_s,
         code_export_directory_override=code_export_directory_override,
     )
-    return initialize_closed_loop_with_params(
+    mpc = template_mpc(
         params,
         verbose=verbose,
-        solver_cache_root=solver_cache_root,
+        cache_root=solver_cache_root,
         runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
+    mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
+    mpc.runtime_phase_name = None
+    simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
+    x0 = build_initial_state(params)
+    simulator.set_initial_state(x0)
+    return params, mpc, simulator, x0
 
 
 def prepare_runtime_assets(n_links: int) -> None:
@@ -210,22 +190,6 @@ def _state_near_upright_for_fast_phase(state: np.ndarray, params: SimulationPara
         and abs(pos) <= max(2.0 * CONVERGENCE_CART_POSITION_THRESHOLD_M, 0.25)
         and abs(dpos) <= 1.50
     )
-
-
-def _phase_name_for_state(state: np.ndarray, params: SimulationParams) -> str:
-    """Return the phase label used for benchmark and runtime reporting."""
-    return "tracking" if _state_near_upright_for_fast_phase(state, params) else "transient"
-
-
-def _phase_split_time_series(phase_names: List[str], values: np.ndarray) -> Dict[str, np.ndarray]:
-    """Group timing values by transient vs tracking phase."""
-    labels = np.asarray(phase_names, dtype=object)
-    grouped: Dict[str, np.ndarray] = {}
-    for phase_name in ("transient", "tracking"):
-        mask = labels == phase_name
-        if np.any(mask):
-            grouped[phase_name] = values[mask]
-    return grouped
 
 
 def _apply_runtime_phase_schedule(mpc: Any, x_current: np.ndarray, params: SimulationParams) -> None:
@@ -550,16 +514,9 @@ def postprocess_saved_csv(
     )
 
 
-def benchmark_solver_timing(
-    n_links: int,
-    benchmark_steps: int,
-    benchmark_warmup: int,
-    *,
-    params: Optional[SimulationParams] = None,
-    benchmark_label: Optional[str] = None,
-) -> None:
+def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup: int) -> None:
     """Measure wall-clock MPC solve time over a closed-loop rollout."""
-    params = params if params is not None else build_runtime_parameters(n_links)
+    params = build_runtime_parameters(n_links)
     solver_build_start = time.perf_counter()
     mpc = template_mpc(params, verbose=False)
     solver_build_time = time.perf_counter() - solver_build_start
@@ -577,10 +534,6 @@ def benchmark_solver_timing(
     benchmark_warmup = max(0, int(benchmark_warmup))
 
     print(f"Timing benchmark for {params.system_label}")
-    if benchmark_label:
-        print(f"Timing source: {benchmark_label}")
-    print(f"Frozen timing pair: dt={params.t_step:.3f}s, H={params.n_horizon}")
-    print(f"Stage energy residual: {'on' if params.include_energy_stage_residual else 'off'}")
     print(f"Control interval target: {s_to_ms(deadline):.1f} ms")
     print(f"Measured MPC solves: {benchmark_steps}")
     print(f"Warmup solves excluded from steady-state stats: {benchmark_warmup}")
@@ -589,9 +542,7 @@ def benchmark_solver_timing(
     timed_make_step_times: List[float] = []
     plant_step_times: List[float] = []
     loop_times: List[float] = []
-    phase_names: List[str] = []
     for step in range(benchmark_steps):
-        phase_names.append(_phase_name_for_state(x_current, params))
         timed_make_step_start = time.perf_counter()
         u_current, solve_time, _retried = _timed_make_step(mpc, x_current, params=params)
         timed_make_step_times.append(time.perf_counter() - timed_make_step_start)
@@ -619,21 +570,6 @@ def benchmark_solver_timing(
     _print_timing_summary(plant_step_array, deadline, "Plant integration")
     print()
     _print_timing_summary(loop_times_array, deadline, "Closed-loop iteration")
-
-    phase_solver_groups = _phase_split_time_series(phase_names, solve_times_array)
-    phase_step_groups = _phase_split_time_series(phase_names, timed_make_step_array)
-    for phase_name in ("transient", "tracking"):
-        phase_values = phase_solver_groups.get(phase_name)
-        if phase_values is None:
-            print()
-            print(f"{phase_name.title()} phase not observed in benchmark window.")
-            continue
-        print()
-        _print_timing_summary(phase_values, deadline, f"{phase_name.title()} raw solver solves")
-        phase_step_values = phase_step_groups.get(phase_name)
-        if phase_step_values is not None:
-            print()
-            _print_timing_summary(phase_step_values, deadline, f"{phase_name.title()} timed_make_step")
 
     steady_state_times = solve_times_array[benchmark_warmup:]
     if steady_state_times.size > 0:
@@ -677,8 +613,11 @@ def execute_closed_loop(
         save_csv = False
         collect_aux = False
 
-    params, mpc, simulator, x0 = initialize_closed_loop_with_params(
-        params,
+    params, mpc, simulator, x0 = initialize_closed_loop(
+        params.n_links,
+        horizon_override=params.n_horizon,
+        control_interval_override_s=params.t_step,
+        code_export_directory_override=params.code_export_directory,
         verbose=not quiet,
         solver_cache_root=solver_cache_root,
         runtime_metadata_directory=runtime_metadata_directory,

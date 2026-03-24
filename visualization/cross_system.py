@@ -11,7 +11,7 @@ import matplotlib.ticker as mticker
 import numpy as np
 
 from constants import PLOT_DPI
-from utils import mode_results_folder_name, pendulum_folder_name
+from utils import pendulum_folder_name
 from visualization.theme import (
     LINK_COLORS,
     add_figure_header,
@@ -19,7 +19,6 @@ from visualization.theme import (
     color,
     link_color,
     reserve_header_space,
-    save_figure,
     style_axis,
 )
 
@@ -27,18 +26,10 @@ logger = logging.getLogger(__name__)
 
 
 def _load_all_metrics(data_dir: Path, max_links: int = 8) -> List[Dict[str, Any]]:
-    """Load canonical final run_metrics.json for each link count that has data."""
+    """Load run_metrics.json for each link count that has data."""
     results = []
     for n in range(1, max_links + 1):
-        pendulum_dir = data_dir / pendulum_folder_name(n)
-        candidate_paths = [
-            pendulum_dir / "Results" / mode_results_folder_name("feasible") / "run_metrics.json",
-            pendulum_dir / "Results" / mode_results_folder_name("nonfeasible") / "run_metrics.json",
-            pendulum_dir / "run_metrics.json",
-        ]
-        metrics_path = next((path for path in candidate_paths if path.exists()), None)
-        if metrics_path is None:
-            continue
+        metrics_path = data_dir / pendulum_folder_name(n) / "run_metrics.json"
         if metrics_path.exists():
             with open(metrics_path) as f:
                 d = json.load(f)
@@ -59,8 +50,8 @@ def plot_cross_system_comparison(
                   avg_solve, p95_solve, max_solve, cart_max, force_max, score.
     """
     metrics = _load_all_metrics(data_dir, max_links)
-    if not metrics:
-        logger.warning("No run_metrics.json files found for cross-system comparison; skipping.")
+    if len(metrics) < 2:
+        logger.warning("Need at least 2 link counts for comparison; skipping.")
         return None
 
     apply_theme()
@@ -223,7 +214,7 @@ def plot_cross_system_comparison(
 
     if output_path is None:
         output_path = data_dir / "cross_system_comparison.png"
-    save_figure(fig, output_path, dpi=PLOT_DPI)
+    fig.savefig(output_path, dpi=PLOT_DPI, bbox_inches="tight")
     plt.close(fig)
     logger.info("Saved cross-system comparison -> %s", output_path)
     return output_path
@@ -236,8 +227,8 @@ def plot_scaling_analysis(
 ) -> Optional[Path]:
     """Generate a scaling analysis plot showing how complexity grows with link count."""
     metrics = _load_all_metrics(data_dir, max_links)
-    if not metrics:
-        logger.warning("No run_metrics.json files found for scaling analysis; skipping.")
+    if len(metrics) < 3:
+        logger.warning("Need at least 3 link counts for scaling analysis; skipping.")
         return None
 
     apply_theme()
@@ -335,7 +326,7 @@ def plot_scaling_analysis(
 
     if output_path is None:
         output_path = data_dir / "scaling_analysis.png"
-    save_figure(fig, output_path, dpi=PLOT_DPI)
+    fig.savefig(output_path, dpi=PLOT_DPI, bbox_inches="tight")
     plt.close(fig)
     logger.info("Saved scaling analysis → %s", output_path)
     return output_path
@@ -468,7 +459,7 @@ def plot_phase_portrait(
 
     if output_path is None:
         output_path = csv_path.parent / "phase_portrait.png"
-    save_figure(fig, output_path, dpi=PLOT_DPI)
+    fig.savefig(output_path, dpi=PLOT_DPI, bbox_inches="tight")
     plt.close(fig)
     logger.info("Saved phase portrait → %s", output_path)
     return output_path
@@ -558,7 +549,7 @@ def plot_energy_decomposition(
 
     if output_path is None:
         output_path = csv_path.parent / "energy_landscape.png"
-    save_figure(fig, output_path, dpi=PLOT_DPI)
+    fig.savefig(output_path, dpi=PLOT_DPI, bbox_inches="tight")
     plt.close(fig)
     logger.info("Saved energy decomposition → %s", output_path)
     return output_path

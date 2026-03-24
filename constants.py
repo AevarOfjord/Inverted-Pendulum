@@ -41,10 +41,13 @@ FEASIBILITY_HOLD_TIME_S: float = 2.0
 # (t_step - DEADLINE_SAFETY_MARGIN_S).
 DEADLINE_SAFETY_MARGIN_S: float = 0.002  # 2 ms
 
-# Physical track half-length used by the model and by the visualizations.
-# The cart-position constraint in template_model.py should stay aligned with
-# this value so the solver, plots, and GIFs all show the same physical rail.
-TRACK_HALF_LENGTH_M: float = 1.5
+# Visualization-only track half-length — used to draw the physical track in
+# animations and plots.  This is NOT the OCP cart-position constraint; each
+# link count has its own `cart_position_limit` in template_model.py that the
+# solver enforces (0.8 m for 1-link, scaling up per link count).  Scoring uses
+# the per-run `cart_position_limit` (falling back to this constant for legacy
+# CSVs that pre-date the per-link field).
+TRACK_HALF_LENGTH_M: float = 1.0
 
 # ── Sweep runtime constants ──────────────────────────────────────────────────
 # These govern the sweep orchestration logic in sweep.py.  Centralised here so
@@ -66,8 +69,6 @@ MEDIUM_DIFFICULTY_MAX_LINKS: int = 5  # 4-5 → 2 tracking iters; 6+ → 3 track
 
 # ── Visualization constants ──────────────────────────────────────────────────
 PLOT_DPI: int = 180
-GIF_DPI: int = 100
-GIF_FPS: int = 20
 GRID_ALPHA: float = 0.16
 FIG_SIZE_DIAGNOSTIC = (12.5, 13.0)   # 5-panel closed-loop plots
 FIG_SIZE_ANIMATION = (12.5, 5.8)     # single-pendulum animation
