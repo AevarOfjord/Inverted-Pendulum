@@ -39,7 +39,7 @@ from template_model import (
 )
 from template_mpc import build_runtime_phase_schedule, template_mpc
 from template_simulator import PhysicsSimulator
-from utils import pendulum_folder_name, s_to_ms
+from utils import pendulum_results_directory, s_to_ms
 from visualization.plots import save_visual_outputs
 
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -51,7 +51,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 
 def get_output_directory(params: SimulationParams) -> Path:
     """Return the output directory for the selected pendulum count."""
-    output_directory = PROJECT_ROOT / "data" / pendulum_folder_name(params.n_links)
+    output_directory = pendulum_results_directory(params.n_links)
     output_directory.mkdir(parents=True, exist_ok=True)
     return output_directory
 
@@ -71,6 +71,7 @@ def build_runtime_parameters(
     horizon_override: Optional[int] = None,
     control_interval_override_s: Optional[float] = None,
     code_export_directory_override: Optional[str] = None,
+    parameter_overrides: Optional[Dict[str, Any]] = None,
 ) -> SimulationParams:
     """Build runtime parameters with optional horizon and control-interval overrides."""
     overrides: Dict[str, Any] = {}
@@ -80,9 +81,34 @@ def build_runtime_parameters(
         overrides["t_step"] = float(control_interval_override_s)
     if code_export_directory_override is not None:
         overrides["code_export_directory"] = str(code_export_directory_override)
+    if parameter_overrides:
+        overrides.update(parameter_overrides)
 
     params = get_default_parameters(n_links)
     return params.with_overrides(**overrides) if overrides else params
+
+
+def initialize_closed_loop_with_params(
+    params: SimulationParams,
+    verbose: bool = True,
+    solver_cache_root: Optional[Path] = None,
+    runtime_metadata_directory: Optional[Path] = None,
+    force_deadline: Optional[bool] = None,
+) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
+    """Instantiate the controller, simulator, and initial state from a full params object."""
+    mpc = template_mpc(
+        params,
+        verbose=verbose,
+        cache_root=solver_cache_root,
+        runtime_metadata_directory=runtime_metadata_directory,
+        force_deadline=force_deadline,
+    )
+    mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
+    mpc.runtime_phase_name = None
+    simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
+    x0 = build_initial_state(params)
+    simulator.set_initial_state(x0)
+    return params, mpc, simulator, x0
 
 
 def initialize_closed_loop(
@@ -105,19 +131,13 @@ def initialize_closed_loop(
         control_interval_override_s=control_interval_override_s,
         code_export_directory_override=code_export_directory_override,
     )
-    mpc = template_mpc(
+    return initialize_closed_loop_with_params(
         params,
         verbose=verbose,
-        cache_root=solver_cache_root,
+        solver_cache_root=solver_cache_root,
         runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
-    mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
-    mpc.runtime_phase_name = None
-    simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
-    x0 = build_initial_state(params)
-    simulator.set_initial_state(x0)
-    return params, mpc, simulator, x0
 
 
 def prepare_runtime_assets(n_links: int) -> None:
@@ -613,11 +633,8 @@ def execute_closed_loop(
         save_csv = False
         collect_aux = False
 
-    params, mpc, simulator, x0 = initialize_closed_loop(
-        params.n_links,
-        horizon_override=params.n_horizon,
-        control_interval_override_s=params.t_step,
-        code_export_directory_override=params.code_export_directory,
+    params, mpc, simulator, x0 = initialize_closed_loop_with_params(
+        params,
         verbose=not quiet,
         solver_cache_root=solver_cache_root,
         runtime_metadata_directory=runtime_metadata_directory,

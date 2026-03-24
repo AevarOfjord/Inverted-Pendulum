@@ -11,7 +11,7 @@ import matplotlib.ticker as mticker
 import numpy as np
 
 from constants import PLOT_DPI
-from utils import pendulum_folder_name
+from utils import mode_results_folder_name, pendulum_folder_name
 from visualization.theme import (
     LINK_COLORS,
     add_figure_header,
@@ -27,10 +27,18 @@ logger = logging.getLogger(__name__)
 
 
 def _load_all_metrics(data_dir: Path, max_links: int = 8) -> List[Dict[str, Any]]:
-    """Load run_metrics.json for each link count that has data."""
+    """Load canonical final run_metrics.json for each link count that has data."""
     results = []
     for n in range(1, max_links + 1):
-        metrics_path = data_dir / pendulum_folder_name(n) / "run_metrics.json"
+        pendulum_dir = data_dir / pendulum_folder_name(n)
+        candidate_paths = [
+            pendulum_dir / "Results" / mode_results_folder_name("feasible") / "run_metrics.json",
+            pendulum_dir / "Results" / mode_results_folder_name("nonfeasible") / "run_metrics.json",
+            pendulum_dir / "run_metrics.json",
+        ]
+        metrics_path = next((path for path in candidate_paths if path.exists()), None)
+        if metrics_path is None:
+            continue
         if metrics_path.exists():
             with open(metrics_path) as f:
                 d = json.load(f)
@@ -51,8 +59,8 @@ def plot_cross_system_comparison(
                   avg_solve, p95_solve, max_solve, cart_max, force_max, score.
     """
     metrics = _load_all_metrics(data_dir, max_links)
-    if len(metrics) < 2:
-        logger.warning("Need at least 2 link counts for comparison; skipping.")
+    if not metrics:
+        logger.warning("No run_metrics.json files found for cross-system comparison; skipping.")
         return None
 
     apply_theme()
@@ -228,8 +236,8 @@ def plot_scaling_analysis(
 ) -> Optional[Path]:
     """Generate a scaling analysis plot showing how complexity grows with link count."""
     metrics = _load_all_metrics(data_dir, max_links)
-    if len(metrics) < 3:
-        logger.warning("Need at least 3 link counts for scaling analysis; skipping.")
+    if not metrics:
+        logger.warning("No run_metrics.json files found for scaling analysis; skipping.")
         return None
 
     apply_theme()
