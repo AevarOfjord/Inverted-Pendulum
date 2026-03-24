@@ -39,6 +39,7 @@ from simulation import (  # noqa: E402
 )
 from sweep import (  # noqa: E402
     analyze_control_interval_sweep,
+    get_best_sweep_parameters,
     run_best_from_sweep,
     run_best_from_sweep_all_modes,
     sweep_control_intervals,
@@ -111,6 +112,18 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=3,
         help="Number of initial solves to exclude from steady-state timing stats (default: 3).",
+    )
+    parser.add_argument(
+        "--benchmark-timing-source",
+        choices=("current_defaults", "sweep_winner"),
+        default="current_defaults",
+        help="Benchmark current defaults or the current sweep winner timing pair (default: current_defaults).",
+    )
+    parser.add_argument(
+        "--benchmark-mode",
+        choices=("auto", "deadline_enforced", "unbounded"),
+        default="auto",
+        help="When benchmarking from the sweep winner, prefer deadline_enforced and fall back to unbounded in auto mode.",
     )
     parser.add_argument(
         "--postprocess-only",
@@ -404,10 +417,46 @@ if __name__ == "__main__":
             progress_style=arguments.progress_style,
         )
     elif arguments.benchmark_timing:
+        benchmark_params = None
+        benchmark_label = arguments.benchmark_timing_source
+        if arguments.benchmark_timing_source == "sweep_winner":
+            if arguments.benchmark_mode == "auto":
+                try:
+                    benchmark_params, winner_row = get_best_sweep_parameters(
+                        arguments.links,
+                        mode="deadline_enforced",
+                        strict=True,
+                    )
+                    benchmark_label = (
+                        f"sweep_winner/deadline_enforced @ "
+                        f"{int(winner_row['control_interval_ms'])}ms H={int(winner_row['horizon'])}"
+                    )
+                except (FileNotFoundError, RuntimeError):
+                    benchmark_params, winner_row = get_best_sweep_parameters(
+                        arguments.links,
+                        mode="unbounded",
+                        strict=True,
+                    )
+                    benchmark_label = (
+                        f"sweep_winner/unbounded @ "
+                        f"{int(winner_row['control_interval_ms'])}ms H={int(winner_row['horizon'])}"
+                    )
+            else:
+                benchmark_params, winner_row = get_best_sweep_parameters(
+                    arguments.links,
+                    mode=arguments.benchmark_mode,
+                    strict=True,
+                )
+                benchmark_label = (
+                    f"sweep_winner/{arguments.benchmark_mode} @ "
+                    f"{int(winner_row['control_interval_ms'])}ms H={int(winner_row['horizon'])}"
+                )
         benchmark_solver_timing(
             n_links=arguments.links,
             benchmark_steps=arguments.benchmark_steps,
             benchmark_warmup=arguments.benchmark_warmup,
+            params=benchmark_params,
+            benchmark_label=benchmark_label,
         )
     elif arguments.cross_system_plots:
         from visualization.cross_system import plot_cross_system_comparison, plot_scaling_analysis

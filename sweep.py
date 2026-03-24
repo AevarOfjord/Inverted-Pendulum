@@ -1146,6 +1146,8 @@ def _analyze_single_csv(
 
     recommended = scoring_metadata.get("recommended_row")
     label = f" ({mode_label})" if mode_label else ""
+    strict_count = int(scoring_metadata.get("strict_candidate_count", 0) or 0)
+    print(f"Strict feasible rows{label}: {strict_count}/{len(rows)}")
     if recommended is not None:
         print(
             f"Winner{label}: {int(recommended['control_interval_ms'])} ms, "
