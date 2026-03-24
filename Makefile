@@ -55,7 +55,7 @@ CMAKE_CACHE_RESET = \
 	run run-all benchmark-native postprocess-native \
 	test-all results-all cmaes-all \
 	update update-all update-docs full-all refine-all \
-	sweep cmaes full refine purge \
+	sweep cmaes cmaes-study final-results full refine purge \
 	clean help \
 	$(foreach n,$(LINK_COUNTS),run$(n) run-native$(n) purge$(n) sweep$(n) test$(n) results$(n) update$(n) cmaes$(n) full$(n) refine$(n))
 
@@ -211,11 +211,34 @@ cmaes:
 	@$(PYTHON) main.py --links $(LINKS) --update-defaults-from-cmaes
 	@$(MAKE) update LINKS=$(LINKS)
 
+cmaes-study:
+	@printf "\033[1;36m>> Run CMA-ES study for $(LINKS)-link using sweep-selected timing\033[0m\n"
+	@$(PYTHON) main.py --links $(LINKS) $(CMAES_COMMON_ARGS) --cmaes-timing-source sweep_winner --cmaes-study-only
+	@printf "\033[1;36m>> Apply $(LINKS)-link CMA-ES best result\033[0m\n"
+	@$(PYTHON) main.py --links $(LINKS) --update-defaults-from-cmaes
+
+final-results:
+	@printf "\033[1;36m>> Run final sweep winners for $(LINKS)-link\033[0m\n"
+	@$(PYTHON) main.py --links $(LINKS) --run-best-from-sweep --skip-if-no-winner --quiet-run-steps
+	@printf "\033[1;36m>> Apply final $(LINKS)-link sweep winner timing\033[0m\n"
+	@$(PYTHON) main.py --links $(LINKS) --update-defaults-from-sweep
+
 full:
-	@printf "\033[1;36m>> Full search for $(LINKS)-link: sweep + CMA-ES\033[0m\n"
+	@printf "\033[1;36m>> Full search for $(LINKS)-link: sweep + CMA-ES + post-CMA-ES sweep\033[0m\n"
 	@$(MAKE) purge LINKS=$(LINKS)
 	@$(MAKE) sweep LINKS=$(LINKS) PROGRESS_TOTAL=$(PROGRESS_TOTAL) PROGRESS_OFFSET=$(PROGRESS_OFFSET)
-	@$(MAKE) cmaes LINKS=$(LINKS)
+	@$(MAKE) cmaes-study LINKS=$(LINKS)
+	@printf "\033[1;36m>> Clear intermediate sweep/results for $(LINKS)-link before post-CMA-ES sweep\033[0m\n"
+	@if [ "$(LINKS)" = "1" ]; then \
+		base_dir="data/1 Pendulum"; \
+	else \
+		base_dir="data/$(LINKS) Pendulums"; \
+	fi; \
+	rm -rf "$$base_dir/Tuning/Sweep" "$$base_dir/Results"
+	@printf "\033[1;36m>> Post-CMA-ES sweep for $(LINKS)-link\033[0m\n"
+	@$(MAKE) sweep LINKS=$(LINKS) PROGRESS_TOTAL=$(PROGRESS_TOTAL) PROGRESS_OFFSET=$(PROGRESS_OFFSET)
+	@$(MAKE) final-results LINKS=$(LINKS)
+	@$(MAKE) update LINKS=$(LINKS)
 
 refine:
 	@printf "\033[1;36m>> Refine $(LINKS)-link: two full optimization passes\033[0m\n"
@@ -319,7 +342,7 @@ help:
 	@printf "  cmaes LINKS=N            Run CMA-ES from the best feasible sweep timing (fallback: nonfeasible)\n"
 	@printf "  cmaes1 .. cmaes8         Run CMA-ES for a specific link count\n"
 	@printf "  cmaes-all                Run CMA-ES for all link counts\n"
-	@printf "  full LINKS=N             Purge old link data, then run the full dual-mode sweep + CMA-ES pipeline\n"
+	@printf "  full LINKS=N             Purge old link data, run sweep, tune CMA-ES, then run a second sweep with tuned weights\n"
 	@printf "                           CMA-ES worker count is controlled by CMAES_WORKERS (default: $(CMAES_WORKERS))\n"
 	@printf "  refine LINKS=N           Run two full optimization passes back-to-back for one link count\n"
 	@printf "  test1 .. test8           Run raw sweep only for a specific link count (no analysis)\n"
@@ -329,7 +352,7 @@ help:
 	@printf "  update LINKS=N           Refresh markdown tables and cross-system plots from canonical outputs\n"
 	@printf "  update1 .. update8       Refresh markdown tables and cross-system plots\n"
 	@printf "  update-all               Refresh markdown tables and cross-system plots for all links\n"
-	@printf "  full1 .. full8           Full pipeline: purge -> sweep -> CMA-ES -> final results\n"
+	@printf "  full1 .. full8           Full pipeline: purge -> sweep -> CMA-ES -> second sweep -> final results\n"
 	@printf "  full-all                 Full pipeline for all link counts\n"
 	@printf "  refine1 .. refine8       Two full passes for a specific link count\n"
 	@printf "  refine-all               Two full passes for all link counts\n"

@@ -1,6 +1,6 @@
 # Tuning Pipeline
 
-This project now uses one canonical two-stage tuning pipeline for every link count `1..8`.
+This project now uses one canonical tuning pipeline for every link count `1..8`.
 
 The controller is still a **force-input** MPC:
 
@@ -18,10 +18,11 @@ For each link count, the pipeline is:
 3. pick the best **Feasible** timing pair if one exists
 4. otherwise fall back to the best **Nonfeasible** timing pair
 5. run CMA-ES once on that fixed timing pair
-6. rerun the original sweep top `10` rows for both modes using the tuned weights
-7. choose final **Feasible** and **Nonfeasible** winners from those tuned reruns
-8. write final run artifacts under `Results/`
-9. update `profiles.json` from the final **Feasible** winner when available, otherwise from the final **Nonfeasible** winner
+6. apply the tuned weights to `configs/profiles.json`
+7. run a second dual-mode sweep using those tuned weights
+8. rerun the top `10` rows from that second sweep serially
+9. write final run artifacts under `Results/`
+10. update `profiles.json` from the final **Feasible** winner when available, otherwise from the final **Nonfeasible** winner
 
 ## Modes
 
@@ -104,7 +105,7 @@ These are the canonical sweep artifacts used by docs and downstream tuning.
 - `objective_history.png`
 - `parameter_trace.png`
 
-`Tuning/CMA-ES/Feasible/` and `Tuning/CMA-ES/Nonfeasible/` contain the post-CMA-ES reruns of the original sweep top `10` timing candidates for each mode.
+When `make cmaes` is run standalone, `Tuning/CMA-ES/Feasible/` and `Tuning/CMA-ES/Nonfeasible/` contain the post-CMA-ES reruns of the original sweep top `10` timing candidates for each mode.
 
 ## Stage 1: Dual-Mode Sweep
 
@@ -209,30 +210,25 @@ The current objective is fast feasible balance:
 
 Lower score is better.
 
-## Post-CMA-ES Timing Rerun
+## Post-CMA-ES Second Sweep
 
-After CMA-ES finds the best weight vector, the pipeline does **not** simply keep the original timing winner.
+For the full pipeline, CMA-ES is followed by a brand new sweep, not just a rerun of the original top `10`.
 
-Instead it:
+That second sweep:
 
-1. takes the original sweep-stage top `10` candidates for **Feasible**
-2. reruns them using the tuned weights
-3. rescored them and selects the best final **Feasible** winner
-4. repeats the same for **Nonfeasible**
+1. uses the tuned weights written by CMA-ES
+2. searches the full `control interval × horizon` grid again
+3. serially revalidates the top `10` candidates for each mode
+4. selects the final timing winners under the tuned controller
 
-Each rerun keeps the candidate’s own:
+This is the important distinction:
 
-- `t_step`
-- `n_horizon`
-- mode
-
-Only the six tuned stage weights are changed.
-
-This gives a final timing re-selection under the tuned controller.
+- the first sweep is used to choose a timing anchor for CMA-ES
+- the second sweep is used to choose the final timing pair after the weights have changed
 
 ## Final Default Update
 
-After the post-CMA-ES reruns:
+After the post-CMA-ES second sweep:
 
 - if a final **Feasible** winner exists, it is written into `configs/profiles.json`
 - otherwise the final **Nonfeasible** winner is written
@@ -284,7 +280,13 @@ Each candidate writes to its own generation/candidate subdirectory, so parallel 
 Runs the whole pipeline:
 
 1. `make sweep`
-2. `make cmaes`
+2. run CMA-ES in study-only mode
+3. apply the tuned weights
+4. clear intermediate `Tuning/Sweep` and `Results` data
+5. `make sweep` again using the tuned weights
+6. run final sweep winners into `Results/...`
+7. update default timing from the second sweep winner
+8. refresh docs and cross-system plots
 
 ### `make refine LINKS=N`
 
@@ -319,7 +321,7 @@ The pipeline now deliberately separates three questions:
 
 1. which timing cells are promising under the baseline weights
 2. which weight vector is best on the best feasible timing cell
-3. which timing cell is best once those tuned weights are applied
+3. which timing cell is best once those tuned weights are applied and re-swept
 
 That is why there are two timing selections:
 
