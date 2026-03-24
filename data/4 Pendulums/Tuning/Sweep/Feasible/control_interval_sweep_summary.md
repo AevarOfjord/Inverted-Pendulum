@@ -3,14 +3,14 @@
 ## Executive Summary
 
 - Search space: 10 intervals × 15 horizons = 150 rows
-- Successful / converged / feasible rows: 26 / 1 / 0
+- Successful / converged / feasible rows: 49 / 0 / 0
 - Sweep mode: `deadline_enforced`
 - Recommendation mode: `no_viable_config`
 - Balance thresholds: |theta| <= 0.050 rad, |dtheta| <= 0.250 rad/s, |cart| <= 0.100 m
 
 ## Recommendation Card
 
-- No viable config found: 124 failed, 25 never converged, 1 did not hold balance for 2s.
+- No viable config found: 101 failed, 49 never converged.
 
 ## Why This Won
 
@@ -18,200 +18,199 @@
 
 ## Landscape Insights
 
-- Best latency headroom row: 100 ms / H=40 with max solve time 142.696 ms.
-- Smallest cart displacement among converged rows: 100 ms / H=40 with cart max 41.302 m.
 - Feasible coverage is 0 of the explored grid; relaxed-feasible coverage is 0.
 
 ## Failure / Exclusion Breakdown
 
-- `failed_run`: 124
-- `nonfinite_convergence`: 25
-- `incomplete_hold`: 1
+- `failed_run`: 101
+- `nonfinite_convergence`: 49
+- `incomplete_hold`: 0
 - `track_limit_exceeded`: 0
 - `deadline_missed`: 0
 - `feasible`: 0
 
 ## Best By Specialty
 
-- Smallest cart displacement: 100 ms / H=40 (41.302 m)
 
 ## Best Row By Control Interval
 
 | Interval [ms] | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 10 | 10 ms / H=65 | nonfinite_convergence | - | - | 92.672 | 0.014 |
-| 20 | 20 ms / H=70 | nonfinite_convergence | - | - | 82.277 | 0.014 |
-| 30 | 30 ms / H=65 | nonfinite_convergence | - | - | 103.365 | 0.014 |
-| 40 | 40 ms / H=55 | nonfinite_convergence | - | - | 117.179 | 0.014 |
-| 60 | 60 ms / H=75 | nonfinite_convergence | - | - | 161.441 | 0.014 |
-| 70 | 70 ms / H=65 | nonfinite_convergence | - | - | 186.807 | 0.014 |
-| 80 | 80 ms / H=55 | nonfinite_convergence | - | - | 86.542 | 304.352 |
-| 90 | 90 ms / H=60 | nonfinite_convergence | - | - | 109.727 | 49.918 |
-| 100 | 100 ms / H=40 | incomplete_hold | - | 5.200 | 104.594 | 41.302 |
+| 10 | 10 ms / H=60 | nonfinite_convergence | - | - | 73.535 | 0.014 |
+| 20 | 20 ms / H=45 | nonfinite_convergence | - | - | 82.070 | 0.014 |
+| 40 | 40 ms / H=45 | nonfinite_convergence | - | - | 124.341 | 0.014 |
+| 50 | 50 ms / H=65 | nonfinite_convergence | - | - | 121.765 | 0.014 |
+| 60 | 60 ms / H=55 | nonfinite_convergence | - | - | 185.790 | 0.014 |
+| 70 | 70 ms / H=65 | nonfinite_convergence | - | - | 184.930 | 0.014 |
+| 80 | 80 ms / H=60 | nonfinite_convergence | - | - | 225.191 | 0.014 |
+| 90 | 90 ms / H=40 | nonfinite_convergence | - | - | 160.993 | 80.244 |
+| 100 | 100 ms / H=35 | nonfinite_convergence | - | - | 124.293 | 149.400 |
 
 ## Best Row By Horizon
 
 | Horizon | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 40 | 100 ms / H=40 | incomplete_hold | - | 5.200 | 104.594 | 41.302 |
-| 45 | 90 ms / H=45 | nonfinite_convergence | - | - | 114.990 | 177.626 |
-| 55 | 80 ms / H=55 | nonfinite_convergence | - | - | 86.542 | 304.352 |
-| 60 | 90 ms / H=60 | nonfinite_convergence | - | - | 109.727 | 49.918 |
-| 65 | 10 ms / H=65 | nonfinite_convergence | - | - | 92.672 | 0.014 |
-| 70 | 20 ms / H=70 | nonfinite_convergence | - | - | 82.277 | 0.014 |
-| 75 | 90 ms / H=75 | nonfinite_convergence | - | - | 143.450 | 68.998 |
+| 35 | 100 ms / H=35 | nonfinite_convergence | - | - | 124.293 | 149.400 |
+| 40 | 40 ms / H=40 | nonfinite_convergence | - | - | 151.298 | 0.014 |
+| 45 | 20 ms / H=45 | nonfinite_convergence | - | - | 82.070 | 0.014 |
+| 50 | 10 ms / H=50 | nonfinite_convergence | - | - | 90.059 | 0.014 |
+| 55 | 10 ms / H=55 | nonfinite_convergence | - | - | 110.225 | 0.014 |
+| 60 | 10 ms / H=60 | nonfinite_convergence | - | - | 73.535 | 0.014 |
+| 65 | 10 ms / H=65 | nonfinite_convergence | - | - | 92.212 | 0.014 |
+| 70 | 10 ms / H=70 | nonfinite_convergence | - | - | 127.001 | 0.014 |
+| 75 | 10 ms / H=75 | nonfinite_convergence | - | - | 118.690 | 0.014 |
 
 ## Full Results
 
 | Interval [ms] | Horizon | Horizon [s] | Status | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Failure Category | Error |
 | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 10 | 5 | 0.05 | aborted | failed:track_limit_exceeded | - | - | 9.476 | 17.146 | 64.369 | 1.518 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.518m exceeded limit=1.500m |
-| 10 | 10 | 0.10 | aborted | failed:track_limit_exceeded | - | - | 12.536 | 28.780 | 79.727 | 1.501 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.501m exceeded limit=1.500m |
-| 10 | 15 | 0.15 | aborted | failed:track_limit_exceeded | - | - | 15.257 | 34.252 | 60.926 | 1.516 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.516m exceeded limit=1.500m |
-| 10 | 20 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 22.402 | 70.964 | 106.210 | 1.519 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.519m exceeded limit=1.500m |
-| 10 | 25 | 0.25 | aborted | failed:track_limit_exceeded | - | - | 19.747 | 43.787 | 51.670 | 1.552 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.552m exceeded limit=1.500m |
-| 10 | 30 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 17.804 | 38.271 | 63.370 | 1.561 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.561m exceeded limit=1.500m |
-| 10 | 35 | 0.35 | aborted | failed:track_limit_exceeded | - | - | 29.122 | 72.236 | 86.276 | 1.555 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.555m exceeded limit=1.500m |
-| 10 | 40 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 27.210 | 60.210 | 69.647 | 1.537 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.537m exceeded limit=1.500m |
-| 10 | 45 | 0.45 | aborted | failed:track_limit_exceeded | - | - | 31.350 | 65.370 | 223.991 | 1.582 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.582m exceeded limit=1.500m |
-| 10 | 50 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 38.048 | 89.439 | 133.676 | 1.563 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.563m exceeded limit=1.500m |
-| 10 | 55 | 0.55 | aborted | failed:track_limit_exceeded | - | - | 27.543 | 74.208 | 102.454 | 1.581 | 64.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.581m exceeded limit=1.500m |
-| 10 | 60 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 42.705 | 81.948 | 131.828 | 1.582 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.582m exceeded limit=1.500m |
-| 10 | 65 | 0.65 | success | nonfinite_convergence | - | - | 44.473 | 92.672 | 272.257 | 0.014 | 0 | none | - |
-| 10 | 70 | 0.70 | aborted | failed:track_limit_exceeded | - | - | 20.103 | 40.959 | 109.978 | 1.541 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.541m exceeded limit=1.500m |
-| 10 | 75 | 0.75 | aborted | failed:track_limit_exceeded | - | - | 59.804 | 125.394 | 150.793 | 1.582 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.582m exceeded limit=1.500m |
-| 20 | 5 | 0.10 | aborted | failed:track_limit_exceeded | - | - | 8.318 | 19.638 | 42.150 | 1.513 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.513m exceeded limit=1.500m |
-| 20 | 10 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 20.121 | 43.916 | 52.687 | 1.545 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.545m exceeded limit=1.500m |
-| 20 | 15 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 29.909 | 102.003 | 123.753 | 1.694 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.694m exceeded limit=1.500m |
-| 20 | 20 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 25.208 | 55.265 | 82.338 | 1.564 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.564m exceeded limit=1.500m |
-| 20 | 25 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 34.478 | 64.922 | 75.956 | 1.636 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.636m exceeded limit=1.500m |
-| 20 | 30 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 38.476 | 84.502 | 95.777 | 1.510 | 40.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.510m exceeded limit=1.500m |
-| 20 | 35 | 0.70 | aborted | failed:track_limit_exceeded | - | - | 35.545 | 70.370 | 72.808 | 1.541 | 24.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.541m exceeded limit=1.500m |
-| 20 | 40 | 0.80 | aborted | failed:track_limit_exceeded | - | - | 33.383 | 71.675 | 106.374 | 1.506 | 72.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.506m exceeded limit=1.500m |
-| 20 | 45 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 50.836 | 97.565 | 119.807 | 1.564 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.564m exceeded limit=1.500m |
-| 20 | 50 | 1 | aborted | failed:track_limit_exceeded | - | - | 34.731 | 69.347 | 76.331 | 1.582 | 60.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.582m exceeded limit=1.500m |
-| 20 | 55 | 1.10 | aborted | failed:track_limit_exceeded | - | - | 42.076 | 78.555 | 110.036 | 1.641 | 68.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.641m exceeded limit=1.500m |
-| 20 | 60 | 1.20 | success | nonfinite_convergence | - | - | 51.787 | 115.220 | 186.463 | 0.014 | 0 | none | - |
-| 20 | 65 | 1.30 | aborted | failed:track_limit_exceeded | - | - | 60.798 | 157.365 | 188.986 | 1.603 | 70.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.603m exceeded limit=1.500m |
-| 20 | 70 | 1.40 | success | nonfinite_convergence | - | - | 44.442 | 82.277 | 141.897 | 0.014 | 0 | none | - |
-| 20 | 75 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 57.975 | 102.181 | 119.115 | 1.544 | 36.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.544m exceeded limit=1.500m |
-| 30 | 5 | 0.15 | aborted | failed:track_limit_exceeded | - | - | 10.492 | 32.471 | 50.237 | 1.500 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.500m exceeded limit=1.500m |
-| 30 | 10 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 20.453 | 42.743 | 47.125 | 1.526 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.526m exceeded limit=1.500m |
-| 30 | 15 | 0.45 | aborted | failed:track_limit_exceeded | - | - | 34.981 | 56.625 | 60.875 | 1.534 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.534m exceeded limit=1.500m |
-| 30 | 20 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 28.022 | 42.678 | 57.782 | 1.530 | 46.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.530m exceeded limit=1.500m |
-| 30 | 25 | 0.75 | aborted | failed:track_limit_exceeded | - | - | 29.082 | 47.469 | 65.189 | 1.574 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.574m exceeded limit=1.500m |
-| 30 | 30 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 31.762 | 65.553 | 81.834 | 1.684 | 59.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.684m exceeded limit=1.500m |
-| 30 | 35 | 1.05 | aborted | failed:track_limit_exceeded | - | - | 44.657 | 69.450 | 87.948 | 1.511 | 63.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.511m exceeded limit=1.500m |
-| 30 | 40 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 44.580 | 69.552 | 82.082 | 1.533 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.533m exceeded limit=1.500m |
-| 30 | 45 | 1.35 | aborted | failed:track_limit_exceeded | - | - | 51.210 | 90.341 | 102.134 | 1.682 | 47.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.682m exceeded limit=1.500m |
-| 30 | 50 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 48.963 | 82.266 | 91.406 | 1.580 | 41.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.580m exceeded limit=1.500m |
-| 30 | 55 | 1.65 | aborted | failed:track_limit_exceeded | - | - | 72.961 | 159.193 | 169.327 | 1.588 | 10.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.588m exceeded limit=1.500m |
-| 30 | 60 | 1.80 | success | nonfinite_convergence | - | - | 61.784 | 127.782 | 261.807 | 0.014 | 0 | none | - |
-| 30 | 65 | 1.95 | success | nonfinite_convergence | - | - | 55.061 | 103.365 | 174.993 | 0.014 | 0 | none | - |
-| 30 | 70 | 2.10 | aborted | failed:track_limit_exceeded | - | - | 61.791 | 116.808 | 218.703 | 1.504 | 12.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.504m exceeded limit=1.500m |
-| 30 | 75 | 2.25 | aborted | failed:track_limit_exceeded | - | - | 99.431 | 219.932 | 351.752 | 1.600 | 49.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.600m exceeded limit=1.500m |
-| 40 | 5 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 13.644 | 29.604 | 49.104 | 1.564 | 50.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.564m exceeded limit=1.500m |
-| 40 | 10 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 39.899 | 63.057 | 70.846 | 1.640 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.640m exceeded limit=1.500m |
-| 40 | 15 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 47.269 | 73.500 | 92.525 | 1.740 | 45.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.740m exceeded limit=1.500m |
-| 40 | 20 | 0.80 | aborted | failed:track_limit_exceeded | - | - | 36.523 | 64.859 | 77.013 | 1.741 | 49.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.741m exceeded limit=1.500m |
-| 40 | 25 | 1 | aborted | failed:track_limit_exceeded | - | - | 58.006 | 78.306 | 81.347 | 1.615 | 70.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.615m exceeded limit=1.500m |
-| 40 | 30 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 66.457 | 137.614 | 158.293 | 1.526 | 66.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.526m exceeded limit=1.500m |
-| 40 | 35 | 1.40 | aborted | failed:track_limit_exceeded | - | - | 76.155 | 162.785 | 166.591 | 1.505 | 31.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.505m exceeded limit=1.500m |
-| 40 | 40 | 1.60 | aborted | failed:track_limit_exceeded | - | - | 70.770 | 105.035 | 167.059 | 1.678 | 56.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.678m exceeded limit=1.500m |
-| 40 | 45 | 1.80 | aborted | failed:track_limit_exceeded | - | - | 74.066 | 130.952 | 139.199 | 1.724 | 26.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.724m exceeded limit=1.500m |
-| 40 | 50 | 2 | aborted | failed:track_limit_exceeded | - | - | 79.181 | 148.254 | 158.991 | 1.560 | 23.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.560m exceeded limit=1.500m |
-| 40 | 55 | 2.20 | success | nonfinite_convergence | - | - | 73.927 | 117.179 | 177.397 | 0.014 | 0 | none | - |
-| 40 | 60 | 2.40 | aborted | failed:track_limit_exceeded | - | - | 84.718 | 151.137 | 224.985 | 1.665 | 25.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.665m exceeded limit=1.500m |
-| 40 | 65 | 2.60 | success | nonfinite_convergence | - | - | 80.402 | 140.257 | 276.151 | 0.014 | 0 | none | - |
-| 40 | 70 | 2.80 | aborted | failed:track_limit_exceeded | - | - | 65.284 | 124.129 | 147.763 | 1.672 | 29.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.672m exceeded limit=1.500m |
-| 40 | 75 | 3 | aborted | failed:track_limit_exceeded | - | - | 95.607 | 156.026 | 199.278 | 1.650 | 11.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.650m exceeded limit=1.500m |
-| 50 | 5 | 0.25 | aborted | failed:track_limit_exceeded | - | - | 20.379 | 49.272 | 68.214 | 1.588 | 66.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.588m exceeded limit=1.500m |
-| 50 | 10 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 29.067 | 58.467 | 76.835 | 1.686 | 75.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.686m exceeded limit=1.500m |
-| 50 | 15 | 0.75 | aborted | failed:track_limit_exceeded | - | - | 41.546 | 76.623 | 78.329 | 1.564 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.564m exceeded limit=1.500m |
-| 50 | 20 | 1 | aborted | failed:track_limit_exceeded | - | - | 47.779 | 68.692 | 75.899 | 1.547 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.547m exceeded limit=1.500m |
-| 50 | 25 | 1.25 | aborted | failed:track_limit_exceeded | - | - | 56.879 | 106.211 | 124.009 | 1.622 | 35.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.622m exceeded limit=1.500m |
-| 50 | 30 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 67.364 | 108.642 | 172.095 | 1.505 | 40.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.505m exceeded limit=1.500m |
-| 50 | 35 | 1.75 | aborted | failed:track_limit_exceeded | - | - | 79.377 | 133.689 | 136.848 | 1.514 | 42.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.514m exceeded limit=1.500m |
-| 50 | 40 | 2 | aborted | failed:track_limit_exceeded | - | - | 75.943 | 143.736 | 154.500 | 1.826 | 40.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.826m exceeded limit=1.500m |
-| 50 | 45 | 2.25 | aborted | failed:track_limit_exceeded | - | - | 64.003 | 84.922 | 88.662 | 1.516 | 17.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.516m exceeded limit=1.500m |
-| 50 | 50 | 2.50 | aborted | failed:track_limit_exceeded | - | - | 91.453 | 187.663 | 232.976 | 1.566 | 38.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.566m exceeded limit=1.500m |
-| 50 | 55 | 2.75 | aborted | failed:track_limit_exceeded | - | - | 82.663 | 121.210 | 135.770 | 1.542 | 33.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.542m exceeded limit=1.500m |
-| 50 | 60 | 3 | aborted | failed:track_limit_exceeded | - | - | 116.434 | 205.529 | 269.963 | 1.571 | 11.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.571m exceeded limit=1.500m |
-| 50 | 65 | 3.25 | aborted | failed:track_limit_exceeded | - | - | 61.086 | 102.352 | 141.623 | 1.807 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.807m exceeded limit=1.500m |
-| 50 | 70 | 3.50 | aborted | failed:track_limit_exceeded | - | - | 80.706 | 111.778 | 117.660 | 1.602 | 34.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.602m exceeded limit=1.500m |
-| 50 | 75 | 3.75 | aborted | failed:track_limit_exceeded | - | - | 95.244 | 184.815 | 193.368 | 1.747 | 74.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.747m exceeded limit=1.500m |
-| 60 | 5 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 22.320 | 70.195 | 113.523 | 1.534 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.534m exceeded limit=1.500m |
-| 60 | 10 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 28.309 | 66.226 | 75.515 | 1.883 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.883m exceeded limit=1.500m |
-| 60 | 15 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 50.030 | 118.450 | 133.622 | 1.849 | 63.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.849m exceeded limit=1.500m |
-| 60 | 20 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 51.263 | 88.413 | 97.926 | 1.511 | 55.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.511m exceeded limit=1.500m |
-| 60 | 25 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 61.537 | 124.394 | 171.132 | 1.622 | 44.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.622m exceeded limit=1.500m |
-| 60 | 30 | 1.80 | aborted | failed:track_limit_exceeded | - | - | 79.573 | 112.138 | 117.326 | 1.572 | 37.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.572m exceeded limit=1.500m |
-| 60 | 35 | 2.10 | aborted | failed:track_limit_exceeded | - | - | 94.494 | 143.947 | 164.094 | 1.830 | 36.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.830m exceeded limit=1.500m |
-| 60 | 40 | 2.40 | aborted | failed:track_limit_exceeded | - | - | 85.182 | 119.538 | 136.723 | 2.377 | 77.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-2.377m exceeded limit=1.500m |
-| 60 | 45 | 2.70 | aborted | failed:track_limit_exceeded | - | - | 91.369 | 146.395 | 160.888 | 1.635 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.635m exceeded limit=1.500m |
-| 60 | 50 | 3 | aborted | failed:track_limit_exceeded | - | - | 98.582 | 162.462 | 206.312 | 1.751 | 17.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.751m exceeded limit=1.500m |
-| 60 | 55 | 3.30 | aborted | failed:track_limit_exceeded | - | - | 125.144 | 230.184 | 361.730 | 1.599 | 4.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.599m exceeded limit=1.500m |
-| 60 | 60 | 3.60 | success | nonfinite_convergence | - | - | 109.212 | 177.801 | 226.708 | 0.014 | 0 | none | - |
-| 60 | 65 | 3.90 | aborted | failed:track_limit_exceeded | - | - | 114.941 | 183.374 | 202.371 | 1.850 | 50.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.850m exceeded limit=1.500m |
-| 60 | 70 | 4.20 | success | nonfinite_convergence | - | - | 112.502 | 173.239 | 548.429 | 0.014 | 0 | none | - |
-| 60 | 75 | 4.50 | success | nonfinite_convergence | - | - | 107.902 | 161.441 | 313.986 | 0.014 | 0 | none | - |
-| 70 | 5 | 0.35 | aborted | failed:track_limit_exceeded | - | - | 32.925 | 71.969 | 86.538 | 1.952 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.952m exceeded limit=1.500m |
-| 70 | 10 | 0.70 | aborted | failed:track_limit_exceeded | - | - | 58.496 | 108.945 | 117.604 | 1.504 | 76.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.504m exceeded limit=1.500m |
-| 70 | 15 | 1.05 | aborted | failed:track_limit_exceeded | - | - | 85.620 | 124.615 | 133.990 | 1.692 | 47.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.692m exceeded limit=1.500m |
-| 70 | 20 | 1.40 | aborted | failed:track_limit_exceeded | - | - | 86.543 | 150.796 | 163.120 | 1.911 | 30.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.911m exceeded limit=1.500m |
-| 70 | 25 | 1.75 | aborted | failed:track_limit_exceeded | - | - | 82.513 | 114.688 | 123.067 | 1.658 | 24.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.658m exceeded limit=1.500m |
-| 70 | 30 | 2.10 | aborted | failed:track_limit_exceeded | - | - | 75.789 | 134.308 | 171.481 | 1.744 | 22.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.744m exceeded limit=1.500m |
-| 70 | 35 | 2.45 | aborted | failed:track_limit_exceeded | - | - | 111.923 | 183.192 | 219.537 | 1.530 | 16.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.530m exceeded limit=1.500m |
-| 70 | 40 | 2.80 | aborted | failed:track_limit_exceeded | - | - | 113.252 | 176.141 | 223.661 | 1.627 | 7.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.627m exceeded limit=1.500m |
-| 70 | 45 | 3.15 | aborted | failed:track_limit_exceeded | - | - | 107.785 | 151.488 | 157.814 | 1.534 | 7.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.534m exceeded limit=1.500m |
-| 70 | 50 | 3.50 | aborted | failed:track_limit_exceeded | - | - | 104.539 | 153.613 | 168.491 | 1.752 | 15.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.752m exceeded limit=1.500m |
-| 70 | 55 | 3.85 | success | nonfinite_convergence | - | - | 129.147 | 199.099 | 223.004 | 0.014 | 0 | none | - |
-| 70 | 60 | 4.20 | aborted | failed:track_limit_exceeded | - | - | 170.546 | 379.177 | 522.526 | 1.501 | 0.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.501m exceeded limit=1.500m |
-| 70 | 65 | 4.55 | success | nonfinite_convergence | - | - | 133.548 | 186.807 | 236.191 | 0.014 | 0 | none | - |
-| 70 | 70 | 4.90 | success | nonfinite_convergence | - | - | 151.315 | 232.858 | 336.614 | 0.014 | 0 | none | - |
-| 70 | 75 | 5.25 | aborted | failed:track_limit_exceeded | - | - | 139.689 | 227.793 | 241.680 | 1.655 | 24.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.655m exceeded limit=1.500m |
-| 80 | 5 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 68.770 | 127.335 | 144.695 | 1.564 | 78.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.564m exceeded limit=1.500m |
-| 80 | 10 | 0.80 | aborted | failed:track_limit_exceeded | - | - | 65.032 | 89.326 | 91.590 | 1.514 | 38.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.514m exceeded limit=1.500m |
-| 80 | 15 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 58.440 | 95.338 | 105.650 | 1.928 | 70.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.928m exceeded limit=1.500m |
-| 80 | 20 | 1.60 | aborted | failed:track_limit_exceeded | - | - | 76.962 | 119.369 | 127.226 | 1.616 | 51.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.616m exceeded limit=1.500m |
-| 80 | 25 | 2 | aborted | failed:track_limit_exceeded | - | - | 114.404 | 159.106 | 159.823 | 1.649 | 15.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.649m exceeded limit=1.500m |
-| 80 | 30 | 2.40 | aborted | failed:track_limit_exceeded | - | - | 96.461 | 167.805 | 207.286 | 1.760 | 10.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.760m exceeded limit=1.500m |
-| 80 | 35 | 2.80 | aborted | failed:track_limit_exceeded | - | - | 106.587 | 169.487 | 191.312 | 1.612 | 5.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.612m exceeded limit=1.500m |
-| 80 | 40 | 3.20 | aborted | failed:track_limit_exceeded | - | - | 109.602 | 163.282 | 190.525 | 1.686 | 5.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.686m exceeded limit=1.500m |
-| 80 | 45 | 3.60 | aborted | failed:track_limit_exceeded | - | - | 124.563 | 203.310 | 285.636 | 1.646 | 18.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.646m exceeded limit=1.500m |
-| 80 | 50 | 4 | aborted | failed:track_limit_exceeded | - | - | 118.382 | 160.008 | 176.551 | 1.585 | 11.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.585m exceeded limit=1.500m |
-| 80 | 55 | 4.40 | success | nonfinite_convergence | - | - | 52.323 | 86.542 | 101.993 | 304.352 | 54.2 | none | - |
-| 80 | 60 | 4.80 | success | nonfinite_convergence | - | - | 153.378 | 236.563 | 424.402 | 0.014 | 0 | none | - |
-| 80 | 65 | 5.20 | aborted | failed:track_limit_exceeded | - | - | 137.472 | 233.835 | 302.117 | 1.539 | 4.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.539m exceeded limit=1.500m |
-| 80 | 70 | 5.60 | success | nonfinite_convergence | - | - | 144.646 | 222.771 | 288.808 | 0.014 | 0 | none | - |
-| 80 | 75 | 6 | success | nonfinite_convergence | - | - | 143.942 | 190.363 | 289.210 | 0.014 | 0 | none | - |
-| 90 | 5 | 0.45 | aborted | failed:track_limit_exceeded | - | - | 53.609 | 90.170 | 95.803 | 1.725 | 60.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.725m exceeded limit=1.500m |
-| 90 | 10 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 60.154 | 116.471 | 122.269 | 1.686 | 21.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.686m exceeded limit=1.500m |
-| 90 | 15 | 1.35 | aborted | failed:track_limit_exceeded | - | - | 99.463 | 132.329 | 160.831 | 1.974 | 45.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.974m exceeded limit=1.500m |
-| 90 | 20 | 1.80 | aborted | failed:track_limit_exceeded | - | - | 96.517 | 134.981 | 137.783 | 1.670 | 26.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.670m exceeded limit=1.500m |
-| 90 | 25 | 2.25 | aborted | failed:track_limit_exceeded | - | - | 122.214 | 195.855 | 253.063 | 1.594 | 3.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.594m exceeded limit=1.500m |
-| 90 | 30 | 2.70 | aborted | failed:track_limit_exceeded | - | - | 115.293 | 153.653 | 157.353 | 1.531 | 2.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.531m exceeded limit=1.500m |
-| 90 | 35 | 3.15 | aborted | failed:track_limit_exceeded | - | - | 102.634 | 163.188 | 230.971 | 1.630 | 7.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.630m exceeded limit=1.500m |
-| 90 | 40 | 3.60 | aborted | failed:track_limit_exceeded | - | - | 145.004 | 230.181 | 242.456 | 1.528 | 8.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.528m exceeded limit=1.500m |
-| 90 | 45 | 4.05 | success | nonfinite_convergence | - | - | 67.871 | 114.990 | 132.096 | 177.626 | 27.3 | none | - |
-| 90 | 50 | 4.50 | aborted | failed:track_limit_exceeded | - | - | 125.654 | 200.533 | 234.392 | 1.644 | 4.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.644m exceeded limit=1.500m |
-| 90 | 55 | 4.95 | aborted | failed:track_limit_exceeded | - | - | 176.502 | 344.450 | 432.936 | 1.526 | 36.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.526m exceeded limit=1.500m |
-| 90 | 60 | 5.40 | success | nonfinite_convergence | - | - | 66.005 | 109.727 | 128.404 | 49.918 | 30.2 | none | - |
-| 90 | 65 | 5.85 | success | nonfinite_convergence | - | - | 83.646 | 128.150 | 148.566 | 11.187 | 44.0 | none | - |
-| 90 | 70 | 6.30 | success | nonfinite_convergence | - | - | 92.730 | 162.603 | 218.786 | 153.067 | 37.7 | none | - |
-| 90 | 75 | 6.75 | success | nonfinite_convergence | - | - | 90.524 | 143.450 | 208.929 | 68.998 | 59.6 | none | - |
-| 100 | 5 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 42.554 | 84.947 | 99.612 | 1.835 | 59.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.835m exceeded limit=1.500m |
-| 100 | 10 | 1 | aborted | failed:track_limit_exceeded | - | - | 70.916 | 128.756 | 142.378 | 1.972 | 69.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.972m exceeded limit=1.500m |
-| 100 | 15 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 98.464 | 161.316 | 206.563 | 1.586 | 23.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.586m exceeded limit=1.500m |
-| 100 | 20 | 2 | aborted | failed:track_limit_exceeded | - | - | 67.383 | 133.381 | 243.440 | 1.506 | 35.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.506m exceeded limit=1.500m |
-| 100 | 25 | 2.50 | aborted | failed:track_limit_exceeded | - | - | 126.893 | 156.066 | 161.603 | 1.535 | 7.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.535m exceeded limit=1.500m |
-| 100 | 30 | 3 | aborted | failed:track_limit_exceeded | - | - | 126.945 | 202.385 | 217.830 | 2.016 | 18.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=2.016m exceeded limit=1.500m |
-| 100 | 35 | 3.50 | aborted | failed:track_limit_exceeded | - | - | 157.218 | 244.025 | 248.884 | 1.745 | 24.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.745m exceeded limit=1.500m |
-| 100 | 40 | 4 | success | incomplete_hold | - | 5.200 | 46.051 | 104.594 | 142.696 | 41.302 | 66.0 | none | - |
-| 100 | 45 | 4.50 | aborted | failed:track_limit_exceeded | - | - | 173.038 | 300.399 | 384.529 | 1.772 | 10.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.772m exceeded limit=1.500m |
-| 100 | 50 | 5 | aborted | failed:track_limit_exceeded | - | - | 157.407 | 258.836 | 456.690 | 1.540 | 3.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.540m exceeded limit=1.500m |
-| 100 | 55 | 5.50 | aborted | failed:track_limit_exceeded | - | - | 174.991 | 339.351 | 401.093 | 1.627 | 35.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.627m exceeded limit=1.500m |
-| 100 | 60 | 6 | success | nonfinite_convergence | - | - | 77.326 | 122.365 | 135.897 | 157.895 | 24.7 | none | - |
-| 100 | 65 | 6.50 | aborted | failed:track_limit_exceeded | - | - | 171.708 | 383.601 | 457.402 | 1.611 | 2.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.611m exceeded limit=1.500m |
-| 100 | 70 | 7 | success | nonfinite_convergence | - | - | 79.522 | 115.440 | 153.160 | 27.026 | 33.9 | none | - |
-| 100 | 75 | 7.50 | success | nonfinite_convergence | - | - | 143.748 | 230.629 | 257.754 | 0.014 | 0 | none | - |
+| 10 | 5 | 0.05 | aborted | failed:track_limit_exceeded | - | - | 10.463 | 31.050 | 61.848 | 1.509 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.509m exceeded limit=1.500m |
+| 10 | 10 | 0.10 | aborted | failed:track_limit_exceeded | - | - | 16.090 | 42.650 | 81.592 | 1.503 | 45.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.503m exceeded limit=1.500m |
+| 10 | 15 | 0.15 | aborted | failed:track_limit_exceeded | - | - | 19.328 | 49.188 | 148.548 | 1.554 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.554m exceeded limit=1.500m |
+| 10 | 20 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 20.696 | 54.488 | 105.750 | 1.581 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.581m exceeded limit=1.500m |
+| 10 | 25 | 0.25 | aborted | failed:track_limit_exceeded | - | - | 23.555 | 37.807 | 88.147 | 1.530 | 64.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.530m exceeded limit=1.500m |
+| 10 | 30 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 31.833 | 96.280 | 173.301 | 1.562 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.562m exceeded limit=1.500m |
+| 10 | 35 | 0.35 | aborted | failed:track_limit_exceeded | - | - | 19.325 | 45.566 | 73.435 | 1.506 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.506m exceeded limit=1.500m |
+| 10 | 40 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 24.381 | 66.552 | 109.000 | 1.621 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.621m exceeded limit=1.500m |
+| 10 | 45 | 0.45 | success | nonfinite_convergence | - | - | 29.597 | 83.208 | 173.501 | 0.014 | 0 | none | - |
+| 10 | 50 | 0.50 | success | nonfinite_convergence | - | - | 31.655 | 90.059 | 270.582 | 0.014 | 0 | none | - |
+| 10 | 55 | 0.55 | success | nonfinite_convergence | - | - | 43.638 | 110.225 | 255.970 | 0.014 | 0 | none | - |
+| 10 | 60 | 0.60 | success | nonfinite_convergence | - | - | 38.921 | 73.535 | 195.568 | 0.014 | 0 | none | - |
+| 10 | 65 | 0.65 | success | nonfinite_convergence | - | - | 36.083 | 92.212 | 149.589 | 0.014 | 0 | none | - |
+| 10 | 70 | 0.70 | success | nonfinite_convergence | - | - | 56.438 | 127.001 | 295.579 | 0.014 | 0 | none | - |
+| 10 | 75 | 0.75 | success | nonfinite_convergence | - | - | 50.236 | 118.690 | 235.794 | 0.014 | 0 | none | - |
+| 20 | 5 | 0.10 | aborted | failed:track_limit_exceeded | - | - | 11.598 | 27.383 | 102.569 | 1.500 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.500m exceeded limit=1.500m |
+| 20 | 10 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 24.855 | 66.154 | 115.546 | 1.502 | 28.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.502m exceeded limit=1.500m |
+| 20 | 15 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 35.956 | 93.436 | 148.618 | 1.599 | 29.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.599m exceeded limit=1.500m |
+| 20 | 20 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 49.361 | 100.766 | 145.866 | 1.563 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.563m exceeded limit=1.500m |
+| 20 | 25 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 29.708 | 59.256 | 73.561 | 1.546 | 76.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.546m exceeded limit=1.500m |
+| 20 | 30 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 39.387 | 94.472 | 111.901 | 1.541 | 75.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.541m exceeded limit=1.500m |
+| 20 | 35 | 0.70 | aborted | failed:track_limit_exceeded | - | - | 46.389 | 128.430 | 162.427 | 1.625 | 48.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.625m exceeded limit=1.500m |
+| 20 | 40 | 0.80 | aborted | failed:track_limit_exceeded | - | - | 38.215 | 66.310 | 79.172 | 1.600 | 54.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.600m exceeded limit=1.500m |
+| 20 | 45 | 0.90 | success | nonfinite_convergence | - | - | 38.576 | 82.070 | 132.944 | 0.014 | 0 | none | - |
+| 20 | 50 | 1 | aborted | failed:track_limit_exceeded | - | - | 54.889 | 123.813 | 166.030 | 1.633 | 49.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.633m exceeded limit=1.500m |
+| 20 | 55 | 1.10 | aborted | failed:track_limit_exceeded | - | - | 54.165 | 110.685 | 137.163 | 1.510 | 35.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.510m exceeded limit=1.500m |
+| 20 | 60 | 1.20 | success | nonfinite_convergence | - | - | 60.673 | 131.873 | 258.517 | 0.014 | 0 | none | - |
+| 20 | 65 | 1.30 | success | nonfinite_convergence | - | - | 51.413 | 94.357 | 174.389 | 0.014 | 0 | none | - |
+| 20 | 70 | 1.40 | aborted | failed:track_limit_exceeded | - | - | 51.002 | 107.943 | 199.761 | 1.520 | 4.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.520m exceeded limit=1.500m |
+| 20 | 75 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 78.907 | 188.529 | 232.449 | 1.600 | 53.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.600m exceeded limit=1.500m |
+| 30 | 5 | 0.15 | aborted | failed:track_limit_exceeded | - | - | 15.633 | 44.734 | 74.641 | 1.546 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.546m exceeded limit=1.500m |
+| 30 | 10 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 28.354 | 63.776 | 88.997 | 1.668 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.668m exceeded limit=1.500m |
+| 30 | 15 | 0.45 | aborted | failed:track_limit_exceeded | - | - | 27.058 | 50.283 | 57.727 | 1.533 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.533m exceeded limit=1.500m |
+| 30 | 20 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 43.699 | 91.999 | 105.552 | 1.755 | 71.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.755m exceeded limit=1.500m |
+| 30 | 25 | 0.75 | aborted | failed:track_limit_exceeded | - | - | 43.272 | 78.533 | 132.055 | 1.644 | 42.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.644m exceeded limit=1.500m |
+| 30 | 30 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 60.332 | 107.196 | 128.618 | 1.715 | 46.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.715m exceeded limit=1.500m |
+| 30 | 35 | 1.05 | aborted | failed:track_limit_exceeded | - | - | 43.002 | 69.845 | 107.861 | 1.687 | 43.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.687m exceeded limit=1.500m |
+| 30 | 40 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 53.367 | 113.880 | 140.662 | 1.561 | 40.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.561m exceeded limit=1.500m |
+| 30 | 45 | 1.35 | aborted | failed:track_limit_exceeded | - | - | 52.488 | 80.898 | 94.924 | 1.532 | 18.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.532m exceeded limit=1.500m |
+| 30 | 50 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 54.716 | 82.112 | 184.279 | 1.563 | 20.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.563m exceeded limit=1.500m |
+| 30 | 55 | 1.65 | aborted | failed:track_limit_exceeded | - | - | 63.663 | 118.402 | 130.586 | 1.542 | 10.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.542m exceeded limit=1.500m |
+| 30 | 60 | 1.80 | aborted | failed:track_limit_exceeded | - | - | 71.923 | 130.755 | 152.629 | 1.587 | 12.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.587m exceeded limit=1.500m |
+| 30 | 65 | 1.95 | aborted | failed:track_limit_exceeded | - | - | 56.136 | 91.243 | 104.931 | 1.504 | 16.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.504m exceeded limit=1.500m |
+| 30 | 70 | 2.10 | aborted | failed:track_limit_exceeded | - | - | 66.200 | 125.461 | 177.395 | 1.717 | 33.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.717m exceeded limit=1.500m |
+| 30 | 75 | 2.25 | aborted | failed:track_limit_exceeded | - | - | 67.035 | 119.774 | 179.812 | 1.502 | 8.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.502m exceeded limit=1.500m |
+| 40 | 5 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 25.512 | 63.814 | 94.583 | 1.504 | 58.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.504m exceeded limit=1.500m |
+| 40 | 10 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 27.114 | 44.014 | 54.225 | 1.554 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.554m exceeded limit=1.500m |
+| 40 | 15 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 51.357 | 92.462 | 99.165 | 1.676 | 78.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.676m exceeded limit=1.500m |
+| 40 | 20 | 0.80 | aborted | failed:track_limit_exceeded | - | - | 53.393 | 98.461 | 123.536 | 1.675 | 74.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.675m exceeded limit=1.500m |
+| 40 | 25 | 1 | aborted | failed:track_limit_exceeded | - | - | 71.979 | 151.455 | 160.603 | 1.589 | 38.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.589m exceeded limit=1.500m |
+| 40 | 30 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 56.564 | 90.414 | 116.906 | 1.646 | 38.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.646m exceeded limit=1.500m |
+| 40 | 35 | 1.40 | aborted | failed:track_limit_exceeded | - | - | 74.287 | 129.789 | 181.796 | 1.545 | 9.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.545m exceeded limit=1.500m |
+| 40 | 40 | 1.60 | success | nonfinite_convergence | - | - | 83.521 | 151.298 | 244.978 | 0.014 | 0 | none | - |
+| 40 | 45 | 1.80 | success | nonfinite_convergence | - | - | 78.968 | 124.341 | 441.898 | 0.014 | 0 | none | - |
+| 40 | 50 | 2 | success | nonfinite_convergence | - | - | 102.692 | 206.826 | 351.237 | 0.014 | 0 | none | - |
+| 40 | 55 | 2.20 | success | nonfinite_convergence | - | - | 88.692 | 166.474 | 219.630 | 0.014 | 0 | none | - |
+| 40 | 60 | 2.40 | aborted | failed:track_limit_exceeded | - | - | 80.541 | 160.180 | 177.898 | 1.545 | 7.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.545m exceeded limit=1.500m |
+| 40 | 65 | 2.60 | success | nonfinite_convergence | - | - | 89.676 | 153.038 | 202.924 | 0.014 | 0 | none | - |
+| 40 | 70 | 2.80 | success | nonfinite_convergence | - | - | 136.613 | 278.171 | 360.055 | 0.014 | 0 | none | - |
+| 40 | 75 | 3 | success | nonfinite_convergence | - | - | 104.521 | 184.867 | 301.628 | 0.014 | 0 | none | - |
+| 50 | 5 | 0.25 | aborted | failed:track_limit_exceeded | - | - | 17.939 | 41.957 | 69.919 | 1.500 | 64.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.500m exceeded limit=1.500m |
+| 50 | 10 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 42.330 | 84.151 | 118.427 | 1.718 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.718m exceeded limit=1.500m |
+| 50 | 15 | 0.75 | aborted | failed:track_limit_exceeded | - | - | 69.377 | 113.299 | 133.042 | 1.731 | 17.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.731m exceeded limit=1.500m |
+| 50 | 20 | 1 | aborted | failed:track_limit_exceeded | - | - | 65.129 | 120.225 | 160.827 | 1.541 | 0.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.541m exceeded limit=1.500m |
+| 50 | 25 | 1.25 | aborted | failed:track_limit_exceeded | - | - | 74.781 | 133.386 | 150.239 | 1.529 | 25.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.529m exceeded limit=1.500m |
+| 50 | 30 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 87.009 | 168.388 | 235.462 | 1.528 | 7.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.528m exceeded limit=1.500m |
+| 50 | 35 | 1.75 | aborted | failed:track_limit_exceeded | - | - | 97.427 | 193.976 | 264.920 | 1.579 | 9.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.579m exceeded limit=1.500m |
+| 50 | 40 | 2 | aborted | failed:track_limit_exceeded | - | - | 97.923 | 164.215 | 177.514 | 1.685 | 28.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.685m exceeded limit=1.500m |
+| 50 | 45 | 2.25 | aborted | failed:track_limit_exceeded | - | - | 81.638 | 133.054 | 150.827 | 1.604 | 18.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.604m exceeded limit=1.500m |
+| 50 | 50 | 2.50 | aborted | failed:track_limit_exceeded | - | - | 98.618 | 148.881 | 203.688 | 1.531 | 0.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.531m exceeded limit=1.500m |
+| 50 | 55 | 2.75 | success | nonfinite_convergence | - | - | 131.464 | 286.628 | 408.191 | 0.014 | 0 | none | - |
+| 50 | 60 | 3 | aborted | failed:track_limit_exceeded | - | - | 90.146 | 165.181 | 203.710 | 1.689 | 12.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.689m exceeded limit=1.500m |
+| 50 | 65 | 3.25 | success | nonfinite_convergence | - | - | 81.845 | 121.765 | 172.147 | 0.014 | 0 | none | - |
+| 50 | 70 | 3.50 | success | nonfinite_convergence | - | - | 105.456 | 189.027 | 232.071 | 0.014 | 0 | none | - |
+| 50 | 75 | 3.75 | success | nonfinite_convergence | - | - | 223.393 | 622.793 | 968.298 | 0.014 | 0 | none | - |
+| 60 | 5 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 40.772 | 83.691 | 102.696 | 1.880 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.880m exceeded limit=1.500m |
+| 60 | 10 | 0.60 | aborted | failed:track_limit_exceeded | - | - | 50.103 | 111.055 | 157.554 | 1.579 | 31.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.579m exceeded limit=1.500m |
+| 60 | 15 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 71.192 | 128.375 | 133.978 | 1.578 | 60.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.578m exceeded limit=1.500m |
+| 60 | 20 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 65.364 | 96.754 | 105.275 | 1.657 | 46.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.657m exceeded limit=1.500m |
+| 60 | 25 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 85.156 | 115.631 | 128.411 | 1.547 | 22.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.547m exceeded limit=1.500m |
+| 60 | 30 | 1.80 | aborted | failed:track_limit_exceeded | - | - | 94.399 | 150.954 | 285.927 | 1.507 | 1.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.507m exceeded limit=1.500m |
+| 60 | 35 | 2.10 | aborted | failed:track_limit_exceeded | - | - | 97.790 | 196.471 | 212.292 | 1.913 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.913m exceeded limit=1.500m |
+| 60 | 40 | 2.40 | aborted | failed:track_limit_exceeded | - | - | 94.786 | 132.637 | 191.980 | 1.583 | 2.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.583m exceeded limit=1.500m |
+| 60 | 45 | 2.70 | aborted | failed:track_limit_exceeded | - | - | 97.559 | 142.692 | 148.243 | 1.551 | 5.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.551m exceeded limit=1.500m |
+| 60 | 50 | 3 | aborted | failed:track_limit_exceeded | - | - | 95.521 | 146.564 | 147.802 | 1.579 | 5.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.579m exceeded limit=1.500m |
+| 60 | 55 | 3.30 | success | nonfinite_convergence | - | - | 116.391 | 185.790 | 457.199 | 0.014 | 0 | none | - |
+| 60 | 60 | 3.60 | aborted | failed:track_limit_exceeded | - | - | 117.285 | 208.621 | 219.478 | 1.626 | 3.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.626m exceeded limit=1.500m |
+| 60 | 65 | 3.90 | success | nonfinite_convergence | - | - | 134.507 | 233.992 | 275.418 | 0.014 | 0 | none | - |
+| 60 | 70 | 4.20 | aborted | failed:track_limit_exceeded | - | - | 141.648 | 211.708 | 212.442 | 1.642 | 11.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.642m exceeded limit=1.500m |
+| 60 | 75 | 4.50 | aborted | failed:track_limit_exceeded | - | - | 115.089 | 192.226 | 257.813 | 1.615 | 15.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.615m exceeded limit=1.500m |
+| 70 | 5 | 0.35 | aborted | failed:track_limit_exceeded | - | - | 38.240 | 71.614 | 87.544 | 1.807 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.807m exceeded limit=1.500m |
+| 70 | 10 | 0.70 | aborted | failed:track_limit_exceeded | - | - | 83.179 | 148.274 | 189.691 | 1.800 | 46.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.800m exceeded limit=1.500m |
+| 70 | 15 | 1.05 | aborted | failed:track_limit_exceeded | - | - | 82.355 | 135.606 | 147.098 | 1.937 | 36.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.937m exceeded limit=1.500m |
+| 70 | 20 | 1.40 | aborted | failed:track_limit_exceeded | - | - | 98.373 | 174.979 | 210.386 | 1.536 | 6.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.536m exceeded limit=1.500m |
+| 70 | 25 | 1.75 | aborted | failed:track_limit_exceeded | - | - | 91.668 | 108.093 | 109.333 | 1.773 | 16.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.773m exceeded limit=1.500m |
+| 70 | 30 | 2.10 | aborted | failed:track_limit_exceeded | - | - | 124.718 | 199.365 | 222.419 | 1.636 | 6.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.636m exceeded limit=1.500m |
+| 70 | 35 | 2.45 | aborted | failed:track_limit_exceeded | - | - | 138.340 | 232.715 | 290.776 | 1.572 | 9.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.572m exceeded limit=1.500m |
+| 70 | 40 | 2.80 | aborted | failed:track_limit_exceeded | - | - | 117.757 | 177.280 | 261.966 | 1.667 | 5.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.667m exceeded limit=1.500m |
+| 70 | 45 | 3.15 | aborted | failed:track_limit_exceeded | - | - | 157.801 | 240.988 | 289.129 | 1.623 | 8.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.623m exceeded limit=1.500m |
+| 70 | 50 | 3.50 | aborted | failed:track_limit_exceeded | - | - | 163.137 | 299.085 | 385.498 | 1.509 | 2.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.509m exceeded limit=1.500m |
+| 70 | 55 | 3.85 | success | nonfinite_convergence | - | - | 133.483 | 196.376 | 298.392 | 0.014 | 0 | none | - |
+| 70 | 60 | 4.20 | success | nonfinite_convergence | - | - | 144.112 | 223.440 | 333.969 | 0.014 | 0 | none | - |
+| 70 | 65 | 4.55 | success | nonfinite_convergence | - | - | 121.646 | 184.930 | 288.333 | 0.014 | 0 | none | - |
+| 70 | 70 | 4.90 | success | nonfinite_convergence | - | - | 180.675 | 410.248 | 682.777 | 0.014 | 0 | none | - |
+| 70 | 75 | 5.25 | success | nonfinite_convergence | - | - | 551.458 | 1068.153 | 1159.104 | 0.014 | 0 | none | - |
+| 80 | 5 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 75.941 | 151.571 | 167.884 | 1.881 | 58.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.881m exceeded limit=1.500m |
+| 80 | 10 | 0.80 | aborted | failed:track_limit_exceeded | - | - | 103.940 | 154.989 | 163.309 | 1.709 | 17.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.709m exceeded limit=1.500m |
+| 80 | 15 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 81.541 | 148.022 | 158.808 | 1.838 | 16.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.838m exceeded limit=1.500m |
+| 80 | 20 | 1.60 | aborted | failed:track_limit_exceeded | - | - | 106.281 | 140.014 | 140.390 | 1.547 | 13.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.547m exceeded limit=1.500m |
+| 80 | 25 | 2 | aborted | failed:track_limit_exceeded | - | - | 129.693 | 250.072 | 359.693 | 1.670 | 4.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.670m exceeded limit=1.500m |
+| 80 | 30 | 2.40 | aborted | failed:track_limit_exceeded | - | - | 107.180 | 144.421 | 171.909 | 1.503 | 5.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.503m exceeded limit=1.500m |
+| 80 | 35 | 2.80 | aborted | failed:track_limit_exceeded | - | - | 124.915 | 178.143 | 299.667 | 1.762 | 15.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.762m exceeded limit=1.500m |
+| 80 | 40 | 3.20 | aborted | failed:track_limit_exceeded | - | - | 135.201 | 220.905 | 247.938 | 1.594 | 6.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.594m exceeded limit=1.500m |
+| 80 | 45 | 3.60 | aborted | failed:track_limit_exceeded | - | - | 127.123 | 189.422 | 222.611 | 1.628 | 2.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.628m exceeded limit=1.500m |
+| 80 | 50 | 4 | success | nonfinite_convergence | - | - | 152.274 | 248.047 | 310.909 | 0.014 | 0 | none | - |
+| 80 | 55 | 4.40 | success | nonfinite_convergence | - | - | 239.773 | 633.895 | 726.287 | 0.014 | 0 | none | - |
+| 80 | 60 | 4.80 | success | nonfinite_convergence | - | - | 147.806 | 225.191 | 691.150 | 0.014 | 0 | none | - |
+| 80 | 65 | 5.20 | success | nonfinite_convergence | - | - | 297.488 | 770.443 | 820.069 | 0.014 | 0 | none | - |
+| 80 | 70 | 5.60 | success | nonfinite_convergence | - | - | 189.721 | 298.656 | 480.456 | 0.014 | 0 | none | - |
+| 80 | 75 | 6 | success | nonfinite_convergence | - | - | 173.135 | 261.939 | 492.513 | 0.014 | 0 | none | - |
+| 90 | 5 | 0.45 | aborted | failed:track_limit_exceeded | - | - | 51.642 | 120.061 | 133.247 | 2.020 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=2.020m exceeded limit=1.500m |
+| 90 | 10 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 99.078 | 144.897 | 156.973 | 1.502 | 38.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.502m exceeded limit=1.500m |
+| 90 | 15 | 1.35 | aborted | failed:track_limit_exceeded | - | - | 104.612 | 169.580 | 175.336 | 1.659 | 11.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.659m exceeded limit=1.500m |
+| 90 | 20 | 1.80 | aborted | failed:track_limit_exceeded | - | - | 132.446 | 196.397 | 230.115 | 1.586 | 11.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.586m exceeded limit=1.500m |
+| 90 | 25 | 2.25 | aborted | failed:track_limit_exceeded | - | - | 140.980 | 207.412 | 227.897 | 1.728 | 12.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.728m exceeded limit=1.500m |
+| 90 | 30 | 2.70 | aborted | failed:track_limit_exceeded | - | - | 144.375 | 207.586 | 242.399 | 1.678 | 5.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.678m exceeded limit=1.500m |
+| 90 | 35 | 3.15 | aborted | failed:track_limit_exceeded | - | - | 162.954 | 293.714 | 553.704 | 1.708 | 13.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.708m exceeded limit=1.500m |
+| 90 | 40 | 3.60 | success | nonfinite_convergence | - | - | 119.646 | 160.993 | 233.117 | 80.244 | 13.8 | none | - |
+| 90 | 45 | 4.05 | success | nonfinite_convergence | - | - | 221.611 | 376.560 | 399.023 | 0.014 | 0 | none | - |
+| 90 | 50 | 4.50 | success | nonfinite_convergence | - | - | 184.883 | 341.456 | 370.436 | 14.267 | 8.4 | none | - |
+| 90 | 55 | 4.95 | success | nonfinite_convergence | - | - | 213.812 | 466.076 | 785.945 | 0.014 | 0 | none | - |
+| 90 | 60 | 5.40 | success | nonfinite_convergence | - | - | 253.626 | 474.740 | 594.280 | 0.014 | 0 | none | - |
+| 90 | 65 | 5.85 | success | nonfinite_convergence | - | - | 250.118 | 460.543 | 554.207 | 0.014 | 0 | none | - |
+| 90 | 70 | 6.30 | success | nonfinite_convergence | - | - | 254.701 | 393.566 | 452.020 | 0.014 | 0 | none | - |
+| 90 | 75 | 6.75 | success | nonfinite_convergence | - | - | 268.239 | 436.159 | 943.730 | 0.014 | 0 | none | - |
+| 100 | 5 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 60.891 | 131.786 | 134.723 | 1.500 | 66.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.500m exceeded limit=1.500m |
+| 100 | 10 | 1 | aborted | failed:track_limit_exceeded | - | - | 105.011 | 136.325 | 138.488 | 1.564 | 21.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.564m exceeded limit=1.500m |
+| 100 | 15 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 94.114 | 139.642 | 150.169 | 1.855 | 45.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.855m exceeded limit=1.500m |
+| 100 | 20 | 2 | aborted | failed:track_limit_exceeded | - | - | 113.024 | 136.228 | 141.998 | 1.514 | 14.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.514m exceeded limit=1.500m |
+| 100 | 25 | 2.50 | aborted | failed:track_limit_exceeded | - | - | 141.449 | 238.855 | 268.073 | 1.833 | 18.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.833m exceeded limit=1.500m |
+| 100 | 30 | 3 | aborted | failed:track_limit_exceeded | - | - | 182.290 | 342.873 | 467.040 | 1.708 | 5.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.708m exceeded limit=1.500m |
+| 100 | 35 | 3.50 | success | nonfinite_convergence | - | - | 54.716 | 124.293 | 194.613 | 149.400 | 47.3 | none | - |
+| 100 | 40 | 4 | aborted | failed:track_limit_exceeded | - | - | 156.009 | 213.963 | 260.279 | 1.576 | 0.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.576m exceeded limit=1.500m |
+| 100 | 45 | 4.50 | aborted | failed:track_limit_exceeded | - | - | 174.931 | 269.985 | 284.381 | 1.596 | 0.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.596m exceeded limit=1.500m |
+| 100 | 50 | 5 | success | nonfinite_convergence | - | - | 125.672 | 164.359 | 225.044 | 99.757 | 15.6 | none | - |
+| 100 | 55 | 5.50 | success | nonfinite_convergence | - | - | 155.851 | 241.411 | 274.167 | 0.014 | 0 | none | - |
+| 100 | 60 | 6 | success | nonfinite_convergence | - | - | 154.063 | 217.536 | 275.788 | 0.014 | 0 | none | - |
+| 100 | 65 | 6.50 | success | nonfinite_convergence | - | - | 165.170 | 237.568 | 314.677 | 0.014 | 0 | none | - |
+| 100 | 70 | 7 | success | nonfinite_convergence | - | - | 170.877 | 299.030 | 595.260 | 0.014 | 0 | none | - |
+| 100 | 75 | 7.50 | success | nonfinite_convergence | - | - | 237.366 | 546.687 | 736.313 | 0.014 | 0 | none | - |

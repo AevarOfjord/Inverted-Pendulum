@@ -300,6 +300,11 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Optional directory containing a saved CMA-ES best_result.json to apply.",
     )
+    parser.add_argument(
+        "--cmaes-study-only",
+        action="store_true",
+        help="Run only the CMA-ES study and save best_result artifacts; skip post-CMA-ES timing reruns and final result generation.",
+    )
 
     return parser.parse_args()
 
@@ -347,6 +352,7 @@ if __name__ == "__main__":
             popsize=arguments.cmaes_popsize,
             workers=arguments.parallel_cmaes,
             output_directory=arguments.output_dir,
+            finalize=not arguments.cmaes_study_only,
         )
     elif arguments.run_best_from_sweep:
         if arguments.output_dir is not None:

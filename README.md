@@ -119,6 +119,7 @@ Links 1–7 converge from a hanging start to sustained upright balance:
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | SQP_RTI | 70 ms | 15 | 1.05 | 4.130 | 0.286 | 0.378 | 2.898 | 0.757 | 50.0 | 0.000 |
+| 2 | SQP_RTI | 50 ms | 15 | 0.75 | 1.700 | 0.376 | 0.680 | 1.390 | 0.432 | 43.3 | 0.024 |
 <!-- WINNERS_TABLE_FEASIBLE_END -->
 
 ### Sweep Winners: Best Quality
@@ -129,6 +130,8 @@ These winners ignore the real-time deadline for 4-8 links and show the best cont
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | SQP_RTI | 70 ms | 15 | 1.05 | 4.130 | 0.688 | 0.921 | 6.938 | 0.757 | 50.0 | 0.021 |
+| 2 | SQP_RTI | 50 ms | 15 | 0.75 | 1.700 | 0.347 | 0.449 | 5.984 | 0.432 | 43.3 | 0.065 |
+| 4 | SQP | 30 ms | 40 | 1.20 | 2.190 | 14.338 | 49.972 | 101.639 | 1.187 | 36.5 | 0.127 |
 <!-- WINNERS_TABLE_QUALITY_END -->
 
 **Real-time budget**: deployable rows must have zero missed deadlines, which is equivalent to keeping every solve under the control interval. P95 Solve remains a diagnostic summary, not the feasibility gate.

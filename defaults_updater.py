@@ -50,6 +50,13 @@ def _is_finite_number(value: Any) -> bool:
         return False
 
 
+def _coerce_int(value: Any) -> Optional[int]:
+    try:
+        return int(float(value))
+    except (TypeError, ValueError):
+        return None
+
+
 def _load_and_score(csv_path: Path) -> Optional[dict]:
     """Load a CSV, score it, return the recommended row or None."""
     if not csv_path.exists():
@@ -124,15 +131,20 @@ def update_defaults_from_cmaes(n_links: int, result_directory: Optional[Path] = 
             chosen_final = candidate["recommended_row"]
             break
     if chosen_final is None:
-        raise RuntimeError(f"No final feasible/nonfeasible winner found in {result_path}.")
+        frozen_timing = payload.get("frozen_timing", {})
+        winner_row = frozen_timing.get("winner_row") if isinstance(frozen_timing, dict) else None
+        if isinstance(winner_row, dict):
+            chosen_final = winner_row
+        else:
+            raise RuntimeError(f"No final feasible/nonfeasible winner found in {result_path}.")
 
-    n_horizon = chosen_final.get("horizon")
+    n_horizon = _coerce_int(chosen_final.get("horizon"))
     t_step = chosen_final.get("control_interval_s")
     weight_overrides = best_trial.get("weight_overrides")
 
     if not isinstance(weight_overrides, dict):
         raise RuntimeError(f"Missing weight_overrides in {result_path}.")
-    if not isinstance(n_horizon, int):
+    if n_horizon is None:
         raise RuntimeError(f"Missing integer final horizon in {result_path}.")
     if not _is_finite_number(t_step):
         raise RuntimeError(f"Missing finite final control_interval_s in {result_path}.")
