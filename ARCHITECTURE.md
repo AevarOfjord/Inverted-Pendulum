@@ -39,7 +39,7 @@ Both layers share the same acados-generated solver artifacts in `c_generated_cod
 | `scoring.py` | Sweep ranking: strict → relaxed_max_solve → relaxed_max_solve_and_track |
 | `params_schema.py` | Typed `SimulationConfig` / `SimulationParams` dataclasses |
 | `constants.py` | Physics constants, convergence thresholds, track limits |
-| `metrics.py` | Timing, trajectory, convergence, and force metrics |
+| `metrics.py` | Timing, trajectory, convergence, acceleration, and derived-force metrics |
 | `io_csv.py` | CSV read/write for time-series and sweep summaries |
 | `defaults_updater.py` | Patches `template_model.py` defaults when a sweep winner changes |
 | `runtime_env.py` | acados path setup; called before any acados import |
@@ -85,7 +85,7 @@ CLI: make results3
 
 ## Physics Simulation: Decoupled 1 kHz Tick
 
-The plant simulator runs at **1 kHz (1 ms physics timestep)**, completely independent of the MPC control interval. Between MPC solves the last commanded force is held constant (zero-order hold).
+The plant simulator runs at **1 kHz (1 ms physics timestep)**, completely independent of the MPC control interval. Between MPC solves the last commanded cart acceleration is held constant (zero-order hold).
 
 This decoupling matters: a 50 ms control interval means 50 physics substeps per MPC step. The controller only sees the state at the end of those 50 steps, but the dynamics are physically accurate throughout.
 

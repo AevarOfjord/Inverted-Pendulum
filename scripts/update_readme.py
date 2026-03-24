@@ -80,7 +80,7 @@ def _format_winner_row(link_count: int, winner: dict[str, Any], include_solver: 
             f"{float(winner.get('p95_solve_ms', float('nan'))):.3f} | "
             f"{float(winner.get('max_solve_ms', float('nan'))):.3f} | "
             f"{float(winner.get('max_cart_excursion_m', float('nan'))):.3f} | "
-            f"{float(winner.get('peak_force_N', float('nan'))):.1f} | "
+            f"{float(winner.get('peak_cart_accel_m_s2', float('nan'))):.2f} | "
             f"{float(winner.get('score', float('nan'))):.3f} |"
         )
     return (
@@ -90,7 +90,7 @@ def _format_winner_row(link_count: int, winner: dict[str, Any], include_solver: 
         f"{float(winner.get('p95_solve_ms', float('nan'))):.3f} | "
         f"{float(winner.get('max_solve_ms', float('nan'))):.3f} | "
         f"{float(winner.get('max_cart_excursion_m', float('nan'))):.3f} | "
-        f"{float(winner.get('peak_force_N', float('nan'))):.1f} | "
+        f"{float(winner.get('peak_cart_accel_m_s2', float('nan'))):.2f} | "
         f"{float(winner.get('score', float('nan'))):.3f} |"
     )
 
@@ -106,9 +106,9 @@ def _build_winners_table(
     ``mode`` is the persisted CSV suffix ("feasible" or "nonfeasible").
     """
     header_cols = (
-        "| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |"
+        "| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Accel Max [m/s^2] | Score |"
         if include_solver else
-        "| Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |"
+        "| Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Accel Max [m/s^2] | Score |"
     )
     sep_cols = (
         "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"

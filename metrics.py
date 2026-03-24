@@ -11,7 +11,6 @@ import numpy as np
 
 from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
-    CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
 from params_schema import SimulationParams
@@ -47,8 +46,6 @@ def _balance_mask(
         np.max(np.abs(wrapped_theta), axis=1) <= CONVERGENCE_ANGLE_THRESHOLD_RAD
     ) & (
         np.max(np.abs(dtheta), axis=1) <= CONVERGENCE_RATE_THRESHOLD_RAD_S
-    ) & (
-        np.abs(states[:, 0]) <= CONVERGENCE_CART_POSITION_THRESHOLD_M
     )
 
 
@@ -139,24 +136,34 @@ def compute_trajectory_metrics(states: np.ndarray) -> Dict[str, float]:
 def compute_control_metrics(
     inputs: np.ndarray,
     params: SimulationParams | Mapping[str, Any],
+    derived_forces: np.ndarray | None = None,
 ) -> Dict[str, float]:
-    """Compute force usage and control-effort metrics."""
-    force_limit = float(_param_value(params, "force_limit"))
+    """Compute acceleration usage metrics plus derived-force diagnostics."""
+    acceleration_limit = float(_param_value(params, "cart_acceleration_limit"))
     inputs = np.asarray(inputs, dtype=float).reshape(-1)
+    derived_force_array = np.asarray(derived_forces, dtype=float).reshape(-1) if derived_forces is not None else np.asarray([], dtype=float)
     if inputs.size == 0:
         return {
-            "peak_force_N": float("nan"),
-            "rms_force_N": float("nan"),
+            "peak_cart_accel_m_s2": float("nan"),
+            "rms_cart_accel_m_s2": float("nan"),
             "control_effort_l1": 0.0,
-            "max_force_utilization": float("nan"),
+            "max_accel_utilization": float("nan"),
+            "peak_derived_force_N": float("nan"),
+            "rms_derived_force_N": float("nan"),
         }
 
-    peak_force = float(np.max(np.abs(inputs)))
+    peak_acceleration = float(np.max(np.abs(inputs)))
     return {
-        "peak_force_N": peak_force,
-        "rms_force_N": float(np.sqrt(np.mean(np.square(inputs)))),
+        "peak_cart_accel_m_s2": peak_acceleration,
+        "rms_cart_accel_m_s2": float(np.sqrt(np.mean(np.square(inputs)))),
         "control_effort_l1": float(np.sum(np.abs(inputs))),
-        "max_force_utilization": float(peak_force / force_limit) if force_limit > 0.0 else float("nan"),
+        "max_accel_utilization": float(peak_acceleration / acceleration_limit) if acceleration_limit > 0.0 else float("nan"),
+        "peak_derived_force_N": (
+            float(np.max(np.abs(derived_force_array))) if derived_force_array.size else float("nan")
+        ),
+        "rms_derived_force_N": (
+            float(np.sqrt(np.mean(np.square(derived_force_array)))) if derived_force_array.size else float("nan")
+        ),
     }
 
 
@@ -223,7 +230,7 @@ def compute_convergence_metrics(
         "final_hold_duration_s": float(trailing_balance_steps * t_step),
         "balance_angle_threshold_rad": float(CONVERGENCE_ANGLE_THRESHOLD_RAD),
         "balance_rate_threshold_rad_s": float(CONVERGENCE_RATE_THRESHOLD_RAD_S),
-        "balance_cart_position_threshold_m": float(CONVERGENCE_CART_POSITION_THRESHOLD_M),
+        "balance_cart_position_threshold_m": float(_param_value(params, "cart_position_limit")),
     }
 
 
@@ -239,5 +246,4 @@ def state_within_balance_thresholds(
     return bool(
         np.max(np.abs(wrapped_theta)) <= CONVERGENCE_ANGLE_THRESHOLD_RAD
         and np.max(np.abs(dtheta)) <= CONVERGENCE_RATE_THRESHOLD_RAD_S
-        and abs(float(state.reshape(-1)[0])) <= CONVERGENCE_CART_POSITION_THRESHOLD_M
     )

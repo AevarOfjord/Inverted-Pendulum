@@ -6,7 +6,7 @@ The system is an N-link inverted pendulum on a cart.
 
 - The cart moves horizontally.
 - Each link is a rigid rod with a revolute joint.
-- One horizontal force drives the entire chain through the cart.
+- One commanded cart acceleration drives the entire chain through the cart.
 
 The model is built symbolically in CasADi so Jacobians and related derivatives can be generated automatically for acados.
 
@@ -43,7 +43,7 @@ where:
 
 - `M(q)` is the mass matrix
 - `C(q, dq)` contains Coriolis and centrifugal terms
-- `Q` contains the cart force and damping forces
+- `Q` contains the derived cart force and damping forces
 
 The solver then converts this second-order system into the first-order state derivative needed by the integrator.
 

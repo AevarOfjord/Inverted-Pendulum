@@ -1,19 +1,19 @@
 {
   "1": {
-    "n_horizon": 25,
-    "t_step": 0.05
+    "n_horizon": 15,
+    "t_step": 0.07
   },
   "2": {
-    "n_horizon": 10,
+    "n_horizon": 20,
     "t_step": 0.07
   },
   "3": {
-    "n_horizon": 25,
-    "t_step": 0.04
+    "n_horizon": 45,
+    "t_step": 0.02
   },
   "4": {
-    "n_horizon": 10,
-    "t_step": 0.09
+    "n_horizon": 15,
+    "t_step": 0.08
   },
   "5": {
     "n_horizon": 25,

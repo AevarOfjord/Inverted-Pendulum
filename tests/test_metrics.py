@@ -155,11 +155,14 @@ class TestComputeTrajectoryMetrics:
 
 
 class TestComputeControlMetrics:
-    def test_force_usage_metrics(self):
-        params = {"force_limit": 10.0}
+    def test_acceleration_usage_metrics(self):
+        params = {"cart_acceleration_limit": 10.0}
         inputs = np.array([2.0, -4.0, 6.0])
-        result = compute_control_metrics(inputs, params)
-        assert result["peak_force_N"] == pytest.approx(6.0)
-        assert result["rms_force_N"] == pytest.approx(np.sqrt((4.0 + 16.0 + 36.0) / 3.0))
+        derived_forces = np.array([20.0, -40.0, 60.0])
+        result = compute_control_metrics(inputs, params, derived_forces=derived_forces)
+        assert result["peak_cart_accel_m_s2"] == pytest.approx(6.0)
+        assert result["rms_cart_accel_m_s2"] == pytest.approx(np.sqrt((4.0 + 16.0 + 36.0) / 3.0))
         assert result["control_effort_l1"] == pytest.approx(12.0)
-        assert result["max_force_utilization"] == pytest.approx(0.6)
+        assert result["max_accel_utilization"] == pytest.approx(0.6)
+        assert result["peak_derived_force_N"] == pytest.approx(60.0)
+        assert result["rms_derived_force_N"] == pytest.approx(np.sqrt((400.0 + 1600.0 + 3600.0) / 3.0))

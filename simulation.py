@@ -17,7 +17,6 @@ import numpy as np
 
 from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
-    CONVERGENCE_CART_POSITION_THRESHOLD_M,
     DEADLINE_SAFETY_MARGIN_S,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
@@ -33,6 +32,7 @@ from metrics import (
 from params_schema import SimulationParams
 from template_model import (
     evaluate_auxiliaries,
+    evaluate_inverse_dynamics,
     get_default_parameters,
     pack_state,
     unpack_state,
@@ -187,7 +187,7 @@ def _state_near_upright_for_fast_phase(state: np.ndarray, params: SimulationPara
     return bool(
         np.max(np.abs(wrapped_theta)) <= max(4.0 * CONVERGENCE_ANGLE_THRESHOLD_RAD, 0.20)
         and np.max(np.abs(dtheta)) <= max(4.0 * CONVERGENCE_RATE_THRESHOLD_RAD_S, 1.00)
-        and abs(pos) <= max(2.0 * CONVERGENCE_CART_POSITION_THRESHOLD_M, 0.25)
+        and abs(pos) <= float(params.cart_position_limit)
         and abs(dpos) <= 1.50
     )
 
@@ -371,7 +371,7 @@ def _print_step_status(
     sim_time: float,
     wall_elapsed: float,
     solve_time: float,
-    force: float,
+    cart_acceleration: float,
     state: np.ndarray,
     params: SimulationParams,
 ) -> None:
@@ -382,7 +382,7 @@ def _print_step_status(
         f"sim={sim_time:6.2f}s | "
         f"wall={wall_elapsed:7.2f}s | "
         f"solve={s_to_ms(solve_time):8.2f}ms | "
-        f"force={force:+8.3f}N | "
+        f"accel={cart_acceleration:+8.3f}m/s^2 | "
         f"pos={pos:+7.3f}m | "
         f"dpos={dpos:+7.3f}m/s | "
         f"theta_wrapped=[{_format_angles(theta)}]"
@@ -394,13 +394,13 @@ def _build_log_row(
     sim_time: float,
     wall_elapsed: float,
     solve_time: float,
-    force: float,
+    cart_acceleration: float,
     state: np.ndarray,
     aux: Dict[str, float],
     params: SimulationParams,
     retried: bool = False,
     late_control_fallback: bool = False,
-    solver_force: float = float("nan"),
+    solver_cart_acceleration: float = float("nan"),
 ) -> Dict[str, Any]:
     """Build one CSV row of state, timing, and auxiliary information."""
     pos, theta, dpos, dtheta = unpack_state(state, params=params)
@@ -408,7 +408,7 @@ def _build_log_row(
     deadline = params.t_step
     deadline_ms = s_to_ms(deadline)
     solve_time_ms = s_to_ms(solve_time) if np.isfinite(solve_time) else float("nan")
-    force_limit = float(params.force_limit)
+    acceleration_limit = float(params.cart_acceleration_limit)
     cart_position_limit = float(params.cart_position_limit)
 
     row: Dict[str, Any] = {
@@ -423,9 +423,13 @@ def _build_log_row(
         "late_control_fallback": int(late_control_fallback),
         "solve_time_margin_ms": float(deadline_ms - solve_time_ms) if np.isfinite(solve_time_ms) else float("nan"),
         "solve_time_utilization": float(solve_time / deadline) if np.isfinite(solve_time) and deadline > 0.0 else float("nan"),
-        "solver_force_N": solver_force,
-        "force_N": force,
-        "force_utilization": float(abs(force) / force_limit) if np.isfinite(force) and force_limit > 0.0 else float("nan"),
+        "solver_cart_accel_m_s2": solver_cart_acceleration,
+        "cart_accel_m_s2": cart_acceleration,
+        "accel_utilization": (
+            float(abs(cart_acceleration) / acceleration_limit)
+            if np.isfinite(cart_acceleration) and acceleration_limit > 0.0 else float("nan")
+        ),
+        "derived_force_N": aux["derived_force"],
         "pos_m": pos,
         "cart_position_margin_m": float(cart_position_limit - abs(pos)),
         "cart_position_utilization": float(abs(pos) / cart_position_limit) if cart_position_limit > 0.0 else float("nan"),
@@ -487,7 +491,11 @@ def postprocess_saved_csv(
         float(trajectory_metrics["max_cart_excursion_m"] / params.cart_position_limit)
         if params.cart_position_limit > 0.0 else float("nan")
     )
-    control_metrics = compute_control_metrics(inputs, params)
+    derived_force_series = np.asarray(
+        [float(row.get("derived_force_N", float("nan"))) for row in rows[1:]],
+        dtype=float,
+    )
+    control_metrics = compute_control_metrics(inputs, params, derived_forces=derived_force_series)
     convergence_metrics = compute_convergence_metrics(states, params)
     timing_metrics = compute_timing_metrics(solve_times, params.t_step)
     retry_metrics = {
@@ -628,6 +636,7 @@ def execute_closed_loop(
     need_aux_history = bool(collect_aux or save_visuals or save_csv)
     aux_log: List[Dict[str, float]] = [evaluate_auxiliaries(x0, 0.0, params)] if need_aux_history else []
     inputs_log: List[float] = []
+    derived_force_log: List[float] = []
     need_trajectory_rows = bool(save_csv)
 
     if print_summary:
@@ -647,7 +656,7 @@ def execute_closed_loop(
                 sim_time=0.0,
                 wall_elapsed=0.0,
                 solve_time=float("nan"),
-                force=float("nan"),
+                cart_acceleration=float("nan"),
                 state=x0,
                 aux=aux_log[0],
                 params=params,
@@ -709,7 +718,7 @@ def execute_closed_loop(
         )
         if late_control_fallback:
             late_control_fallback_count += 1
-        applied_force = float(applied_u[0, 0])
+        applied_acceleration = float(applied_u[0, 0])
         wall_elapsed_before_sim = time.perf_counter() - wall_clock_start
         sim_time = step * params.t_step
         if print_steps:
@@ -718,7 +727,7 @@ def execute_closed_loop(
                 sim_time=sim_time,
                 wall_elapsed=wall_elapsed_before_sim,
                 solve_time=solve_time,
-                force=applied_force,
+                cart_acceleration=applied_acceleration,
                 state=x_current,
                 params=params,
             )
@@ -727,10 +736,11 @@ def execute_closed_loop(
         previous_applied_u = applied_u.copy()
 
         states_log.append(x_current.reshape(-1).copy())
-        inputs_log.append(applied_force)
+        inputs_log.append(applied_acceleration)
+        derived_force_log.append(float(evaluate_inverse_dynamics(x_current, applied_acceleration, params)["derived_force_N"]))
         current_aux: Optional[Dict[str, float]] = None
         if need_aux_history:
-            current_aux = evaluate_auxiliaries(x_current, applied_force, params)
+            current_aux = evaluate_auxiliaries(x_current, applied_acceleration, params)
             aux_log.append(current_aux)
         if trajectory_rows is not None and current_aux is not None:
             trajectory_rows.append(
@@ -739,20 +749,20 @@ def execute_closed_loop(
                     sim_time=(step + 1) * params.t_step,
                     wall_elapsed=time.perf_counter() - wall_clock_start,
                     solve_time=solve_time,
-                    force=applied_force,
+                    cart_acceleration=applied_acceleration,
                     state=x_current,
                     aux=current_aux,
                     params=params,
                     retried=retried,
                     late_control_fallback=late_control_fallback,
-                    solver_force=float(u_current[0, 0]),
+                    solver_cart_acceleration=float(u_current[0, 0]),
                 )
             )
 
         cart_pos = float(x_current.reshape(-1)[0])
-        if sweep_early_abort_grace_s is not None and abs(cart_pos) > params.cart_position_limit:
+        if abs(cart_pos) > params.cart_position_limit:
             early_abort_reason = (
-                f"early_abort_cart_limit: cart_pos={cart_pos:.3f}m "
+                f"track_limit_exceeded: cart_pos={cart_pos:.3f}m "
                 f"exceeded limit={params.cart_position_limit:.3f}m"
             )
             break
@@ -790,7 +800,10 @@ def execute_closed_loop(
         float(trajectory_metrics["max_cart_excursion_m"] / params.cart_position_limit)
         if params.cart_position_limit > 0.0 else float("nan")
     )
-    control_metrics = compute_control_metrics(inputs, params)
+    derived_force_series = np.asarray(derived_force_log, dtype=float)
+    if derived_force_series.size == 0 and aux_history.get("derived_force", np.asarray([], dtype=float)).size > 1:
+        derived_force_series = np.asarray(aux_history["derived_force"][1:], dtype=float)
+    control_metrics = compute_control_metrics(inputs, params, derived_forces=derived_force_series)
     convergence_metrics = compute_convergence_metrics(
         states, params, convergence_step=convergence_step,
     )

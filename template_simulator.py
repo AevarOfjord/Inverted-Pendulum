@@ -125,7 +125,7 @@ class PhysicsSimulator:
 
     Each call to make_step(u) advances the plant by params.t_step seconds,
     internally performing ``substeps`` integration steps of PHYSICS_DT_S each,
-    all with the same force u (zero-order hold).
+    all with the same acceleration input u (zero-order hold).
 
     The inner sim solver's integration period T is overridden to PHYSICS_DT_S
     at runtime — no code regeneration is needed.
