@@ -19,6 +19,7 @@ from visualization.theme import (
     color,
     link_color,
     reserve_header_space,
+    save_figure,
     style_axis,
 )
 
@@ -214,7 +215,7 @@ def plot_cross_system_comparison(
 
     if output_path is None:
         output_path = data_dir / "cross_system_comparison.png"
-    fig.savefig(output_path, dpi=PLOT_DPI, bbox_inches="tight")
+    save_figure(fig, output_path, dpi=PLOT_DPI)
     plt.close(fig)
     logger.info("Saved cross-system comparison -> %s", output_path)
     return output_path
@@ -326,7 +327,7 @@ def plot_scaling_analysis(
 
     if output_path is None:
         output_path = data_dir / "scaling_analysis.png"
-    fig.savefig(output_path, dpi=PLOT_DPI, bbox_inches="tight")
+    save_figure(fig, output_path, dpi=PLOT_DPI)
     plt.close(fig)
     logger.info("Saved scaling analysis → %s", output_path)
     return output_path
@@ -459,7 +460,7 @@ def plot_phase_portrait(
 
     if output_path is None:
         output_path = csv_path.parent / "phase_portrait.png"
-    fig.savefig(output_path, dpi=PLOT_DPI, bbox_inches="tight")
+    save_figure(fig, output_path, dpi=PLOT_DPI)
     plt.close(fig)
     logger.info("Saved phase portrait → %s", output_path)
     return output_path
@@ -549,7 +550,7 @@ def plot_energy_decomposition(
 
     if output_path is None:
         output_path = csv_path.parent / "energy_landscape.png"
-    fig.savefig(output_path, dpi=PLOT_DPI, bbox_inches="tight")
+    save_figure(fig, output_path, dpi=PLOT_DPI)
     plt.close(fig)
     logger.info("Saved energy decomposition → %s", output_path)
     return output_path

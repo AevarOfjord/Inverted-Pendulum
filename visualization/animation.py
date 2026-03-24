@@ -21,6 +21,7 @@ from visualization.theme import color, link_color
 
 SWING_UP_THRESHOLD_RAD = float(np.deg2rad(30.0))
 TIP_TRAIL_FRAMES = 40
+DISPLAY_TRACK_LIMIT_M = 1.0
 
 
 def _float(value: Any) -> float:
@@ -148,7 +149,11 @@ def _compute_bounds(states: np.ndarray, params: SimulationParams) -> tuple[float
     total_length = float(np.sum(params.link_lengths))
     cart_width = float(params.cart_width)
     max_cart = float(np.max(np.abs(states[:, 0])))
-    x_limit = max(max_cart + total_length * 0.55 + cart_width * 0.8 + 0.08, cart_width * 2.8)
+    x_limit = max(
+        max_cart + total_length * 0.55 + cart_width * 0.8 + 0.08,
+        cart_width * 2.8,
+        DISPLAY_TRACK_LIMIT_M + cart_width * 0.9,
+    )
     y_bounds = (-total_length - 0.28, total_length + 0.18)
     return x_limit, y_bounds
 
@@ -229,19 +234,18 @@ def create_pendulum_panel(
         [-float(x_limit), float(x_limit)], [0.0, 0.0],
         color=color("line"), linewidth=2.0, zorder=1,
     )
-    track_limit = float(params.cart_position_limit)
-    if track_limit < float(x_limit):
-        motion_axis.axvline(-track_limit, color=color("warning"), linestyle="--", linewidth=1.6, alpha=0.75)
-        motion_axis.axvline(track_limit, color=color("warning"), linestyle="--", linewidth=1.6, alpha=0.75)
-        label_y = y_bounds[1] * 0.06
-        motion_axis.text(
-            -track_limit, label_y, f"\u2212{track_limit:.1f} m",
-            ha="center", va="bottom", fontsize=8, color=color("warning"), fontweight=600,
-        )
-        motion_axis.text(
-            track_limit, label_y, f"+{track_limit:.1f} m",
-            ha="center", va="bottom", fontsize=8, color=color("warning"), fontweight=600,
-        )
+    track_limit = DISPLAY_TRACK_LIMIT_M
+    motion_axis.axvline(-track_limit, color=color("warning"), linestyle="--", linewidth=1.6, alpha=0.75)
+    motion_axis.axvline(track_limit, color=color("warning"), linestyle="--", linewidth=1.6, alpha=0.75)
+    label_y = y_bounds[1] * 0.06
+    motion_axis.text(
+        -track_limit, label_y, f"\u2212{track_limit:.1f} m",
+        ha="center", va="bottom", fontsize=8, color=color("warning"), fontweight=600,
+    )
+    motion_axis.text(
+        track_limit, label_y, f"+{track_limit:.1f} m",
+        ha="center", va="bottom", fontsize=8, color=color("warning"), fontweight=600,
+    )
 
     cart_width = float(params.cart_width)
     cart_height = float(params.cart_height)
@@ -275,43 +279,8 @@ def create_pendulum_panel(
         link_lines.append(line)
     pivot_dot, = motion_axis.plot([], [], "o", markersize=5.8, color=link_color(0), zorder=6)
 
-    info_card = FancyBboxPatch(
-        (0.02, 0.62), 0.33, 0.30,
-        transform=motion_axis.transAxes,
-        boxstyle="round,pad=0.02,rounding_size=0.03",
-        facecolor=color("panel"),
-        edgecolor=color("line"),
-        linewidth=0.8,
-        alpha=0.96,
-        zorder=7,
-    )
-    motion_axis.add_patch(info_card)
-
-    time_text = motion_axis.text(0.05, 0.89, "", transform=motion_axis.transAxes, ha="left", va="top", fontsize=10.5, color=color("text"), zorder=8)
-    force_text = motion_axis.text(0.05, 0.82, "", transform=motion_axis.transAxes, ha="left", va="top", fontsize=9.5, color=color("muted"), zorder=8)
-    pos_text = motion_axis.text(0.05, 0.75, "", transform=motion_axis.transAxes, ha="left", va="top", fontsize=9.5, color=color("muted"), zorder=8)
-    tip_text = motion_axis.text(0.05, 0.68, "", transform=motion_axis.transAxes, ha="left", va="top", fontsize=9.5, color=color("muted"), zorder=8)
-    solver_text = motion_axis.text(0.05, 0.60, "", transform=motion_axis.transAxes, ha="left", va="top", fontsize=9.2, color=color("muted"), zorder=8)
-
-    solver_bar_bg = Rectangle(
-        (0.05, 0.545), 0.24, 0.022,
-        transform=motion_axis.transAxes,
-        facecolor=color("grid"),
-        edgecolor="none",
-        zorder=7,
-    )
-    solver_bar_fill = Rectangle(
-        (0.05, 0.545), 0.0, 0.022,
-        transform=motion_axis.transAxes,
-        facecolor=color("blue"),
-        edgecolor="none",
-        zorder=8,
-    )
-    motion_axis.add_patch(solver_bar_bg)
-    motion_axis.add_patch(solver_bar_fill)
-
     phase_badge = FancyBboxPatch(
-        (0.05, 0.06), 0.24, 0.06,
+        (0.08, 0.05), 0.24, 0.06,
         transform=motion_axis.transAxes,
         boxstyle="round,pad=0.018,rounding_size=0.03",
         facecolor=color("orange"),
@@ -321,7 +290,7 @@ def create_pendulum_panel(
     )
     motion_axis.add_patch(phase_badge)
     phase_text = motion_axis.text(
-        0.17, 0.09, "",
+        0.20, 0.08, "",
         transform=motion_axis.transAxes, ha="center", va="center",
         fontsize=9.4, color="white", fontweight=700, zorder=8,
     )
@@ -353,28 +322,59 @@ def create_pendulum_panel(
         zorder=1,
     )
     stats_axis.add_patch(stats_card)
-    stats_axis.text(0.07, 0.96, "Run Stats", ha="left", va="top", fontsize=9.5, color=color("text"), fontweight=700, zorder=2)
+    live_header = stats_axis.text(0.07, 0.96, "Live Metrics", ha="left", va="top", fontsize=9.5, color=color("text"), fontweight=700, zorder=2)
+    run_header = stats_axis.text(0.07, 0.42, "Run Stats", ha="left", va="top", fontsize=9.5, color=color("text"), fontweight=700, zorder=2)
 
     separators = []
-    for y_value in (0.90, 0.57):
+    for y_value in (0.90, 0.36):
         separator = Line2D([0.07, 0.93], [y_value, y_value], transform=stats_axis.transAxes, color=color("line"), linewidth=0.9, zorder=2)
         stats_axis.add_line(separator)
         separators.append(separator)
 
-    label_specs = [
-        ("avg solve", _fmt(summary["avg_ms"], ".1f", " ms"), 0.83),
-        ("p95 solve", _fmt(summary["p95_ms"], ".1f", " ms"), 0.74),
-        ("max solve", _fmt(summary["max_ms"], ".1f", " ms"), 0.65),
-        ("conv time", _fmt(summary["convergence_time_s"], ".2f", " s"), 0.48),
-        ("cart max", _fmt(summary["max_cart_excursion_m"], ".3f", " m"), 0.39),
-        ("peak force", _fmt(summary["peak_force_N"], ".1f", " N"), 0.30),
-        ("misses", _fmt(summary["missed_deadlines"], ".0f"), 0.21),
+    live_label_specs = [
+        ("time", "", 0.84),
+        ("control", "", 0.77),
+        ("cart", "", 0.70),
+        ("tip err", "", 0.63),
+        ("solver", "", 0.56),
+    ]
+    run_label_specs = [
+        ("avg solve", _fmt(summary["avg_ms"], ".1f", " ms"), 0.30),
+        ("p95 solve", _fmt(summary["p95_ms"], ".1f", " ms"), 0.25),
+        ("max solve", _fmt(summary["max_ms"], ".1f", " ms"), 0.20),
+        ("conv time", _fmt(summary["convergence_time_s"], ".2f", " s"), 0.15),
+        ("cart max", _fmt(summary["max_cart_excursion_m"], ".3f", " m"), 0.10),
+        ("peak force", _fmt(summary["peak_force_N"], ".1f", " N"), 0.05),
+        ("misses", _fmt(summary["missed_deadlines"], ".0f"), 0.01),
     ]
     stats_texts = []
-    for label, value, y_value in label_specs:
+    live_value_texts: Dict[str, Any] = {}
+    for label, value, y_value in live_label_specs:
         label_artist = stats_axis.text(0.07, y_value, label, ha="left", va="center", fontsize=8.6, color=color("muted"), zorder=2)
         value_artist = stats_axis.text(0.93, y_value, value, ha="right", va="center", fontsize=8.8, color=color("text"), fontweight=600, zorder=2)
+        live_value_texts[label] = value_artist
         stats_texts.extend([label_artist, value_artist])
+    for label, value, y_value in run_label_specs:
+        label_artist = stats_axis.text(0.07, y_value, label, ha="left", va="center", fontsize=8.4, color=color("muted"), zorder=2)
+        value_artist = stats_axis.text(0.93, y_value, value, ha="right", va="center", fontsize=8.6, color=color("text"), fontweight=600, zorder=2)
+        stats_texts.extend([label_artist, value_artist])
+
+    solver_bar_bg = Rectangle(
+        (0.07, 0.49), 0.86, 0.018,
+        transform=stats_axis.transAxes,
+        facecolor=color("grid"),
+        edgecolor="none",
+        zorder=2,
+    )
+    solver_bar_fill = Rectangle(
+        (0.07, 0.49), 0.0, 0.018,
+        transform=stats_axis.transAxes,
+        facecolor=color("blue"),
+        edgecolor="none",
+        zorder=3,
+    )
+    stats_axis.add_patch(solver_bar_bg)
+    stats_axis.add_patch(solver_bar_fill)
 
     artists = [
         cart,
@@ -382,18 +382,14 @@ def create_pendulum_panel(
         right_wheel,
         pivot_dot,
         trail,
-        info_card,
         solver_bar_bg,
         solver_bar_fill,
         phase_badge,
         progress_bg,
         progress_fill,
         stats_card,
-        time_text,
-        force_text,
-        pos_text,
-        tip_text,
-        solver_text,
+        live_header,
+        run_header,
         phase_text,
         *link_lines,
         *separators,
@@ -429,11 +425,11 @@ def create_pendulum_panel(
         "cart_height": cart_height,
         "wheel_offset_x": wheel_offset_x,
         "wheel_y": wheel_y,
-        "time_text": time_text,
-        "force_text": force_text,
-        "pos_text": pos_text,
-        "tip_text": tip_text,
-        "solver_text": solver_text,
+        "time_text": live_value_texts["time"],
+        "force_text": live_value_texts["control"],
+        "pos_text": live_value_texts["cart"],
+        "tip_text": live_value_texts["tip err"],
+        "solver_text": live_value_texts["solver"],
         "solver_bar_fill": solver_bar_fill,
         "phase_badge": phase_badge,
         "phase_text": phase_text,
@@ -489,17 +485,17 @@ def update_pendulum_panel(
     phase_label = str(panel["phase_labels"][state_index])
     phase_color = str(panel["phase_colors"][state_index])
 
-    panel["time_text"].set_text(f"t         {current_time:5.2f} s")
-    panel["force_text"].set_text(f"control  {_fmt(current_force, '+6.2f', ' N')}" if np.isfinite(current_force) else "control   \u2014")
-    panel["pos_text"].set_text(f"cart     {pos:+6.2f} m")
-    panel["tip_text"].set_text(f"tip err  {tip_error_deg:6.1f} deg")
+    panel["time_text"].set_text(f"{current_time:5.2f} s")
+    panel["force_text"].set_text(_fmt(current_force, "+6.2f", " N") if np.isfinite(current_force) else "\u2014")
+    panel["pos_text"].set_text(f"{pos:+6.2f} m")
+    panel["tip_text"].set_text(f"{tip_error_deg:6.1f} deg")
 
     deadline_ms = _s_to_ms(panel["params"].t_step)
     solve_ms = _s_to_ms(current_solve_time_s) if np.isfinite(current_solve_time_s) else float("nan")
     panel["solver_text"].set_text(
-        f"solver   {_fmt(solve_ms, '5.1f', ' ms')} / {deadline_ms:.0f} ms"
+        f"{_fmt(solve_ms, '5.1f', ' ms')} / {deadline_ms:.0f} ms"
         if np.isfinite(solve_ms) else
-        f"solver   \u2014 / {deadline_ms:.0f} ms"
+        f"\u2014 / {deadline_ms:.0f} ms"
     )
     ratio = solve_ms / deadline_ms if np.isfinite(solve_ms) and deadline_ms > 0.0 else 0.0
     fill_ratio = float(np.clip(ratio, 0.0, 1.0))
