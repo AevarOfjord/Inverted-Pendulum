@@ -3,23 +3,23 @@
 Nonlinear Model Predictive Control (NMPC) for swing-up and balance of 1 to 8 linked inverted pendulums on a cart. Built with CasADi for symbolic Lagrangian dynamics, acados for real-time NMPC solvers, and a native C++ runtime for the closed-loop control path.
 
 <p align="center">
-  <img src="data/7%20Pendulums/nonfeasible/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
+  <img src="data/7%20Pendulums/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
 </p>
 
 ## Gallery
 
 <table>
 <tr>
-<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/feasible/single_inverted_pendulum.gif" alt="1-link swing-up" width="200"></td>
-<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/feasible/double_inverted_pendulum.gif" alt="2-link swing-up" width="200"></td>
-<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/feasible/triple_inverted_pendulum.gif" alt="3-link swing-up" width="200"></td>
-<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/feasible/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="200"></td>
+<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/single_inverted_pendulum.gif" alt="1-link swing-up" width="200"></td>
+<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/double_inverted_pendulum.gif" alt="2-link swing-up" width="200"></td>
+<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/triple_inverted_pendulum.gif" alt="3-link swing-up" width="200"></td>
+<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="200"></td>
 </tr>
 <tr>
-<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/nonfeasible/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="200"></td>
-<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/nonfeasible/sextuple_inverted_pendulum.gif" alt="6-link swing-up" width="200"></td>
-<td align="center"><strong>7 Links</strong><br><img src="data/7%20Pendulums/nonfeasible/septuple_inverted_pendulum.gif" alt="7-link swing-up" width="200"></td>
-<td align="center"><strong>3D View</strong><br><img src="data/3%20Pendulums/feasible/triple_inverted_pendulum_3d.gif" alt="3-link 3D perspective" width="200"></td>
+<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="200"></td>
+<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/sextuple_inverted_pendulum.gif" alt="6-link swing-up" width="200"></td>
+<td align="center"><strong>7 Links</strong><br><img src="data/7%20Pendulums/septuple_inverted_pendulum.gif" alt="7-link swing-up" width="200"></td>
+<td align="center"><strong>3D View</strong><br><img src="data/3%20Pendulums/triple_inverted_pendulum_3d.gif" alt="3-link 3D perspective" width="200"></td>
 </tr>
 </table>
 
@@ -118,9 +118,13 @@ Links 1–7 converge from a hanging start to sustained upright balance:
 <!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 70 ms | 15 | 1.05 | 4.130 | 0.286 | 0.378 | 2.898 | 0.757 | 50.0 | 0.000 |
-| 2 | SQP_RTI | 50 ms | 15 | 0.75 | 1.700 | 0.376 | 0.680 | 1.390 | 0.432 | 43.3 | 0.024 |
-| 3 | SQP_RTI | 30 ms | 35 | 1.05 | 2.070 | 0.885 | 1.389 | 2.718 | 1.108 | 37.0 | 0.143 |
+| 1 | SQP_RTI | 100 ms | 15 | 1.50 | 2.700 | 0.494 | 0.853 | 7.311 | 0.800 | 30.0 | 0.150 |
+| 2 | SQP_RTI | 50 ms | 30 | 1.50 | 2.550 | 1.158 | 2.020 | 7.647 | 0.645 | 40.0 | 0.160 |
+| 3 | SQP_RTI | 50 ms | 30 | 1.50 | 2.350 | 1.885 | 3.325 | 7.105 | 0.639 | 45.5 | 0.143 |
+| 4 | SQP | 50 ms | 20 | 1.00 | 2.250 | 6.505 | 23.108 | 33.506 | 1.070 | 60.5 | 0.137 |
+| 5 | SQP | 60 ms | 30 | 1.80 | 3.480 | 54.488 | 81.652 | 90.557 | 1.600 | 68.7 | 0.300 |
+| 6 | SQP | 60 ms | 40 | 2.40 | 3.360 | 580.139 | 1142.913 | 1456.867 | 1.741 | 85.6 | 0.200 |
+| 7 | SQP | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
 <!-- WINNERS_TABLE_FEASIBLE_END -->
 
 ### Sweep Winners: Best Quality
@@ -130,10 +134,13 @@ These winners ignore the real-time deadline for 4-8 links and show the best cont
 <!-- WINNERS_TABLE_QUALITY_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 70 ms | 15 | 1.05 | 4.130 | 0.688 | 0.921 | 6.938 | 0.757 | 50.0 | 0.021 |
-| 2 | SQP_RTI | 50 ms | 15 | 0.75 | 1.700 | 0.347 | 0.449 | 5.984 | 0.432 | 43.3 | 0.065 |
-| 3 | SQP_RTI | 30 ms | 35 | 1.05 | 2.070 | 0.856 | 1.215 | 2.225 | 1.108 | 37.0 | 0.107 |
-| 4 | SQP | 30 ms | 40 | 1.20 | 2.190 | 14.338 | 49.972 | 101.639 | 1.187 | 36.5 | 0.127 |
+| 1 | SQP_RTI | 100 ms | 15 | 1.50 | 2.700 | 0.494 | 0.853 | 7.311 | 0.800 | 30.0 | 0.150 |
+| 2 | SQP_RTI | 50 ms | 30 | 1.50 | 2.550 | 1.158 | 2.020 | 7.647 | 0.645 | 40.0 | 0.160 |
+| 3 | SQP_RTI | 50 ms | 30 | 1.50 | 2.350 | 1.885 | 3.325 | 7.105 | 0.639 | 45.5 | 0.143 |
+| 4 | SQP | 50 ms | 20 | 1.00 | 2.250 | 6.505 | 23.108 | 33.506 | 1.070 | 60.5 | 0.137 |
+| 5 | SQP | 60 ms | 30 | 1.80 | 3.480 | 54.488 | 81.652 | 90.557 | 1.600 | 68.7 | 0.300 |
+| 6 | SQP | 60 ms | 40 | 2.40 | 3.360 | 580.139 | 1142.913 | 1456.867 | 1.741 | 85.6 | 0.200 |
+| 7 | SQP | 60 ms | 35 | 2.10 | 3.660 | 577.823 | 1276.732 | 3333.462 | 1.809 | 71.6 | 0.300 |
 <!-- WINNERS_TABLE_QUALITY_END -->
 
 **Real-time budget**: deployable rows must have zero missed deadlines, which is equivalent to keeping every solve under the control interval. P95 Solve remains a diagnostic summary, not the feasibility gate.

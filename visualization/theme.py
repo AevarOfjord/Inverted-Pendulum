@@ -3,11 +3,9 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Dict, Literal, Union
+from typing import Dict, Literal
 
 import matplotlib.pyplot as plt
-from matplotlib import animation
 from matplotlib.ticker import FuncFormatter
 
 PALETTE: Dict[str, str] = {
@@ -233,44 +231,4 @@ def format_milliseconds(value: float, decimals: int = 1) -> str:
 def format_formatter(decimals: int = 1, suffix: str = "") -> FuncFormatter:
     """Return a compact number formatter for axes."""
     return FuncFormatter(lambda value, _pos: f"{value:.{decimals}f}{suffix}")
-
-
-# ── GIF overlay style constants ───────────────────────────────────────────────
-
-GIF_TEXT_FONTSIZE: int = 11
-
-GIF_INFO_BOX: Dict[str, object] = {
-    "boxstyle": "round,pad=0.35",
-    "facecolor": PALETTE["panel"],
-    "edgecolor": "none",
-    "alpha": 0.92,
-}
-
-
-# ── Unified save helpers ──────────────────────────────────────────────────────
-
-def save_figure(
-    figure: plt.Figure,
-    path: Union[str, Path],
-    *,
-    dpi: int = 180,
-) -> None:
-    """Save a figure with consistent dpi, bbox, and background."""
-    figure.savefig(
-        str(path),
-        dpi=dpi,
-        bbox_inches="tight",
-        facecolor=figure.get_facecolor(),
-    )
-
-
-def save_animation(
-    anim: animation.FuncAnimation,
-    path: Union[str, Path],
-    *,
-    fps: int,
-    dpi: int = 100,
-) -> None:
-    """Save an animation with consistent PillowWriter settings."""
-    anim.save(str(path), writer=animation.PillowWriter(fps=fps), dpi=dpi)
 

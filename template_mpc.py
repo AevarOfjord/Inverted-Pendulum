@@ -309,27 +309,6 @@ def _sanitize_generated_makefile(export_directory: Path) -> None:
         makefile_path.write_text(sanitized_text)
 
 
-def _sanitize_generated_solver_stubs(export_directory: Path, model_name: str) -> None:
-    """Fix generated acados stubs that return no value in int functions."""
-    solver_c_path = export_directory / f"acados_solver_{model_name}.c"
-    if not solver_c_path.exists():
-        return
-
-    original_text = solver_c_path.read_text()
-    target = (
-        f'printf("p_global is not defined, {model_name}_acados_set_p_global_and_precompute_dependencies does nothing.\\n");\n'
-        "}\n"
-    )
-    replacement = (
-        f'printf("p_global is not defined, {model_name}_acados_set_p_global_and_precompute_dependencies does nothing.\\n");\n'
-        "    return 0;\n"
-        "}\n"
-    )
-    sanitized_text = original_text.replace(target, replacement)
-    if sanitized_text != original_text:
-        solver_c_path.write_text(sanitized_text)
-
-
 def _build_runtime_config(params: SimulationParams, profile: Dict[str, Any]) -> Dict[str, Any]:
     """Create a small manifest for the native C++ runtime."""
     n_links = params.n_links
@@ -532,7 +511,6 @@ def template_mpc(
     if rebuild_solver:
         AcadosOcpSolver.generate(ocp, json_file=json_file)
         _sanitize_generated_makefile(export_directory)
-        _sanitize_generated_solver_stubs(export_directory, model.name)
         AcadosOcpSolver.build(str(export_directory), verbose=verbose)
 
     solver = AcadosOcpSolver(
