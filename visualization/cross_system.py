@@ -48,7 +48,7 @@ def plot_cross_system_comparison(
 
     Layout: config table strip (top) + 5 metric panels (2 rows).
     Canonical 10: interval, horizon, horizon_time, convergence_time,
-                  avg_solve, p95_solve, max_solve, cart_max, force_max, score.
+                  avg_solve, p95_solve, max_solve, cart_max, accel_max, score.
     """
     metrics = _load_all_metrics(data_dir, max_links)
     if len(metrics) < 2:
@@ -69,7 +69,7 @@ def plot_cross_system_comparison(
     p95_solve = [m["timing_metrics"]["p95_ms"] for m in metrics]
     max_solve = [m["timing_metrics"]["max_ms"] for m in metrics]
     cart_max = [m["trajectory_metrics"]["max_cart_excursion_m"] for m in metrics]
-    force_max = [m["control_metrics"]["peak_force_N"] for m in metrics]
+    accel_max = [m["control_metrics"]["peak_cart_accel_m_s2"] for m in metrics]
     # Score isn't in run_metrics.json — compute from convergence + solve
     # Use a placeholder normalized score for display
     scores = []
@@ -175,15 +175,15 @@ def plot_cross_system_comparison(
     ax.set_ylim(0, max(cart_max) * 1.2)
     style_axis(ax)
 
-    # Panel 4: Max Force [N]
+    # Panel 4: Max Acceleration [m/s^2]
     ax = fig.add_subplot(gs[1, 0])
-    ax.bar(x, force_max, width=bar_w, color=colors, alpha=0.85, zorder=3)
-    for i, (xi, v) in enumerate(zip(x, force_max)):
-        ax.text(xi, v + 0.5, f"{v:.0f}", ha="center", va="bottom", fontsize=8, color=color("muted"))
-    ax.set_title("Max Force [N]")
+    ax.bar(x, accel_max, width=bar_w, color=colors, alpha=0.85, zorder=3)
+    for i, (xi, v) in enumerate(zip(x, accel_max)):
+        ax.text(xi, v + 0.2, f"{v:.1f}", ha="center", va="bottom", fontsize=8, color=color("muted"))
+    ax.set_title("Max Acceleration [m/s^2]")
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
-    ax.set_ylim(0, max(force_max) * 1.15)
+    ax.set_ylim(0, max(accel_max) * 1.15)
     style_axis(ax)
 
     # Panel 5: Score (convergence_time + p95_solve/1000)

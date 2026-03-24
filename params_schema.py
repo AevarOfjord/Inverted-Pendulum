@@ -56,7 +56,7 @@ class SimulationConfig(Mapping[str, Any]):
     w_angular_velocity_terminal: float
     w_cart_position_terminal: float
     w_cart_velocity_terminal: float
-    force_limit: float
+    cart_acceleration_limit: float
     angular_velocity_limit: float
     mass_matrix_regularization: float
 
