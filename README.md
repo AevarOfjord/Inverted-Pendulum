@@ -57,7 +57,7 @@ make full3             # sweep + score + update defaults + run
 
 ### Dynamics
 
-Full nonlinear Lagrangian mechanics for an N-link pendulum on a cart. The equations of motion are derived symbolically with CasADi and compiled into efficient C code by acados. Joint and cart damping are included. The plant simulator runs at a **1 kHz physics rate** (1 ms timestep), decoupled from the MPC control interval, with zero-order hold on the commanded cart acceleration between updates.
+Full nonlinear Lagrangian mechanics for an N-link pendulum on a cart. The equations of motion are derived symbolically with CasADi and compiled into efficient C code by acados. Joint and cart damping are included. The plant simulator runs at a **1 kHz physics rate** (1 ms timestep), decoupled from the MPC control interval, with zero-order hold on the commanded force between updates.
 
 ### Physical Setup
 
@@ -82,7 +82,7 @@ Full nonlinear Lagrangian mechanics for an N-link pendulum on a cart. The equati
 | 7 | 0.25 | 0.25 |
 | 8 | 0.25 | 0.25 |
 
-Each system uses links 1 through N. For example, the 3-link pendulum has a total chain length of 0.75 m and total link mass of 0.75 kg. Track half-lengths scale with link count (±0.8 m for 1-link up to ±2.0 m for 7-link). The 8-link system uses a simulation-only track of ±20 m and a higher acceleration limit for stress testing.
+Each system uses links 1 through N. For example, the 3-link pendulum has a total chain length of 0.75 m and total link mass of 0.75 kg. Track half-lengths scale with link count (±0.8 m for 1-link up to ±2.0 m for 7-link). The 8-link system uses a simulation-only track of ±20 m and a force limit of 200 N.
 
 ### Control
 
@@ -116,7 +116,7 @@ Winners are ranked by hard feasibility gates (successful run, convergence, at le
 Links 1–7 converge from a hanging start to sustained upright balance:
 
 <!-- WINNERS_TABLE_FEASIBLE_START -->
-| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Accel Max [m/s^2] | Score |
+| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | SQP_RTI | 100 ms | 15 | 1.50 | 2.700 | 0.494 | 0.853 | 7.311 | 0.800 | 30.0 | 0.150 |
 | 2 | SQP_RTI | 50 ms | 30 | 1.50 | 2.550 | 1.158 | 2.020 | 7.647 | 0.645 | 40.0 | 0.160 |
@@ -132,7 +132,7 @@ Links 1–7 converge from a hanging start to sustained upright balance:
 These winners ignore the real-time deadline for 4-8 links and show the best control-quality configuration when the solver is allowed to run to convergence.
 
 <!-- WINNERS_TABLE_QUALITY_START -->
-| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Accel Max [m/s^2] | Score |
+| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | SQP_RTI | 100 ms | 15 | 1.50 | 2.700 | 0.494 | 0.853 | 7.311 | 0.800 | 30.0 | 0.150 |
 | 2 | SQP_RTI | 50 ms | 30 | 1.50 | 2.550 | 1.158 | 2.020 | 7.647 | 0.645 | 40.0 | 0.160 |

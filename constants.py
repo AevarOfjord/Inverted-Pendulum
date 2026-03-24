@@ -15,9 +15,8 @@ CONVERGENCE_CART_POSITION_THRESHOLD_M: float = 0.10
 
 # ── Physics simulation fidelity ────────────────────────────────────────────
 # Fixed plant integration timestep.  The MPC control interval (t_step) is a
-# multiple of this.  Between control updates the last commanded cart
-# acceleration is held constant (zero-order hold), matching the stage-limited
-# actuator abstraction.
+# multiple of this.  Between control updates the last commanded force is held
+# constant (zero-order hold), matching real actuator behavior.
 PHYSICS_DT_S: float = 0.001  # 1 ms → 1 kHz physics rate
 
 # Minimum balance fraction for a sweep config to be considered viable.
@@ -48,7 +47,7 @@ DEADLINE_SAFETY_MARGIN_S: float = 0.002  # 2 ms
 # solver enforces (0.8 m for 1-link, scaling up per link count).  Scoring uses
 # the per-run `cart_position_limit` (falling back to this constant for legacy
 # CSVs that pre-date the per-link field).
-TRACK_HALF_LENGTH_M: float = 1.5
+TRACK_HALF_LENGTH_M: float = 1.0
 
 # ── Sweep runtime constants ──────────────────────────────────────────────────
 # These govern the sweep orchestration logic in sweep.py.  Centralised here so

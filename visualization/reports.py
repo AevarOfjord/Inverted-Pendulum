@@ -163,8 +163,7 @@ def save_run_report_artifacts(
         "",
         "## Control and State Usage",
         "",
-        f"- Peak / RMS acceleration: {_format_markdown_value(control_metrics.get('peak_cart_accel_m_s2'), 3)} / {_format_markdown_value(control_metrics.get('rms_cart_accel_m_s2'), 3)} m/s^2",
-        f"- Peak / RMS derived force: {_format_markdown_value(control_metrics.get('peak_derived_force_N'), 3)} / {_format_markdown_value(control_metrics.get('rms_derived_force_N'), 3)} N",
+        f"- Peak / RMS force: {_format_markdown_value(control_metrics.get('peak_force_N'), 3)} / {_format_markdown_value(control_metrics.get('rms_force_N'), 3)} N",
         f"- Cart max displacement: {_format_markdown_value(trajectory_metrics.get('max_cart_excursion_m'), 4)} m",
         f"- Final max wrapped angle: {_format_markdown_value(final_metrics.get('max_wrapped_angle_rad'), 4)} rad",
         f"- Final max angular rate: {_format_markdown_value(final_metrics.get('max_angular_rate_rad_s'), 4)} rad/s",
@@ -239,8 +238,7 @@ def save_control_interval_sweep_summary_markdown(
             f"- Convergence time: {_format_markdown_value(recommended_row.get('convergence_time_s'), 3)} s",
             f"- Avg / P95 / Max solve: {_format_markdown_value(recommended_row.get('avg_solve_ms'), 3)} / {_format_markdown_value(recommended_row.get('p95_solve_ms'), 3)} / {_format_markdown_value(recommended_row.get('max_solve_ms'), 3)} ms",
             f"- Cart max displacement: {_format_markdown_value(recommended_row.get('max_cart_excursion_m'), 3)} m",
-            f"- Max acceleration: {_format_markdown_value(recommended_row.get('peak_cart_accel_m_s2'), 2)} m/s^2",
-            f"- Peak derived force: {_format_markdown_value(recommended_row.get('peak_derived_force_N'), 1)} N",
+            f"- Max force: {_format_markdown_value(recommended_row.get('peak_force_N'), 1)} N",
         ])
 
     lines.extend(["", "## Why This Won", ""])
@@ -277,7 +275,7 @@ def save_control_interval_sweep_summary_markdown(
             "",
             "## Top Alternatives",
             "",
-            "| Rank | Candidate | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Accel Max [m/s^2] |",
+            "| Rank | Candidate | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] |",
             "| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
         ])
         for row in top_scored_rows[:8]:
@@ -292,7 +290,7 @@ def save_control_interval_sweep_summary_markdown(
                     _format_markdown_value(row.get("p95_solve_ms"), 3),
                     _format_markdown_value(row.get("max_solve_ms"), 3),
                     _format_markdown_value(row.get("max_cart_excursion_m"), 3),
-                    _format_markdown_value(row.get("peak_cart_accel_m_s2"), 2),
+                    _format_markdown_value(row.get("peak_force_N"), 1),
                 ]) + " |"
             )
 
@@ -332,7 +330,7 @@ def save_control_interval_sweep_summary_markdown(
         "",
         "## Full Results",
         "",
-        "| Interval [ms] | Horizon | Horizon [s] | Status | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Accel Max [m/s^2] | Failure Category | Error |",
+        "| Interval [ms] | Horizon | Horizon [s] | Status | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Failure Category | Error |",
         "| ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |",
     ])
     sorted_rows = sorted(rows, key=lambda row: (_int(row.get("control_interval_ms")), _int(row.get("horizon"))))
@@ -353,7 +351,7 @@ def save_control_interval_sweep_summary_markdown(
                 _format_markdown_value(row.get("p95_solve_ms"), 3),
                 _format_markdown_value(row.get("max_solve_ms"), 3),
                 _format_markdown_value(row.get("max_cart_excursion_m"), 3),
-                _format_markdown_value(row.get("peak_cart_accel_m_s2"), 2),
+                _format_markdown_value(row.get("peak_force_N"), 1),
                 str(row.get("failure_category", "none")),
                 str(row.get("error_message") or "-"),
             ]) + " |"

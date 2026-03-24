@@ -357,9 +357,9 @@ def plot_top3_metrics_vs_horizon(
             "formatter": lambda value: f"{value:.3f} m",
         },
         {
-            "title": "Accel Max [m/s^2]",
-            "value": lambda row: _float(row.get("peak_cart_accel_m_s2")),
-            "formatter": lambda value: f"{value:.2f} m/s^2",
+            "title": "Force Max [N]",
+            "value": lambda row: _float(row.get("peak_force_N")),
+            "formatter": lambda value: f"{value:.1f} N",
         },
     ]
     axes_flat = axes.flatten()
@@ -485,8 +485,7 @@ def plot_top3_summary(
             f"p95 solve: {_float(recommended_row.get('p95_solve_ms')):.1f} ms",
             f"max solve: {_float(recommended_row.get('max_solve_ms')):.1f} ms",
             f"cart max: {_float(recommended_row.get('max_cart_excursion_m')):.3f} m",
-            f"accel max: {_float(recommended_row.get('peak_cart_accel_m_s2')):.2f} m/s^2",
-            f"peak force: {_float(recommended_row.get('peak_derived_force_N')):.1f} N",
+            f"force max: {_float(recommended_row.get('peak_force_N')):.1f} N",
             f"score: {_float(recommended_row.get('score')):.3f}",
         ]),
         fontsize=10.5,
@@ -700,7 +699,7 @@ def save_top_control_interval_gif(
                 panel,
                 state_index,
                 sim_time=float(time_grid[state_index]),
-                cart_acceleration=float(clip["inputs"][state_index]) if state_index < clip["inputs"].size else None,
+                force=float(clip["inputs"][state_index]) if state_index < clip["inputs"].size else None,
                 solve_time_s=float(clip["solve_times"][state_index]) if state_index < clip["solve_times"].size else None,
             )
             artists.extend(panel_artists(panel))
@@ -834,7 +833,7 @@ def save_comparison_gif(
                 panel,
                 idx,
                 sim_time=float(clip["time_grid"][idx]),
-                cart_acceleration=float(clip["inputs"][idx]) if idx < clip["inputs"].size else None,
+                force=float(clip["inputs"][idx]) if idx < clip["inputs"].size else None,
                 solve_time_s=float(clip["solve_times"][idx]) if idx < clip["solve_times"].size else None,
             )
             artists.extend(panel_artists(panel))

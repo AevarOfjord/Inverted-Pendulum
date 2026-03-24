@@ -226,14 +226,14 @@ def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
     n_links = params.n_links
     profile = _solver_profile(n_links, t_step_s=params.t_step)
     return {
-        "cache_version": 17,
+        "cache_version": 16,
         "n_links": n_links,
         "t_step": params.t_step,
         "n_horizon": params.n_horizon,
         "link_masses": np.asarray(params.link_masses, dtype=float).tolist(),
         "link_lengths": np.asarray(params.link_lengths, dtype=float).tolist(),
         "joint_damping": np.asarray(params.joint_damping, dtype=float).tolist(),
-        "cart_acceleration_limit": params.cart_acceleration_limit,
+        "force_limit": params.force_limit,
         "cart_position_limit": params.cart_position_limit,
         "cart_velocity_limit": params.cart_velocity_limit,
         "angular_velocity_limit": params.angular_velocity_limit,
@@ -333,19 +333,10 @@ def _build_runtime_config(params: SimulationParams, profile: Dict[str, Any]) -> 
         "max_swingup_time_s": params.max_swingup_time_s,
         "balance_hold_time_s": params.balance_hold_time_s,
         "physics_dt": float(PHYSICS_DT_S),
-        "m_cart": params.m_cart,
-        "cart_damping": params.cart_damping,
-        "cart_acceleration_limit": params.cart_acceleration_limit,
+        "force_limit": params.force_limit,
         "cart_position_limit": params.cart_position_limit,
         "cart_velocity_limit": params.cart_velocity_limit,
         "angular_velocity_limit": params.angular_velocity_limit,
-        "link_masses": np.asarray(params.link_masses, dtype=float).tolist(),
-        "link_lengths": np.asarray(params.link_lengths, dtype=float).tolist(),
-        "joint_damping": np.asarray(params.joint_damping, dtype=float).tolist(),
-        "com_positions": np.asarray(params.com_positions, dtype=float).tolist(),
-        "link_inertias": np.asarray(params.link_inertias, dtype=float).tolist(),
-        "g": params.g,
-        "mass_matrix_regularization": params.mass_matrix_regularization,
         "system_label": params.system_label,
         "gif_filename": params.gif_filename,
         "output_folder_name": folder_name,
@@ -437,8 +428,8 @@ def template_mpc(
     ocp.cost.yref = np.zeros(stage_residual_size)
     ocp.cost.yref_e = np.zeros(terminal_residual_size)
 
-    ocp.constraints.lbu = np.array([-params.cart_acceleration_limit], dtype=float)
-    ocp.constraints.ubu = np.array([params.cart_acceleration_limit], dtype=float)
+    ocp.constraints.lbu = np.array([-params.force_limit], dtype=float)
+    ocp.constraints.ubu = np.array([params.force_limit], dtype=float)
     ocp.constraints.idxbu = np.array([0], dtype=int)
 
     lower_state_bounds = np.array(
