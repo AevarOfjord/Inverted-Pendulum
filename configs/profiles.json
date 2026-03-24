@@ -4,16 +4,16 @@
     "t_step": 0.07
   },
   "2": {
-    "n_horizon": 10,
+    "n_horizon": 20,
     "t_step": 0.07
   },
   "3": {
-    "n_horizon": 25,
-    "t_step": 0.04
+    "n_horizon": 30,
+    "t_step": 0.03
   },
   "4": {
-    "n_horizon": 10,
-    "t_step": 0.09
+    "n_horizon": 20,
+    "t_step": 0.05
   },
   "5": {
     "n_horizon": 25,

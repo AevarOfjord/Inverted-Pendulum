@@ -4,3 +4,4 @@ pillow>=10.0
 casadi>=3.6
 tomli>=2.0; python_version < "3.11"
 future-fstrings>=1.2
+cma>=4.0
