@@ -12,6 +12,7 @@ from matplotlib.patches import FancyBboxPatch, Rectangle
 
 from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
+    CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
     FIG_SIZE_ANIMATION,
     FIG_SIZE_ANIMATION_3D,
@@ -169,26 +170,33 @@ def plot_closed_loop_results(
     axes[1].legend(loc="upper right", ncol=min(4, n_links))
 
     # Cart position
+    axes[2].fill_between(
+        time_grid,
+        -CONVERGENCE_CART_POSITION_THRESHOLD_M,
+        CONVERGENCE_CART_POSITION_THRESHOLD_M,
+        color=color("recommended"),
+        alpha=0.14,
+    )
     axes[2].plot(time_grid, cart_position, color=color("indigo"), label="cart position")
     axes[2].axhline(params.cart_position_limit, color=color("critical"), linestyle="--", linewidth=1.0)
     axes[2].axhline(-params.cart_position_limit, color=color("critical"), linestyle="--", linewidth=1.0)
-    axes[2].set_title("Cart Position and Track Limits", loc="left")
+    axes[2].set_title("Cart Position and Margin", loc="left")
     axes[2].set_ylabel("cart [m]")
     axes[2].legend(loc="upper right")
 
-    # Acceleration usage
+    # Force usage
     axes[3].fill_between(
         force_time,
-        -params.cart_acceleration_limit,
-        params.cart_acceleration_limit,
+        -params.force_limit,
+        params.force_limit,
         color=color("warning"),
         alpha=0.10,
     )
-    axes[3].step(force_time, inputs, where="post", color=color("orange"), label="cart acceleration")
-    axes[3].axhline(params.cart_acceleration_limit, color=color("threshold"), linestyle="--", linewidth=1.0)
-    axes[3].axhline(-params.cart_acceleration_limit, color=color("threshold"), linestyle="--", linewidth=1.0)
-    axes[3].set_title("Acceleration and Actuation Headroom", loc="left")
-    axes[3].set_ylabel("accel [m/s^2]")
+    axes[3].step(force_time, inputs, where="post", color=color("orange"), label="control force")
+    axes[3].axhline(params.force_limit, color=color("threshold"), linestyle="--", linewidth=1.0)
+    axes[3].axhline(-params.force_limit, color=color("threshold"), linestyle="--", linewidth=1.0)
+    axes[3].set_title("Force and Actuation Headroom", loc="left")
+    axes[3].set_ylabel("force [N]")
     axes[3].legend(loc="upper right")
 
     # Energy / energy error
@@ -432,8 +440,7 @@ def animate_closed_loop_3d(
     max_ms = float(summary.get("max_ms", np.max(solve_ms_arr) if solve_ms_arr.size else float("nan")))
     conv_time = float(summary.get("convergence_time_s", float("nan")))
     cart_max = float(summary.get("max_cart_excursion_m", float("nan")))
-    peak_accel = float(summary.get("peak_cart_accel_m_s2", float("nan")))
-    peak_force = float(summary.get("peak_derived_force_N", float("nan")))
+    peak_force = float(summary.get("peak_force_N", float("nan")))
     missed_deadlines = float(summary.get("missed_deadlines", float("nan")))
 
     tip_error_deg = np.zeros(states.shape[0], dtype=float)
@@ -448,6 +455,7 @@ def animate_closed_loop_3d(
         is_balanced = bool(
             max_abs_wrapped <= CONVERGENCE_ANGLE_THRESHOLD_RAD
             and np.max(np.abs(dtheta_i)) <= CONVERGENCE_RATE_THRESHOLD_RAD_S
+            and abs(pos_i) <= CONVERGENCE_CART_POSITION_THRESHOLD_M
         )
         balance_streak = balance_streak + 1 if is_balanced else 0
         if balance_streak >= hold_steps:
@@ -616,7 +624,7 @@ def animate_closed_loop_3d(
 
     live_rows = {
         "time": 0.84,
-        "accel": 0.77,
+        "control": 0.77,
         "cart": 0.70,
         "tip err": 0.63,
         "solver": 0.56,
@@ -626,12 +634,12 @@ def animate_closed_loop_3d(
         ("p95 solve", f"{p95_ms:.1f} ms" if np.isfinite(p95_ms) else "\u2014", 0.25),
         ("max solve", f"{max_ms:.1f} ms" if np.isfinite(max_ms) else "\u2014", 0.19),
         ("conv time", f"{conv_time:.2f} s" if np.isfinite(conv_time) else "\u2014", 0.13),
-        ("cart max", f"{cart_max:.3f} m" if np.isfinite(cart_max) else "\u2014", 0.11),
-        ("peak accel", f"{peak_accel:.2f} m/s^2" if np.isfinite(peak_accel) else "\u2014", 0.06),
+        ("cart max", f"{cart_max:.3f} m" if np.isfinite(cart_max) else "\u2014", 0.07),
         ("peak force", f"{peak_force:.1f} N" if np.isfinite(peak_force) else "\u2014", 0.01),
     ]
     if np.isfinite(missed_deadlines):
-        run_rows.append(("misses", f"{missed_deadlines:.0f}", 0.16))
+        run_rows[-1] = ("peak force", f"{peak_force:.1f} N" if np.isfinite(peak_force) else "\u2014", 0.04)
+        run_rows.append(("misses", f"{missed_deadlines:.0f}", 0.01))
 
     live_value_texts: Dict[str, Any] = {}
     static_texts: List[Any] = [hud_card, title_text, live_header, run_header, sep_top, sep_mid]
@@ -733,10 +741,10 @@ def animate_closed_loop_3d(
             joint_polys[i].set_verts(_joint_cube(pts_3d[i, 0], pts_3d[i, 2], joint_size))
 
         t = frame * params.t_step
-        a_val = inputs[min(frame, inputs.size - 1)] if inputs.size else 0.0
+        f_val = inputs[min(frame, inputs.size - 1)] if inputs.size else 0.0
         solve_ms = _s_to_ms(solve_times[frame]) if solve_times is not None and frame < len(solve_times) else float("nan")
         live_value_texts["time"].set_text(f"{t:5.2f} s")
-        live_value_texts["accel"].set_text(f"{a_val:+5.2f} m/s^2")
+        live_value_texts["control"].set_text(f"{f_val:+5.1f} N")
         live_value_texts["cart"].set_text(f"{pos:+5.2f} m")
         live_value_texts["tip err"].set_text(f"{tip_error_deg[frame]:5.1f} deg")
         deadline_ms = _s_to_ms(params.t_step)
@@ -862,8 +870,7 @@ def save_visual_outputs(
     if trajectory_metrics:
         _run_metrics["max_cart_excursion_m"] = trajectory_metrics.get("max_cart_excursion_m")
     if control_metrics:
-        _run_metrics["peak_cart_accel_m_s2"] = control_metrics.get("peak_cart_accel_m_s2")
-        _run_metrics["peak_derived_force_N"] = control_metrics.get("peak_derived_force_N")
+        _run_metrics["peak_force_N"] = control_metrics.get("peak_force_N")
     animation_object = animate_closed_loop(
         states, inputs, params,
         solve_times=solve_times,

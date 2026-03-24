@@ -124,9 +124,9 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "n_horizon": 5,
             "t_step": 0.10,
             "max_swingup_time_s": 7.0,
-            "cart_acceleration_limit": 20.0,
-            "cart_position_limit": 1.5,
-            "cart_velocity_limit": 10.0,
+            "force_limit": 80.0,
+            "cart_position_limit": 0.8,
+            "cart_velocity_limit": 6.0,
             "angular_velocity_limit": 12.0,
             "w_energy_stage": 12.0,
             "include_energy_stage_residual": True,
@@ -150,9 +150,9 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "n_horizon": 20,
             "t_step": 0.07,
             "max_swingup_time_s": 7.0,
-            "cart_acceleration_limit": 20.0,
-            "cart_position_limit": 1.5,
-            "cart_velocity_limit": 10.0,
+            "force_limit": 80.0,
+            "cart_position_limit": 1.0,
+            "cart_velocity_limit": 7.0,
             "angular_velocity_limit": 15.0,
             "w_energy_stage": 16.0,
             "include_energy_stage_residual": True,
@@ -176,9 +176,9 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "n_horizon": 30,
             "t_step": 0.05,
             "max_swingup_time_s": 7.0,
-            "cart_acceleration_limit": 20.0,
-            "cart_position_limit": 1.5,
-            "cart_velocity_limit": 10.0,
+            "force_limit": 80.0,
+            "cart_position_limit": 1.2,
+            "cart_velocity_limit": 8.0,
             "angular_velocity_limit": 20.0,
             "w_energy_stage": 20.0,
             "include_energy_stage_residual": True,
@@ -202,9 +202,9 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "n_horizon": 10,
             "t_step": 0.10,
             "max_swingup_time_s": 7.0,
-            "cart_acceleration_limit": 20.0,
-            "cart_position_limit": 1.5,
-            "cart_velocity_limit": 10.0,
+            "force_limit": 80.0,
+            "cart_position_limit": 1.4,
+            "cart_velocity_limit": 9.0,
             "angular_velocity_limit": 24.0,
             "w_energy_stage": 24.0,
             "include_energy_stage_residual": True,
@@ -228,8 +228,8 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "n_horizon": 25,
             "t_step": 0.07,
             "max_swingup_time_s": 7.0,
-            "cart_acceleration_limit": 20.0,
-            "cart_position_limit": 1.5,
+            "force_limit": 80.0,
+            "cart_position_limit": 1.6,
             "cart_velocity_limit": 10.0,
             "angular_velocity_limit": 28.0,
             "w_energy_stage": 28.0,
@@ -254,9 +254,9 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "n_horizon": 25,
             "t_step": 0.07,
             "max_swingup_time_s": 7.0,
-            "cart_acceleration_limit": 20.0,
-            "cart_position_limit": 1.5,
-            "cart_velocity_limit": 10.0,
+            "force_limit": 80.0,
+            "cart_position_limit": 1.8,
+            "cart_velocity_limit": 11.0,
             "angular_velocity_limit": 32.0,
             "w_energy_stage": 32.0,
             "include_energy_stage_residual": True,
@@ -283,9 +283,9 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "n_horizon": 25,
             "t_step": 0.08,
             "max_swingup_time_s": 7.0,
-            "cart_acceleration_limit": 20.0,
-            "cart_position_limit": 1.5,
-            "cart_velocity_limit": 10.0,
+            "force_limit": 80.0,
+            "cart_position_limit": 2.0,
+            "cart_velocity_limit": 12.0,
             "angular_velocity_limit": 36.0,
             "w_energy_stage": 36.0,
             "include_energy_stage_residual": True,
@@ -312,9 +312,9 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
             "n_horizon": 25,
             "t_step": 0.07,
             "max_swingup_time_s": 7.0,
-            "cart_acceleration_limit": 20.0,
-            "cart_position_limit": 1.5,
-            "cart_velocity_limit": 10.0,
+            "force_limit": 200.0,
+            "cart_position_limit": 20.0,
+            "cart_velocity_limit": 13.0,
             "angular_velocity_limit": 40.0,
             "w_energy_stage": 40.0,
             "include_energy_stage_residual": True,
@@ -353,7 +353,6 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
                 "t_step",
                 "sim_method_num_stages",
                 "sim_method_num_steps",
-                "cart_acceleration_limit",
                 "w_energy_stage",
                 "include_energy_stage_residual",
                 "w_upright_stage",
@@ -438,7 +437,7 @@ def _finalize_parameters(user_params: Dict[str, Any]) -> SimulationParams:
         w_angular_velocity_terminal=float(raw["w_angular_velocity_terminal"]),
         w_cart_position_terminal=float(raw["w_cart_position_terminal"]),
         w_cart_velocity_terminal=float(raw["w_cart_velocity_terminal"]),
-        cart_acceleration_limit=float(raw["cart_acceleration_limit"]),
+        force_limit=float(raw["force_limit"]),
         angular_velocity_limit=float(raw["angular_velocity_limit"]),
         mass_matrix_regularization=float(raw["mass_matrix_regularization"]),
         upright_potential_energy=0.0,
@@ -491,7 +490,7 @@ def get_default_parameters(n_links: int = 3) -> SimulationParams:
         "t_step": 0.05,
         "max_swingup_time_s": 7.0,
         "balance_hold_time_s": 10.0,
-        "input_regularization": 0.5,
+        "input_regularization": 5.0e-3,
         "include_energy_stage_residual": True,
         "cart_width": 0.24,
         "cart_height": 0.12,
@@ -560,121 +559,9 @@ def compute_link_points(pos: float, theta: np.ndarray, params: Mapping[str, Any]
     return joint_positions
 
 
-def _compute_numpy_dynamics_terms(
-    pos: float,
-    theta: np.ndarray,
-    dpos: float,
-    dtheta: np.ndarray,
-    params: Mapping[str, Any],
-) -> Tuple[np.ndarray, np.ndarray]:
-    """Return the multibody mass matrix and nonlinear bias for NumPy-based diagnostics."""
-    n_links = int(_param_value(params, "n_links"))
-    theta_array = _as_float_array(theta, n_links, "theta")
-    dtheta_array = _as_float_array(dtheta, n_links, "dtheta")
-    link_lengths = np.asarray(_param_value(params, "link_lengths"), dtype=float)
-    com_positions = np.asarray(_param_value(params, "com_positions"), dtype=float)
-    link_masses = np.asarray(_param_value(params, "link_masses"), dtype=float)
-    link_inertias = np.asarray(_param_value(params, "link_inertias"), dtype=float)
-    gravity = float(_param_value(params, "g"))
-    m_cart = float(_param_value(params, "m_cart"))
-
-    nq = n_links + 1
-    sin_theta = np.sin(theta_array)
-    cos_theta = np.cos(theta_array)
-
-    mass_matrix = np.zeros((nq, nq), dtype=float)
-    mass_matrix[0, 0] = m_cart
-    velocity_bias = np.zeros(nq, dtype=float)
-
-    current_joint = np.array([float(pos), 0.0], dtype=float)
-    for idx in range(n_links):
-        link_mass = float(link_masses[idx])
-        link_length = float(link_lengths[idx])
-        com_offset = float(com_positions[idx])
-        link_inertia = float(link_inertias[idx])
-
-        direction = np.array([sin_theta[idx], cos_theta[idx]], dtype=float)
-        current_joint = current_joint + link_length * direction
-
-        jacobian_linear = np.zeros((2, nq), dtype=float)
-        jacobian_linear[:, 0] = np.array([1.0, 0.0], dtype=float)
-        bias_acceleration = np.zeros(2, dtype=float)
-
-        for parent_idx in range(idx):
-            jacobian_linear[:, 1 + parent_idx] = np.array(
-                [
-                    float(link_lengths[parent_idx]) * cos_theta[parent_idx],
-                    -float(link_lengths[parent_idx]) * sin_theta[parent_idx],
-                ],
-                dtype=float,
-            )
-            bias_acceleration += np.array(
-                [
-                    -float(link_lengths[parent_idx]) * sin_theta[parent_idx] * dtheta_array[parent_idx] ** 2,
-                    -float(link_lengths[parent_idx]) * cos_theta[parent_idx] * dtheta_array[parent_idx] ** 2,
-                ],
-                dtype=float,
-            )
-
-        jacobian_linear[:, 1 + idx] = np.array(
-            [
-                com_offset * cos_theta[idx],
-                -com_offset * sin_theta[idx],
-            ],
-            dtype=float,
-        )
-        bias_acceleration += np.array(
-            [
-                -com_offset * sin_theta[idx] * dtheta_array[idx] ** 2,
-                -com_offset * cos_theta[idx] * dtheta_array[idx] ** 2,
-            ],
-            dtype=float,
-        )
-
-        mass_matrix += link_mass * (jacobian_linear.T @ jacobian_linear)
-        mass_matrix[1 + idx, 1 + idx] += link_inertia
-        velocity_bias += link_mass * (jacobian_linear.T @ bias_acceleration)
-
-    gravity_forces = np.zeros(nq, dtype=float)
-    for idx in range(n_links):
-        downstream_mass = float(np.sum(link_masses[idx + 1 :])) if idx + 1 < n_links else 0.0
-        gravity_forces[1 + idx] = -gravity * np.sin(theta_array[idx]) * (
-            float(link_masses[idx]) * float(com_positions[idx]) + float(link_lengths[idx]) * downstream_mass
-        )
-
-    return mass_matrix, velocity_bias + gravity_forces
-
-
-def evaluate_inverse_dynamics(
-    state: np.ndarray,
-    cart_acceleration: float,
-    params: Mapping[str, Any],
-) -> Dict[str, Any]:
-    """Compute angular accelerations and the derived cart force for a commanded base acceleration."""
-    pos, theta, dpos, dtheta = unpack_state(state, params=params)
-    mass_matrix, bias_forces = _compute_numpy_dynamics_terms(pos, theta, dpos, dtheta, params)
-    joint_damping = np.asarray(_param_value(params, "joint_damping"), dtype=float)
-    cart_damping = float(_param_value(params, "cart_damping"))
-    regularization = float(_param_value(params, "mass_matrix_regularization"))
-
-    lower_mass = mass_matrix[1:, 1:] + regularization * np.eye(int(_param_value(params, "n_links")), dtype=float)
-    lower_rhs = -joint_damping * dtheta - bias_forces[1:] - mass_matrix[1:, 0] * float(cart_acceleration)
-    ddtheta = np.linalg.solve(lower_mass, lower_rhs)
-    derived_force = float(
-        mass_matrix[0, 0] * float(cart_acceleration)
-        + mass_matrix[0, 1:] @ ddtheta
-        + bias_forces[0]
-        + cart_damping * dpos
-    )
-    return {
-        "ddtheta": ddtheta,
-        "derived_force_N": derived_force,
-    }
-
-
 def evaluate_auxiliaries(
     state: np.ndarray,
-    cart_acceleration: float,
+    force: float,
     params: Mapping[str, Any],
 ) -> Dict[str, float]:
     """Evaluate energy and cost-related diagnostics with NumPy."""
@@ -710,7 +597,6 @@ def evaluate_auxiliaries(
 
     total_energy = kinetic_energy + potential_energy
     energy_error = total_energy - upright_potential_energy
-    inverse_dynamics = evaluate_inverse_dynamics(state, cart_acceleration, params)
 
     return {
         "kinetic_energy": float(kinetic_energy),
@@ -721,8 +607,7 @@ def evaluate_auxiliaries(
         "angular_velocity_cost": float(np.dot(dtheta, dtheta)),
         "cart_position_cost": float(pos ** 2),
         "cart_velocity_cost": float(dpos ** 2),
-        "cart_acceleration": float(cart_acceleration),
-        "derived_force": float(inverse_dynamics["derived_force_N"]),
+        "force": float(force),
     }
 
 
@@ -830,8 +715,8 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
     dtheta = ca.SX.sym("dtheta", n_links, 1)
     x = ca.vertcat(pos, theta, dpos, dtheta)
     xdot = ca.SX.sym("xdot", get_state_size(n_links), 1)
-    cart_acceleration = ca.SX.sym("cart_acceleration", 1, 1)
-    u = ca.vertcat(cart_acceleration)
+    force = ca.SX.sym("force", 1, 1)
+    u = ca.vertcat(force)
     dynamics = _build_recursive_multibody_terms(pos, theta, dpos, dtheta, params)
     kinetic_energy = dynamics["kinetic_energy"]
     potential_energy = dynamics["potential_energy"]
@@ -839,6 +724,7 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
     bias_forces = dynamics["bias_forces"]
 
     damping_forces = ca.diag(ca.DM(params.joint_damping)) @ dtheta
+    generalized_forces = ca.vertcat(force - params.cart_damping * dpos, -damping_forces)
 
     # ── Regularization note (N3) ─────────────────────────────────────────
     # 1e-9 is an intentionally negligible symbolic stabilizer for CasADi's LU
@@ -846,16 +732,8 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
     # are O(1e-4)–O(1e-2), so 1e-9 is effectively zero and will NOT protect
     # against physical near-singular configurations.  If true singularity
     # protection is needed, increase to >= 1e-6.
-    regularized_lower_mass = mass_matrix[1:, 1:] + params.mass_matrix_regularization * ca.SX.eye(n_links)
-    lower_rhs = -damping_forces - bias_forces[1:] - mass_matrix[1:, 0] * cart_acceleration
-    ddtheta = ca.solve(regularized_lower_mass, lower_rhs)
-    ddq = ca.vertcat(cart_acceleration, ddtheta)
-    derived_force = (
-        mass_matrix[0, 0] * cart_acceleration
-        + mass_matrix[0, 1:] @ ddtheta
-        + bias_forces[0]
-        + params.cart_damping * dpos
-    )
+    regularized_mass = mass_matrix + params.mass_matrix_regularization * ca.SX.eye(n_links + 1)
+    ddq = ca.solve(regularized_mass, generalized_forces - bias_forces)
 
     total_energy = kinetic_energy + potential_energy
     energy_error = total_energy - params.upright_potential_energy
@@ -887,7 +765,7 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
         + params.w_angular_velocity_stage * angular_velocity_cost
         + params.w_cart_position_stage * cart_position_cost
         + params.w_cart_velocity_stage * cart_velocity_cost
-        + params.input_regularization * cart_acceleration ** 2
+        + params.input_regularization * force ** 2
     )
 
     terminal_cost = (
@@ -910,7 +788,7 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
         ca.sqrt(params.w_angular_velocity_stage) * dtheta,
         ca.sqrt(params.w_cart_position_stage) * pos,
         ca.sqrt(params.w_cart_velocity_stage) * dpos,
-        ca.sqrt(params.input_regularization) * cart_acceleration,
+        ca.sqrt(params.input_regularization) * force,
     ])
     stage_residual = ca.vertcat(*stage_residual_terms)
     terminal_residual = ca.vertcat(
@@ -945,7 +823,6 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
         "kinetic_energy": kinetic_energy,
         "potential_energy": potential_energy,
         "total_energy": total_energy,
-        "derived_force": derived_force,
     }
 
 

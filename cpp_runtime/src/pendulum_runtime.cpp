@@ -66,19 +66,10 @@ struct RuntimeConfig {
     double max_swingup_time_s = 20.0;
     double balance_hold_time_s = 10.0;
     double physics_dt = 0.001;
-    double m_cart = 0.0;
-    double cart_damping = 0.0;
-    double cart_acceleration_limit = 0.0;
+    double force_limit = 0.0;
     double cart_position_limit = 0.0;
     double cart_velocity_limit = 0.0;
     double angular_velocity_limit = 0.0;
-    std::vector<double> link_masses;
-    std::vector<double> link_lengths;
-    std::vector<double> joint_damping;
-    std::vector<double> com_positions;
-    std::vector<double> link_inertias;
-    double gravity = 9.81;
-    double mass_matrix_regularization = 0.0;
     std::string system_label;
     std::string gif_filename;
     std::string output_folder_name;
@@ -125,8 +116,7 @@ struct StepRecord {
     double sim_time_s = 0.0;
     double wall_elapsed_s = 0.0;
     double solve_time_s = std::numeric_limits<double>::quiet_NaN();
-    double cart_accel_m_s2 = std::numeric_limits<double>::quiet_NaN();
-    double derived_force_N = std::numeric_limits<double>::quiet_NaN();
+    double force_N = std::numeric_limits<double>::quiet_NaN();
     std::vector<double> state;
 };
 
@@ -152,19 +142,10 @@ RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
     config.t_step                              = j.at("t_step").get<double>();
     config.max_swingup_time_s                  = j.value("max_swingup_time_s", 20.0);
     config.balance_hold_time_s                 = j.at("balance_hold_time_s").get<double>();
-    config.cart_acceleration_limit             = j.at("cart_acceleration_limit").get<double>();
-    config.m_cart                              = j.at("m_cart").get<double>();
-    config.cart_damping                        = j.at("cart_damping").get<double>();
+    config.force_limit                         = j.at("force_limit").get<double>();
     config.cart_position_limit                 = j.at("cart_position_limit").get<double>();
     config.cart_velocity_limit                 = j.at("cart_velocity_limit").get<double>();
     config.angular_velocity_limit              = j.at("angular_velocity_limit").get<double>();
-    config.link_masses                         = j.at("link_masses").get<std::vector<double>>();
-    config.link_lengths                        = j.at("link_lengths").get<std::vector<double>>();
-    config.joint_damping                       = j.at("joint_damping").get<std::vector<double>>();
-    config.com_positions                       = j.at("com_positions").get<std::vector<double>>();
-    config.link_inertias                       = j.at("link_inertias").get<std::vector<double>>();
-    config.gravity                             = j.at("g").get<double>();
-    config.mass_matrix_regularization          = j.at("mass_matrix_regularization").get<double>();
     config.system_label                        = j.at("system_label").get<std::string>();
     config.gif_filename                        = j.at("gif_filename").get<std::string>();
     config.output_folder_name                  = j.at("output_folder_name").get<std::string>();
@@ -226,18 +207,6 @@ void validate_runtime_config(const RuntimeConfig& config, int requested_links) {
     if (!(config.balance_hold_time_s >= 0.0)) {
         throw std::runtime_error("Runtime config must have non-negative balance_hold_time_s.");
     }
-    const auto expect_n_links = [&](const std::vector<double>& values, const char* field_name) {
-        if (values.size() != static_cast<std::size_t>(config.n_links)) {
-            throw std::runtime_error(
-                std::string("Runtime config field ") + field_name + " length mismatch: expected " +
-                std::to_string(config.n_links) + ", got " + std::to_string(values.size()));
-        }
-    };
-    expect_n_links(config.link_masses, "link_masses");
-    expect_n_links(config.link_lengths, "link_lengths");
-    expect_n_links(config.joint_damping, "joint_damping");
-    expect_n_links(config.com_positions, "com_positions");
-    expect_n_links(config.link_inertias, "link_inertias");
     if (config.initial_state.size() != static_cast<std::size_t>(config.state_size)) {
         throw std::runtime_error(
             "Runtime config initial_state length mismatch: expected " + std::to_string(config.state_size) +
@@ -351,173 +320,6 @@ std::vector<double> wrapped_angles(const std::vector<double>& state, int n_links
     return wrapped;
 }
 
-struct InverseDynamicsResult {
-    std::vector<double> ddtheta;
-    double derived_force_N = std::numeric_limits<double>::quiet_NaN();
-};
-
-std::vector<double> solve_linear_system(std::vector<double> matrix, std::vector<double> rhs, int size) {
-    for (int pivot_index = 0; pivot_index < size; ++pivot_index) {
-        int pivot_row = pivot_index;
-        double pivot_abs = std::abs(matrix[static_cast<std::size_t>(pivot_index * size + pivot_index)]);
-        for (int candidate = pivot_index + 1; candidate < size; ++candidate) {
-            const double value_abs = std::abs(matrix[static_cast<std::size_t>(candidate * size + pivot_index)]);
-            if (value_abs > pivot_abs) {
-                pivot_abs = value_abs;
-                pivot_row = candidate;
-            }
-        }
-        if (!(pivot_abs > 0.0)) {
-            throw std::runtime_error("Inverse-dynamics mass matrix became singular in native runtime.");
-        }
-        if (pivot_row != pivot_index) {
-            for (int col = pivot_index; col < size; ++col) {
-                std::swap(
-                    matrix[static_cast<std::size_t>(pivot_index * size + col)],
-                    matrix[static_cast<std::size_t>(pivot_row * size + col)]
-                );
-            }
-            std::swap(rhs[static_cast<std::size_t>(pivot_index)], rhs[static_cast<std::size_t>(pivot_row)]);
-        }
-
-        const double pivot = matrix[static_cast<std::size_t>(pivot_index * size + pivot_index)];
-        for (int row = pivot_index + 1; row < size; ++row) {
-            const double factor = matrix[static_cast<std::size_t>(row * size + pivot_index)] / pivot;
-            if (factor == 0.0) {
-                continue;
-            }
-            matrix[static_cast<std::size_t>(row * size + pivot_index)] = 0.0;
-            for (int col = pivot_index + 1; col < size; ++col) {
-                matrix[static_cast<std::size_t>(row * size + col)] -=
-                    factor * matrix[static_cast<std::size_t>(pivot_index * size + col)];
-            }
-            rhs[static_cast<std::size_t>(row)] -= factor * rhs[static_cast<std::size_t>(pivot_index)];
-        }
-    }
-
-    std::vector<double> solution(static_cast<std::size_t>(size), 0.0);
-    for (int row = size - 1; row >= 0; --row) {
-        double value = rhs[static_cast<std::size_t>(row)];
-        for (int col = row + 1; col < size; ++col) {
-            value -= matrix[static_cast<std::size_t>(row * size + col)] * solution[static_cast<std::size_t>(col)];
-        }
-        solution[static_cast<std::size_t>(row)] = value / matrix[static_cast<std::size_t>(row * size + row)];
-    }
-    return solution;
-}
-
-InverseDynamicsResult evaluate_inverse_dynamics(
-    const std::vector<double>& state,
-    double cart_acceleration,
-    const RuntimeConfig& config
-) {
-    const int n_links = config.n_links;
-    const int nq = n_links + 1;
-    std::vector<double> theta(static_cast<std::size_t>(n_links), 0.0);
-    std::vector<double> dtheta(static_cast<std::size_t>(n_links), 0.0);
-    for (int idx = 0; idx < n_links; ++idx) {
-        theta[static_cast<std::size_t>(idx)] = state[static_cast<std::size_t>(1 + idx)];
-        dtheta[static_cast<std::size_t>(idx)] = state[static_cast<std::size_t>(2 + n_links + idx)];
-    }
-    const double pos = state[0];
-    const double dpos = state[static_cast<std::size_t>(1 + n_links)];
-
-    std::vector<double> sin_theta(static_cast<std::size_t>(n_links), 0.0);
-    std::vector<double> cos_theta(static_cast<std::size_t>(n_links), 0.0);
-    for (int idx = 0; idx < n_links; ++idx) {
-        sin_theta[static_cast<std::size_t>(idx)] = std::sin(theta[static_cast<std::size_t>(idx)]);
-        cos_theta[static_cast<std::size_t>(idx)] = std::cos(theta[static_cast<std::size_t>(idx)]);
-    }
-
-    std::vector<double> mass_matrix(static_cast<std::size_t>(nq * nq), 0.0);
-    auto mass_at = [&](int row, int col) -> double& {
-        return mass_matrix[static_cast<std::size_t>(row * nq + col)];
-    };
-    std::vector<double> bias_forces(static_cast<std::size_t>(nq), 0.0);
-    mass_at(0, 0) = config.m_cart;
-
-    double current_joint_x = pos;
-    double current_joint_y = 0.0;
-    for (int idx = 0; idx < n_links; ++idx) {
-        const double link_mass = config.link_masses[static_cast<std::size_t>(idx)];
-        const double link_length = config.link_lengths[static_cast<std::size_t>(idx)];
-        const double com_offset = config.com_positions[static_cast<std::size_t>(idx)];
-        const double link_inertia = config.link_inertias[static_cast<std::size_t>(idx)];
-
-        current_joint_x += link_length * sin_theta[static_cast<std::size_t>(idx)];
-        current_joint_y += link_length * cos_theta[static_cast<std::size_t>(idx)];
-
-        std::vector<double> jacobian_linear(static_cast<std::size_t>(2 * nq), 0.0);
-        auto jac_at = [&](int row, int col) -> double& {
-            return jacobian_linear[static_cast<std::size_t>(row * nq + col)];
-        };
-        jac_at(0, 0) = 1.0;
-
-        double bias_ax = 0.0;
-        double bias_ay = 0.0;
-        for (int parent_idx = 0; parent_idx < idx; ++parent_idx) {
-            const double parent_length = config.link_lengths[static_cast<std::size_t>(parent_idx)];
-            const double parent_sin = sin_theta[static_cast<std::size_t>(parent_idx)];
-            const double parent_cos = cos_theta[static_cast<std::size_t>(parent_idx)];
-            const double parent_rate = dtheta[static_cast<std::size_t>(parent_idx)];
-            jac_at(0, 1 + parent_idx) = parent_length * parent_cos;
-            jac_at(1, 1 + parent_idx) = -parent_length * parent_sin;
-            bias_ax += -parent_length * parent_sin * parent_rate * parent_rate;
-            bias_ay += -parent_length * parent_cos * parent_rate * parent_rate;
-        }
-
-        const double link_sin = sin_theta[static_cast<std::size_t>(idx)];
-        const double link_cos = cos_theta[static_cast<std::size_t>(idx)];
-        const double link_rate = dtheta[static_cast<std::size_t>(idx)];
-        jac_at(0, 1 + idx) = com_offset * link_cos;
-        jac_at(1, 1 + idx) = -com_offset * link_sin;
-        bias_ax += -com_offset * link_sin * link_rate * link_rate;
-        bias_ay += -com_offset * link_cos * link_rate * link_rate;
-
-        for (int row = 0; row < nq; ++row) {
-            for (int col = 0; col < nq; ++col) {
-                const double jtj = jac_at(0, row) * jac_at(0, col) + jac_at(1, row) * jac_at(1, col);
-                mass_at(row, col) += link_mass * jtj;
-            }
-            bias_forces[static_cast<std::size_t>(row)] +=
-                link_mass * (jac_at(0, row) * bias_ax + jac_at(1, row) * bias_ay);
-        }
-        mass_at(1 + idx, 1 + idx) += link_inertia;
-    }
-
-    for (int idx = 0; idx < n_links; ++idx) {
-        double downstream_mass = 0.0;
-        for (int tail = idx + 1; tail < n_links; ++tail) {
-            downstream_mass += config.link_masses[static_cast<std::size_t>(tail)];
-        }
-        bias_forces[static_cast<std::size_t>(1 + idx)] +=
-            -config.gravity * sin_theta[static_cast<std::size_t>(idx)] *
-            (config.link_masses[static_cast<std::size_t>(idx)] * config.com_positions[static_cast<std::size_t>(idx)] +
-             config.link_lengths[static_cast<std::size_t>(idx)] * downstream_mass);
-    }
-
-    std::vector<double> lower_mass(static_cast<std::size_t>(n_links * n_links), 0.0);
-    std::vector<double> lower_rhs(static_cast<std::size_t>(n_links), 0.0);
-    for (int row = 0; row < n_links; ++row) {
-        lower_rhs[static_cast<std::size_t>(row)] =
-            -config.joint_damping[static_cast<std::size_t>(row)] * dtheta[static_cast<std::size_t>(row)]
-            - bias_forces[static_cast<std::size_t>(1 + row)]
-            - mass_at(1 + row, 0) * cart_acceleration;
-        for (int col = 0; col < n_links; ++col) {
-            lower_mass[static_cast<std::size_t>(row * n_links + col)] = mass_at(1 + row, 1 + col);
-        }
-        lower_mass[static_cast<std::size_t>(row * n_links + row)] += config.mass_matrix_regularization;
-    }
-
-    const std::vector<double> ddtheta = solve_linear_system(lower_mass, lower_rhs, n_links);
-    double derived_force = mass_at(0, 0) * cart_acceleration + bias_forces[0] + config.cart_damping * dpos;
-    for (int idx = 0; idx < n_links; ++idx) {
-        derived_force += mass_at(0, 1 + idx) * ddtheta[static_cast<std::size_t>(idx)];
-    }
-
-    return {ddtheta, derived_force};
-}
-
 std::string format_angles(const std::vector<double>& values) {
     std::ostringstream output;
     output << std::fixed << std::setprecision(3);
@@ -562,7 +364,7 @@ void print_timing_summary(const std::vector<double>& solve_times, double deadlin
     }
 }
 
-void print_step_status(int step, double sim_time, double wall_elapsed, double solve_time, double cart_acceleration,
+void print_step_status(int step, double sim_time, double wall_elapsed, double solve_time, double force,
                        const std::vector<double>& state, int n_links) {
     const auto angles = wrapped_angles(state, n_links);
     const double pos = state[0];
@@ -573,7 +375,7 @@ void print_step_status(int step, double sim_time, double wall_elapsed, double so
               << " | sim=" << std::setw(6) << sim_time << "s"
               << " | wall=" << std::setw(7) << wall_elapsed << "s"
               << " | solve=" << std::setw(8) << 1000.0 * solve_time << "ms"
-              << " | accel=" << std::showpos << std::setw(8) << std::setprecision(3) << cart_acceleration << std::noshowpos << "m/s^2"
+              << " | force=" << std::showpos << std::setw(8) << std::setprecision(3) << force << std::noshowpos << "N"
               << " | pos=" << std::showpos << std::setw(7) << pos << std::noshowpos << "m"
               << " | dpos=" << std::showpos << std::setw(7) << dpos << std::noshowpos << "m/s"
               << " | theta_wrapped=[" << format_angles(angles) << "]\n";
@@ -585,7 +387,7 @@ void write_csv(const std::filesystem::path& csv_path, const std::vector<StepReco
         throw std::runtime_error("Unable to open CSV for writing: " + csv_path.string());
     }
 
-    output << "step,sim_time_s,wall_elapsed_s,solve_time_s,solve_time_ms,deadline_s,deadline_missed,cart_accel_m_s2,derived_force_N,pos_m,dpos_m_s";
+    output << "step,sim_time_s,wall_elapsed_s,solve_time_s,solve_time_ms,deadline_s,deadline_missed,force_N,pos_m,dpos_m_s";
     for (int idx = 0; idx < n_links; ++idx) {
         output << ",theta_" << (idx + 1) << "_rad"
                << ",theta_" << (idx + 1) << "_wrapped_rad"
@@ -606,8 +408,7 @@ void write_csv(const std::filesystem::path& csv_path, const std::vector<StepReco
             output << "nan,nan";
         }
         output << "," << deadline << "," << (valid_solve_time && record.solve_time_s > deadline ? 1 : 0) << ","
-               << record.cart_accel_m_s2 << ","
-               << record.derived_force_N << ","
+               << record.force_N << ","
                << record.state[0] << ","
                << record.state[1 + n_links];
 
@@ -651,13 +452,16 @@ bool state_within_balance_thresholds(
     int n_links,
     double angle_threshold,
     double rate_threshold,
-    double /* cart_position_threshold */
+    double cart_position_threshold
 ) {
     const auto angles = wrapped_angles(state, n_links);
     for (double value : angles) {
         if (std::abs(value) > angle_threshold) {
             return false;
         }
+    }
+    if (std::abs(state[0]) > cart_position_threshold) {
+        return false;
     }
     for (int link_index = 0; link_index < n_links; ++link_index) {
         if (std::abs(state[2 + n_links + link_index]) > rate_threshold) {
@@ -671,6 +475,7 @@ bool state_near_upright_for_fast_phase(const std::vector<double>& state, const R
     const auto angles = wrapped_angles(state, config.n_links);
     const double angle_threshold = std::max(4.0 * config.convergence_angle_threshold_rad, 0.20);
     const double rate_threshold = std::max(4.0 * config.convergence_rate_threshold_rad_s, 1.00);
+    const double cart_position_threshold = std::max(2.0 * config.convergence_cart_position_threshold_m, 0.25);
     const double pos = state[0];
     const double dpos = state[1 + config.n_links];
 
@@ -679,7 +484,7 @@ bool state_near_upright_for_fast_phase(const std::vector<double>& state, const R
             return false;
         }
     }
-    if (std::abs(pos) > config.cart_position_limit || std::abs(dpos) > 1.50) {
+    if (std::abs(pos) > cart_position_threshold || std::abs(dpos) > 1.50) {
         return false;
     }
     for (int link_index = 0; link_index < config.n_links; ++link_index) {
@@ -1085,15 +890,7 @@ int main(int argc, char** argv) {
 
         std::vector<StepRecord> records;
         records.push_back(
-            StepRecord{
-                0,
-                0.0,
-                0.0,
-                std::numeric_limits<double>::quiet_NaN(),
-                std::numeric_limits<double>::quiet_NaN(),
-                std::numeric_limits<double>::quiet_NaN(),
-                x_current,
-            });
+            StepRecord{0, 0.0, 0.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(), x_current});
 
         std::vector<double> solve_times;
         const auto wall_clock_start = std::chrono::steady_clock::now();
@@ -1103,13 +900,12 @@ int main(int argc, char** argv) {
                 timed_make_step(*backend, config, x_current, initialized_guess, last_successful_u, current_phase);
             solve_times.push_back(solve_time);
 
-            const double cart_acceleration = u_current.front();
-            const double derived_force = evaluate_inverse_dynamics(x_current, cart_acceleration, config).derived_force_N;
+            const double force = u_current.front();
             const double sim_time = static_cast<double>(step) * config.t_step;
             const double wall_elapsed_before_sim =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
             if (!options.quiet && !options.json_timing) {
-                print_step_status(step + 1, sim_time, wall_elapsed_before_sim, solve_time, cart_acceleration, x_current, config.n_links);
+                print_step_status(step + 1, sim_time, wall_elapsed_before_sim, solve_time, force, x_current, config.n_links);
             }
 
             for (int sub = 0; sub < physics_substeps; ++sub) {
@@ -1117,16 +913,8 @@ int main(int argc, char** argv) {
             }
             const double wall_elapsed_after_sim =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
-            records.push_back(StepRecord{step + 1, static_cast<double>(step + 1) * config.t_step, wall_elapsed_after_sim, solve_time, cart_acceleration, derived_force,
+            records.push_back(StepRecord{step + 1, static_cast<double>(step + 1) * config.t_step, wall_elapsed_after_sim, solve_time, force,
                                          x_current});
-
-            if (std::abs(x_current[0]) > config.cart_position_limit) {
-                if (!options.quiet && !options.json_timing) {
-                    std::cout << "Aborting: cart left track at x=" << std::fixed << std::setprecision(3)
-                              << x_current[0] << " m (limit " << config.cart_position_limit << " m)\n";
-                }
-                break;
-            }
 
             const bool in_balance = state_within_balance_thresholds(x_current, config.n_links,
                     config.convergence_angle_threshold_rad,

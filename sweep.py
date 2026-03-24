@@ -16,8 +16,6 @@ import random
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-import numpy as np
-
 from io_csv import load_sweep_summary_csv, load_time_series_csv, save_sweep_summary_csv
 from metrics import (
     compute_control_metrics,
@@ -56,7 +54,6 @@ from visualization.sweep_plots import (
 PROJECT_ROOT = Path(__file__).resolve().parent
 SWEEP_SOLVER_CACHE_ROOT = PROJECT_ROOT / ".cache" / "acados_solver_cache"
 ENABLE_DEADLINE_PASS_5PLUS_ENV = "ENABLE_DEADLINE_ENFORCED_SWEEP_5PLUS"
-DEADLINE_REVALIDATION_CANDIDATE_LIMIT = 8
 
 
 # ---------------------------------------------------------------------------
@@ -134,12 +131,10 @@ def _make_failed_row(
         "real_time_safe": 0,
         "retry_count": 0,
         "retry_rate": 0.0,
-        "peak_cart_accel_m_s2": nan,
-        "rms_cart_accel_m_s2": nan,
+        "peak_force_N": nan,
+        "rms_force_N": nan,
         "control_effort_l1": nan,
-        "max_accel_utilization": nan,
-        "peak_derived_force_N": nan,
-        "rms_derived_force_N": nan,
+        "max_force_utilization": nan,
         "rms_cart_position_m": nan,
         "max_cart_utilization": nan,
         "balance_hold_time_s": nan,
@@ -194,8 +189,6 @@ def _classify_failure_reason(error_message: str) -> str:
         return "early_abort_slow_convergence"
     if "early_abort_max_solve_time" in message:
         return "early_abort_max_solve_time"
-    if "track_limit_exceeded" in message or "early_abort_cart_limit" in message:
-        return "track_limit_exceeded"
     return "unexpected_error"
 
 
@@ -242,7 +235,7 @@ def _row_missing_metrics(row: Dict[str, Any]) -> bool:
     required = (
         "solve_time_std_ms",
         "p95_deadline_ratio",
-        "peak_cart_accel_m_s2",
+        "peak_force_N",
         "max_cart_utilization",
         "balance_hold_time_s",
         "first_balance_time_s",
@@ -276,8 +269,7 @@ def _enrich_sweep_rows(rows: List[Dict[str, Any]], n_links: int) -> None:
                 float(trajectory["max_cart_excursion_m"] / params.cart_position_limit)
                 if params.cart_position_limit > 0.0 else float("nan")
             )
-            derived_forces = np.asarray([float(_row.get("derived_force_N", float("nan"))) for _row in _rows[1:]], dtype=float)
-            control = compute_control_metrics(inputs, params, derived_forces=derived_forces)
+            control = compute_control_metrics(inputs, params)
             retry_count = int(float(row.get("retry_count", 0) or 0))
 
             row["solve_time_std_ms"] = timing["solve_time_std_ms"]
@@ -287,12 +279,10 @@ def _enrich_sweep_rows(rows: List[Dict[str, Any]], n_links: int) -> None:
             row["deadline_overrun_rate"] = timing["deadline_overrun_rate"]
             row["deadline_overrun_total_ms"] = timing["deadline_overrun_total_ms"]
             row["retry_rate"] = float(retry_count / max(1, inputs.size))
-            row["peak_cart_accel_m_s2"] = control["peak_cart_accel_m_s2"]
-            row["rms_cart_accel_m_s2"] = control["rms_cart_accel_m_s2"]
+            row["peak_force_N"] = control["peak_force_N"]
+            row["rms_force_N"] = control["rms_force_N"]
             row["control_effort_l1"] = control["control_effort_l1"]
-            row["max_accel_utilization"] = control["max_accel_utilization"]
-            row["peak_derived_force_N"] = control["peak_derived_force_N"]
-            row["rms_derived_force_N"] = control["rms_derived_force_N"]
+            row["max_force_utilization"] = control["max_force_utilization"]
             row["rms_cart_position_m"] = trajectory["rms_cart_position_m"]
             row["max_cart_utilization"] = trajectory["max_cart_utilization"]
             row["balance_hold_time_s"] = params.balance_hold_time_s
@@ -415,12 +405,10 @@ def _run_sweep_job(
             # N4: total number of solver retries across the simulation
             "retry_count": int(result.get("total_retries", 0)),
             "retry_rate": float(result.get("retry_metrics", {}).get("retry_rate", 0.0)),
-            "peak_cart_accel_m_s2": result["control_metrics"]["peak_cart_accel_m_s2"],
-            "rms_cart_accel_m_s2": result["control_metrics"]["rms_cart_accel_m_s2"],
+            "peak_force_N": result["control_metrics"]["peak_force_N"],
+            "rms_force_N": result["control_metrics"]["rms_force_N"],
             "control_effort_l1": result["control_metrics"]["control_effort_l1"],
-            "max_accel_utilization": result["control_metrics"]["max_accel_utilization"],
-            "peak_derived_force_N": result["control_metrics"]["peak_derived_force_N"],
-            "rms_derived_force_N": result["control_metrics"]["rms_derived_force_N"],
+            "max_force_utilization": result["control_metrics"]["max_force_utilization"],
             "rms_cart_position_m": trajectory["rms_cart_position_m"],
             "max_cart_utilization": trajectory["max_cart_utilization"],
             "balance_hold_time_s": params.balance_hold_time_s,
@@ -444,162 +432,6 @@ def _run_sweep_job(
         os.dup2(old_stderr, 2)
         os.close(old_stdout)
         os.close(old_stderr)
-
-
-def _result_to_summary_row(
-    *,
-    control_interval_ms: int,
-    horizon: int,
-    horizon_time_s: float,
-    mode: str,
-    params: SimulationParams,
-    result: Dict[str, Any],
-) -> Dict[str, Any]:
-    """Build a success/aborted sweep-summary row from one closed-loop result."""
-    timing = result["timing_metrics"]
-    convergence = result["convergence_metrics"]
-    trajectory = result["trajectory_metrics"]
-
-    early_abort_reason = str(result.get("early_abort_reason") or "")
-    if early_abort_reason:
-        status = "aborted"
-        error_message = early_abort_reason
-        failure_category = _classify_failure_reason(early_abort_reason)
-    else:
-        status = "success"
-        error_message = ""
-        failure_category = "none"
-
-    return {
-        "control_interval_ms": control_interval_ms,
-        "control_interval_s": ms_to_s(control_interval_ms),
-        "horizon": horizon,
-        "horizon_time_s": horizon_time_s,
-        "mode": mode,
-        "status": status,
-        "error_message": error_message,
-        "converged": int(convergence["converged"]),
-        "convergence_time_s": convergence["convergence_time_s"],
-        "max_wrapped_angle_rad": result["final_metrics"]["max_wrapped_angle_rad"],
-        "max_angular_rate_rad_s": result["final_metrics"]["max_angular_rate_rad_s"],
-        "max_cart_excursion_m": trajectory["max_cart_excursion_m"],
-        "cart_position_limit": params.cart_position_limit,
-        "avg_solve_ms": timing["avg_ms"],
-        "median_solve_ms": timing["median_ms"],
-        "solve_time_std_ms": timing["solve_time_std_ms"],
-        "p95_solve_ms": timing["p95_ms"],
-        "p99_solve_ms": timing["p99_ms"],
-        "max_solve_ms": timing["max_ms"],
-        "deadline_margin_min_ms": timing["deadline_margin_min_ms"],
-        "p95_deadline_ratio": timing["p95_deadline_ratio"],
-        "max_deadline_ratio": timing["max_deadline_ratio"],
-        "missed_deadlines": int(timing["missed_deadlines"]),
-        "deadline_overrun_rate": timing["deadline_overrun_rate"],
-        "deadline_overrun_total_ms": timing["deadline_overrun_total_ms"],
-        "real_time_safe": int(timing["real_time_safe"]),
-        "retry_count": int(result.get("total_retries", 0)),
-        "retry_rate": float(result.get("retry_metrics", {}).get("retry_rate", 0.0)),
-        "peak_cart_accel_m_s2": result["control_metrics"]["peak_cart_accel_m_s2"],
-        "rms_cart_accel_m_s2": result["control_metrics"]["rms_cart_accel_m_s2"],
-        "control_effort_l1": result["control_metrics"]["control_effort_l1"],
-        "max_accel_utilization": result["control_metrics"]["max_accel_utilization"],
-        "peak_derived_force_N": result["control_metrics"]["peak_derived_force_N"],
-        "rms_derived_force_N": result["control_metrics"]["rms_derived_force_N"],
-        "rms_cart_position_m": trajectory["rms_cart_position_m"],
-        "max_cart_utilization": trajectory["max_cart_utilization"],
-        "balance_hold_time_s": params.balance_hold_time_s,
-        "first_balance_time_s": convergence["first_balance_time_s"],
-        "balance_fraction": convergence["balance_fraction"],
-        "balance_entry_count": int(convergence["balance_entry_count"]),
-        "balance_exit_count": int(convergence["balance_exit_count"]),
-        "final_hold_duration_s": convergence["final_hold_duration_s"],
-        "csv_path": str(result["csv_path"]) if result["csv_path"] is not None else "",
-        "failure_category": failure_category,
-        "score": float("nan"),
-        "rank": float("nan"),
-        "is_recommended": 0,
-        "strict_feasible": 0,
-        "relaxed_feasible": 0,
-        "exclusion_reason": "",
-        "ranking_mode": "",
-    }
-
-
-def _revalidate_top_candidates(
-    rows: List[Dict[str, Any]],
-    n_links: int,
-    sweep_dir: Path,
-    force_deadline: Optional[bool],
-    verbose: bool = True,
-) -> None:
-    """Re-run the best converged candidates serially to remove parallel-load timing noise."""
-    candidates = [
-        row for row in rows
-        if str(row.get("status")) == "success"
-        and int(float(row.get("converged", 0) or 0)) == 1
-    ]
-    if not candidates:
-        return
-
-    candidates.sort(
-        key=lambda row: (
-            int(float(row.get("missed_deadlines", 0) or 0)),
-            float(row.get("convergence_time_s", float("inf"))),
-            float(row.get("p95_solve_ms", float("inf"))),
-            int(float(row.get("control_interval_ms", 0) or 0)),
-            int(float(row.get("horizon", 0) or 0)),
-        )
-    )
-    selected = candidates[:DEADLINE_REVALIDATION_CANDIDATE_LIMIT]
-    mode_label = "deadline-enforced" if force_deadline is True else "unbounded" if force_deadline is False else "single-mode"
-    if verbose:
-        print(f"Revalidating {len(selected)} {mode_label} candidate rows serially...")
-
-    for index, row in enumerate(selected, 1):
-        ci_ms = int(float(row["control_interval_ms"]))
-        horizon = int(float(row["horizon"]))
-        try:
-            params = build_runtime_parameters(
-                n_links,
-                horizon_override=horizon,
-                control_interval_override_s=ms_to_s(ci_ms),
-            )
-            result = execute_closed_loop(
-                params=params,
-                output_directory=sweep_dir / format_control_interval_directory_name(ci_ms, horizon),
-                save_visuals=False,
-                save_animation=False,
-                print_steps=False,
-                print_summary=False,
-                quiet=True,
-                summary_only=True,
-                save_csv=False,
-                collect_aux=False,
-                solver_cache_root=SWEEP_SOLVER_CACHE_ROOT,
-                force_deadline=force_deadline,
-                native_output_already_suppressed=False,
-            )
-            refreshed = _result_to_summary_row(
-                control_interval_ms=ci_ms,
-                horizon=horizon,
-                horizon_time_s=ms_to_s(ci_ms) * horizon,
-                mode=_resolve_sweep_mode(n_links, force_deadline),
-                params=params,
-                result=result,
-            )
-            csv_path = str(row.get("csv_path", "")).strip()
-            if csv_path:
-                refreshed["csv_path"] = csv_path
-            row.clear()
-            row.update(refreshed)
-            if verbose:
-                print(
-                    f"  [{index}/{len(selected)}] ci={ci_ms}ms h={horizon} "
-                    f"-> misses={row['missed_deadlines']} p95={float(row['p95_solve_ms']):.2f}ms"
-                )
-        except Exception as exc:
-            if verbose:
-                print(f"  [{index}/{len(selected)}] ci={ci_ms}ms h={horizon} -> revalidation failed: {exc}")
 
 
 # ---------------------------------------------------------------------------
@@ -1030,7 +862,6 @@ def _analyze_single_csv(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     _enrich_sweep_rows(rows, n_links)
-    _revalidate_top_candidates(rows, n_links, summary_csv.parent, force_deadline=force_deadline, verbose=verbose)
     scoring_metadata = compute_control_interval_score(rows)
     if mode_label:
         scoring_metadata["mode_label"] = mode_label

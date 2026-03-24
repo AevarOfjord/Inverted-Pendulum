@@ -68,7 +68,7 @@ def load_time_series_csv(
             states[index, 2 + n_links + link_index] = float(row[f"dtheta_{link_index + 1}_rad_s"])
 
     inputs = np.asarray(
-        [float(row["cart_accel_m_s2"]) for row in rows[1:] if not np.isnan(float(row["cart_accel_m_s2"]))],
+        [float(row["force_N"]) for row in rows[1:] if not np.isnan(float(row["force_N"]))],
         dtype=float,
     )
     time_grid = np.asarray([float(row["sim_time_s"]) for row in rows], dtype=float)
@@ -104,14 +104,12 @@ def load_time_series_csv(
         logger.info("Missing auxiliary energy/cost columns in CSV. Recomputing fallback metrics dynamically.")
         auxiliary_rows = []
         for index, row in enumerate(rows):
-            cart_acceleration = (
-                0.0 if index == 0 or np.isnan(float(row["cart_accel_m_s2"])) else float(row["cart_accel_m_s2"])
-            )
-            auxiliary_rows.append(evaluate_auxiliaries(states[index], cart_acceleration, params))
+            force = 0.0 if index == 0 or np.isnan(float(row["force_N"])) else float(row["force_N"])
+            auxiliary_rows.append(evaluate_auxiliaries(states[index], force, params))
         aux_history = {
             key: np.asarray([entry[key] for entry in auxiliary_rows], dtype=float)
             for key in auxiliary_rows[0].keys()
-            if key not in {"cart_acceleration", "derived_force"}
+            if key != "force"
         }
 
     return states, inputs, time_grid, solve_times, rows, aux_history

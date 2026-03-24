@@ -12,6 +12,7 @@ from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
 
 from constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
+    CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
 from params_schema import SimulationParams
@@ -20,8 +21,7 @@ from visualization.theme import color, link_color
 
 SWING_UP_THRESHOLD_RAD = float(np.deg2rad(30.0))
 TIP_TRAIL_FRAMES = 40
-TIP_TRAIL_SAMPLES_PER_SEGMENT = 6
-DISPLAY_TRACK_LIMIT_M = 1.5
+DISPLAY_TRACK_LIMIT_M = 1.0
 
 
 def _float(value: Any) -> float:
@@ -65,8 +65,7 @@ def _normalize_summary_metrics(
         "max_ms": max_ms,
         "convergence_time_s": _metric_value(summary, "convergence_time_s"),
         "max_cart_excursion_m": _metric_value(summary, "max_cart_excursion_m"),
-        "peak_cart_accel_m_s2": _metric_value(summary, "peak_cart_accel_m_s2"),
-        "peak_derived_force_N": _metric_value(summary, "peak_derived_force_N"),
+        "peak_force_N": _metric_value(summary, "peak_force_N"),
         "missed_deadlines": _metric_value(summary, "missed_deadlines"),
     }
 
@@ -112,6 +111,7 @@ def _precompute_panel_series(
     balance_mask = (
         (max_abs_wrapped_theta <= CONVERGENCE_ANGLE_THRESHOLD_RAD)
         & (max_abs_dtheta <= CONVERGENCE_RATE_THRESHOLD_RAD_S)
+        & (np.abs(cart_positions) <= CONVERGENCE_CART_POSITION_THRESHOLD_M)
     )
     hold_steps = max(1, int(round(float(params.balance_hold_time_s) / float(params.t_step))))
     balance_streak = np.zeros(n_states, dtype=int)
@@ -143,34 +143,6 @@ def _precompute_panel_series(
         "phase_labels": phase_labels,
         "phase_colors": phase_colors,
     }
-
-
-def _smooth_tip_trail(points: np.ndarray, samples_per_segment: int = TIP_TRAIL_SAMPLES_PER_SEGMENT) -> np.ndarray:
-    """Return a smooth Catmull-Rom interpolation through the tip samples."""
-    trail_points = np.asarray(points, dtype=float)
-    if trail_points.shape[0] <= 2:
-        return trail_points
-
-    smoothed_segments = []
-    for index in range(trail_points.shape[0] - 1):
-        p0 = trail_points[max(index - 1, 0)]
-        p1 = trail_points[index]
-        p2 = trail_points[index + 1]
-        p3 = trail_points[min(index + 2, trail_points.shape[0] - 1)]
-
-        t_values = np.linspace(0.0, 1.0, samples_per_segment, endpoint=False, dtype=float)
-        t2 = t_values * t_values
-        t3 = t2 * t_values
-        segment = 0.5 * (
-            (2.0 * p1)
-            + (-p0 + p2) * t_values[:, None]
-            + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2[:, None]
-            + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3[:, None]
-        )
-        smoothed_segments.append(segment)
-
-    smoothed_segments.append(trail_points[-1][None, :])
-    return np.vstack(smoothed_segments)
 
 
 def _compute_bounds(states: np.ndarray, params: SimulationParams) -> tuple[float, tuple[float, float]]:
@@ -281,7 +253,7 @@ def create_pendulum_panel(
     wheel_offset_x = 0.35 * cart_width
     wheel_y = -cart_height / 2.0 - wheel_radius
 
-    trail = LineCollection([], zorder=2, capstyle="round")
+    trail = LineCollection([], linewidths=np.linspace(0.9, 3.0, TIP_TRAIL_FRAMES - 1), zorder=2, capstyle="round")
     motion_axis.add_collection(trail)
 
     cart = FancyBboxPatch(
@@ -361,7 +333,7 @@ def create_pendulum_panel(
 
     live_label_specs = [
         ("time", "", 0.84),
-        ("accel", "", 0.77),
+        ("control", "", 0.77),
         ("cart", "", 0.70),
         ("tip err", "", 0.63),
         ("solver", "", 0.56),
@@ -372,9 +344,8 @@ def create_pendulum_panel(
         ("max solve", _fmt(summary["max_ms"], ".1f", " ms"), 0.20),
         ("conv time", _fmt(summary["convergence_time_s"], ".2f", " s"), 0.15),
         ("cart max", _fmt(summary["max_cart_excursion_m"], ".3f", " m"), 0.10),
-        ("peak accel", _fmt(summary["peak_cart_accel_m_s2"], ".2f", " m/s^2"), 0.05),
-        ("peak force", _fmt(summary["peak_derived_force_N"], ".1f", " N"), 0.01),
-        ("misses", _fmt(summary["missed_deadlines"], ".0f"), 0.08),
+        ("peak force", _fmt(summary["peak_force_N"], ".1f", " N"), 0.05),
+        ("misses", _fmt(summary["missed_deadlines"], ".0f"), 0.01),
     ]
     stats_texts = []
     live_value_texts: Dict[str, Any] = {}
@@ -455,7 +426,7 @@ def create_pendulum_panel(
         "wheel_offset_x": wheel_offset_x,
         "wheel_y": wheel_y,
         "time_text": live_value_texts["time"],
-        "force_text": live_value_texts["accel"],
+        "force_text": live_value_texts["control"],
         "pos_text": live_value_texts["cart"],
         "tip_text": live_value_texts["tip err"],
         "solver_text": live_value_texts["solver"],
@@ -472,7 +443,7 @@ def update_pendulum_panel(
     state_index: int,
     *,
     sim_time: Optional[float] = None,
-    cart_acceleration: Optional[float] = None,
+    force: Optional[float] = None,
     solve_time_s: Optional[float] = None,
 ) -> None:
     """Update a unified 2D pendulum animation panel."""
@@ -498,9 +469,7 @@ def update_pendulum_panel(
     start_index = max(0, state_index - TIP_TRAIL_FRAMES + 1)
     trail_points = panel["tip_positions"][start_index : state_index + 1]
     if trail_points.shape[0] > 1:
-        smooth_points = _smooth_tip_trail(trail_points)
-        segments = np.stack([smooth_points[:-1], smooth_points[1:]], axis=1)
-        panel["trail"].set_linewidths(np.linspace(0.9, 3.0, segments.shape[0]))
+        segments = np.stack([trail_points[:-1], trail_points[1:]], axis=1)
         base_color = str(panel["phase_colors"][state_index])
         alphas = np.linspace(0.08, 0.65, segments.shape[0])
         colors = [to_rgba(base_color, alpha=float(alpha)) for alpha in alphas]
@@ -510,19 +479,14 @@ def update_pendulum_panel(
         panel["trail"].set_segments([])
 
     current_time = float(panel["time_values"][state_index]) if sim_time is None else float(sim_time)
-    current_acceleration = (
-        float(panel["input_series"][state_index])
-        if cart_acceleration is None else float(cart_acceleration)
-    )
+    current_force = float(panel["input_series"][state_index]) if force is None else float(force)
     current_solve_time_s = float(panel["solve_time_series"][state_index]) if solve_time_s is None else float(solve_time_s)
     tip_error_deg = float(panel["tip_error_deg"][state_index])
     phase_label = str(panel["phase_labels"][state_index])
     phase_color = str(panel["phase_colors"][state_index])
 
     panel["time_text"].set_text(f"{current_time:5.2f} s")
-    panel["force_text"].set_text(
-        _fmt(current_acceleration, "+6.2f", " m/s^2") if np.isfinite(current_acceleration) else "\u2014"
-    )
+    panel["force_text"].set_text(_fmt(current_force, "+6.2f", " N") if np.isfinite(current_force) else "\u2014")
     panel["pos_text"].set_text(f"{pos:+6.2f} m")
     panel["tip_text"].set_text(f"{tip_error_deg:6.1f} deg")
 
