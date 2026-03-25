@@ -1,0 +1,53 @@
+{
+  "angular_velocity_limit": 24.0,
+  "balance_hold_time_s": 10.0,
+  "cart_position_limit": 1.5,
+  "cart_velocity_limit": 9.0,
+  "convergence_angle_threshold_rad": 0.05,
+  "convergence_cart_position_threshold_m": 0.1,
+  "convergence_rate_threshold_rad_s": 0.25,
+  "force_limit": 80.0,
+  "gif_filename": "quadruple_inverted_pendulum.gif",
+  "initial_state": [
+    0.0,
+    3.001592653589793,
+    3.231592653589793,
+    3.081592653589793,
+    3.181592653589793,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "input_size": 1,
+  "max_simulation_steps": 425,
+  "max_swingup_time_s": 7.0,
+  "n_horizon": 60,
+  "n_links": 4,
+  "output_folder_name": "4 Pendulums",
+  "physics_dt": 0.001,
+  "reset_full_guess_on_failure": true,
+  "reset_state_guess_each_step": false,
+  "runtime_phase_schedule": {
+    "tracking": {
+      "max_iter": 2.0,
+      "qp_iter_max": 133.0,
+      "tol_comp": 0.001,
+      "tol_eq": 0.001,
+      "tol_ineq": 0.001,
+      "tol_stat": 0.001
+    },
+    "transient": {
+      "max_iter": 4.0,
+      "qp_iter_max": 400.0,
+      "tol_comp": 0.0001,
+      "tol_eq": 0.0001,
+      "tol_ineq": 0.0001,
+      "tol_stat": 0.0001
+    }
+  },
+  "state_size": 10,
+  "system_label": "Quadruple Inverted Pendulum on a Cart",
+  "t_step": 0.08
+}

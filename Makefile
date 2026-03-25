@@ -34,6 +34,7 @@ PROGRESS_TOTAL ?=
 PROGRESS_OFFSET ?= 0
 PROGRESS_ARGS = $(if $(strip $(PROGRESS_TOTAL)),--progress-total $(PROGRESS_TOTAL),) --progress-offset $(PROGRESS_OFFSET)
 SWEEP_ANALYZE_ARGS ?=
+SWEEP_OUTPUT_ARGS ?=
 CMAES_COMMON_ARGS = \
 	--tune-cmaes \
 	--cmaes-generations $(CMAES_GENERATIONS) \
@@ -55,9 +56,9 @@ CMAKE_CACHE_RESET = \
 .PHONY: install venv-shell install-tera-renderer build-acados build-acados-openmp build-acados-no-openmp \
 	build-native prepare-runtime-all \
 	run-all sweep-all cmaes-all full-all results-all update-all restore-all \
-	purge-all update-docs benchmark-native postprocess-native cross-plots \
+	purge-all compare-all update-docs benchmark-native postprocess-native cross-plots \
 	clean distclean help \
-	$(foreach n,$(LINK_COUNTS),run-$(n) sweep-$(n) cmaes-$(n) full-$(n) results-$(n) update-$(n) restore-$(n) purge-$(n) run-native-$(n))
+	$(foreach n,$(LINK_COUNTS),run-$(n) sweep-$(n) cmaes-$(n) full-$(n) results-$(n) update-$(n) restore-$(n) purge-$(n) compare-$(n) run-native-$(n))
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 
@@ -187,9 +188,9 @@ run-all: $(foreach n,$(LINK_COUNTS),run-$(n))
 define make-sweep-target
 sweep-$(1):
 	@printf "\033[1;36m>> Sweep $(1)-link: parallel grid search\033[0m\n"
-	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS) --progress-style full
+	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS) $(SWEEP_OUTPUT_ARGS) --progress-style full
 	@printf "\033[1;36m>> Sweep $(1)-link: analyze + serial revalidation of top 10 per mode\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis $(SWEEP_ANALYZE_ARGS)
+	@$(PYTHON) main.py --links $(1) $(SWEEP_OUTPUT_ARGS) --analyze-sweep-results --compact-analysis $(SWEEP_ANALYZE_ARGS)
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-sweep-target,$(n))))
 
@@ -213,31 +214,35 @@ cmaes-all: $(foreach n,$(LINK_COUNTS),cmaes-$(n))
 	@:
 
 # ── Full pipeline ─────────────────────────────────────────────────────────────
-# full-N  purge → sweep → update → cmaes → sweep → update → results → update-docs → run
-#         Pass 1 finds best timing; defaults updated so CMA-ES tunes weights at that timing.
-#         Pass 2 confirms optimal timing under tuned weights; defaults updated before final run.
+# full-N  purge → pre-sweep → update → cmaes → post-sweep → showdown finalize → results → update-docs
+#         Pass 1 and pass 2 sweeps are preserved under PreSweep/PostSweep, then a
+#         pass-aware showdown selects the final full-pipeline winner.
 # ─────────────────────────────────────────────────────────────────────────────
 
 define make-full-target
 full-$(1):
 	@printf "\033[1;36m>> Full $(1)-link: purge existing data\033[0m\n"
 	@$(MAKE) purge-$(1)
-	@printf "\033[1;36m>> Full $(1)-link pass 1/2: sweep\033[0m\n"
-	@$(MAKE) sweep-$(1) PROGRESS_TOTAL=$(PROGRESS_TOTAL) PROGRESS_OFFSET=$(PROGRESS_OFFSET) SWEEP_ANALYZE_ARGS=--skip-sweep-artifacts
+	@printf "\033[1;36m>> Full $(1)-link: snapshot profile for pre-sweep\033[0m\n"
+	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PreSweep" --snapshot-current-profile
+	@printf "\033[1;36m>> Full $(1)-link pass 1/2: pre-sweep\033[0m\n"
+	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PreSweep" --progress-style full
+	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PreSweep" --analyze-sweep-results --compact-analysis --skip-sweep-artifacts
 	@printf "\033[1;36m>> Full $(1)-link: update defaults from sweep pass 1\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --update-defaults-from-sweep
+	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PreSweep" --update-defaults-from-sweep
 	@printf "\033[1;36m>> Full $(1)-link: CMA-ES\033[0m\n"
 	@$(MAKE) cmaes-$(1) CMAES_TUNE_ARGS=--cmaes-skip-result-artifacts
-	@printf "\033[1;36m>> Full $(1)-link pass 2/2: sweep with tuned weights\033[0m\n"
-	@$(MAKE) sweep-$(1) SWEEP_ANALYZE_ARGS=--skip-sweep-artifacts
-	@printf "\033[1;36m>> Full $(1)-link: update defaults from sweep pass 2\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --update-defaults-from-sweep
+	@printf "\033[1;36m>> Full $(1)-link: snapshot profile for post-sweep\033[0m\n"
+	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PostSweep" --snapshot-current-profile
+	@printf "\033[1;36m>> Full $(1)-link pass 2/2: post-sweep with tuned weights\033[0m\n"
+	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PostSweep" --progress-style full
+	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PostSweep" --analyze-sweep-results --compact-analysis --skip-sweep-artifacts
+	@printf "\033[1;36m>> Full $(1)-link: showdown finalization\033[0m\n"
+	@$(PYTHON) main.py --links $(1) --finalize-full-pipeline-showdown
 	@printf "\033[1;36m>> Full $(1)-link: regenerate results\033[0m\n"
 	@$(MAKE) results-$(1)
 	@printf "\033[1;36m>> Full $(1)-link: update docs\033[0m\n"
 	@$(MAKE) update-$(1)
-	@printf "\033[1;36m>> Full $(1)-link: run best config\033[0m\n"
-	@$(MAKE) run-$(1)
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-full-target,$(n))))
 
@@ -307,6 +312,37 @@ endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-purge-target,$(n))))
 
 purge-all: $(foreach n,$(LINK_COUNTS),purge-$(n))
+	@:
+
+# ── Compare ───────────────────────────────────────────────────────────────────
+# compare-N  Sweep current (tuned) settings vs restored defaults, rank top-5
+#            from each variant together (1-10), declare winner by feasibility.
+#            profiles.json is snapshotted before and restored after.
+# ─────────────────────────────────────────────────────────────────────────────
+
+define make-compare-target
+compare-$(1):
+	@printf "\033[1;36m>> Compare $(1)-link: snapshot current settings\033[0m\n"
+	@cp configs/profiles.json /tmp/profiles_compare_$(1).json
+	@set -e; \
+	DATA_DIR="$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)"; \
+	printf "\033[1;36m>> Compare $(1)-link: sweep with current (tuned) settings\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$$DATA_DIR/Compare/Updated"; \
+	$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis --skip-sweep-artifacts --output-dir "$$DATA_DIR/Compare/Updated"; \
+	printf "\033[1;36m>> Compare $(1)-link: restore solver defaults\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) --restore-solver-defaults; \
+	printf "\033[1;36m>> Compare $(1)-link: sweep with restored defaults\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$$DATA_DIR/Compare/Restore"; \
+	$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis --skip-sweep-artifacts --output-dir "$$DATA_DIR/Compare/Restore"; \
+	printf "\033[1;36m>> Compare $(1)-link: generate comparison report\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) --compare-sweep-results --compare-dir "$$DATA_DIR/Compare"
+	@printf "\033[1;36m>> Compare $(1)-link: restore original settings\033[0m\n"
+	@cp /tmp/profiles_compare_$(1).json configs/profiles.json
+	@$(PYTHON) main.py --links $(1) --prepare-runtime
+endef
+$(foreach n,$(LINK_COUNTS),$(eval $(call make-compare-target,$(n))))
+
+compare-all: $(foreach n,$(LINK_COUNTS),compare-$(n))
 	@:
 
 # ── Benchmark ────────────────────────────────────────────────────────────────
@@ -385,6 +421,11 @@ help:
 	@printf "  purge-N  (purge-1 .. purge-8)\n"
 	@printf "                             Delete caches and data for one link count\n"
 	@printf "  purge-all                  Delete caches and data for all link counts\n"
+	@printf "\n"
+	@printf "Compare:\n"
+	@printf "  compare-N  (compare-1 .. compare-8)\n"
+	@printf "                             Sweep tuned vs defaults, rank top-5 from each (1-10), declare winner\n"
+	@printf "  compare-all                Compare all link counts\n"
 	@printf "\n"
 	@printf "Utility:\n"
 	@printf "  benchmark-native LINKS=N   Time the C++ solver for N links\n"

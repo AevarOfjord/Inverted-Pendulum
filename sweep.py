@@ -71,6 +71,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 SWEEP_SOLVER_CACHE_ROOT = PROJECT_ROOT / ".cache" / "acados_solver_cache"
 ENABLE_DEADLINE_PASS_5PLUS_ENV = "ENABLE_DEADLINE_ENFORCED_SWEEP_5PLUS"
 SERIAL_REVALIDATION_CANDIDATE_LIMIT = 10
+FULL_PIPELINE_PRE_SWEEP_DIRNAME = "PreSweep"
+FULL_PIPELINE_POST_SWEEP_DIRNAME = "PostSweep"
+FULL_PIPELINE_SHOWDOWN_DIRNAME = "Showdown"
 
 
 # ---------------------------------------------------------------------------
@@ -82,19 +85,40 @@ def get_sweep_output_directory(n_links: int) -> Path:
     return pendulum_tuning_sweep_directory(n_links)
 
 
+def _resolve_sweep_root(n_links: int, sweep_root: Optional[Path] = None) -> Path:
+    return sweep_root if sweep_root is not None else get_sweep_output_directory(n_links)
+
+
 def get_control_interval_sweep_output_directory(n_links: int) -> Path:
     """Return the directory where the sweep summary CSV and reports are written."""
     return get_sweep_output_directory(n_links)
 
 
-def get_mode_sweep_output_directory(n_links: int, mode: str) -> Path:
+def get_mode_sweep_output_directory(n_links: int, mode: str, sweep_root: Optional[Path] = None) -> Path:
     """Return the canonical per-mode sweep directory."""
-    return get_sweep_output_directory(n_links) / mode_results_folder_name(mode)
+    return _resolve_sweep_root(n_links, sweep_root) / mode_results_folder_name(mode)
 
 
-def get_mode_sweep_summary_csv_path(n_links: int, mode: str) -> Path:
+def get_mode_sweep_summary_csv_path(n_links: int, mode: str, sweep_root: Optional[Path] = None) -> Path:
     """Return the canonical per-mode sweep summary CSV path."""
-    return get_mode_sweep_output_directory(n_links, mode) / "control_interval_sweep_summary.csv"
+    return get_mode_sweep_output_directory(n_links, mode, sweep_root=sweep_root) / "control_interval_sweep_summary.csv"
+
+
+def get_full_pipeline_sweep_pass_directory(n_links: int, pass_name: str) -> Path:
+    """Return the sweep directory used by full-* for a named pass."""
+    normalized = str(pass_name).strip().lower()
+    if normalized == "pre":
+        subdir = FULL_PIPELINE_PRE_SWEEP_DIRNAME
+    elif normalized == "post":
+        subdir = FULL_PIPELINE_POST_SWEEP_DIRNAME
+    else:
+        raise ValueError(f"Unsupported full sweep pass '{pass_name}'. Expected 'pre' or 'post'.")
+    return get_sweep_output_directory(n_links) / subdir
+
+
+def get_full_pipeline_showdown_directory(n_links: int) -> Path:
+    """Return the directory where full-* showdown reruns are rendered."""
+    return get_sweep_output_directory(n_links) / FULL_PIPELINE_SHOWDOWN_DIRNAME
 
 
 def format_control_interval_directory_name(control_interval_ms: int, horizon: int) -> str:
@@ -572,6 +596,7 @@ def _select_serial_revalidation_candidates(
     rows: List[Dict[str, Any]],
     force_deadline: Optional[bool],
     limit: int = SERIAL_REVALIDATION_CANDIDATE_LIMIT,
+    fallback_rows: Optional[List[Dict[str, Any]]] = None,
 ) -> List[Dict[str, Any]]:
     """Pick the top rows to rerun serially after the parallel sweep.
 
@@ -706,7 +731,85 @@ def _select_serial_revalidation_candidates(
         if len(selected) >= limit:
             break
 
+    if force_deadline and fallback_rows and len(selected) < limit:
+        borrowed_rows = _select_nonfeasible_backfill_candidates(
+            fallback_rows,
+            seen=seen,
+            limit=limit - len(selected),
+        )
+        for row in borrowed_rows:
+            _add(row)
+
     return selected
+
+
+def _select_nonfeasible_backfill_candidates(
+    rows: List[Dict[str, Any]],
+    *,
+    seen: set[Tuple[int, int]],
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """Choose near-miss unbounded rows to borrow for feasible serial revalidation."""
+    compute_control_interval_score(rows)
+
+    candidates: List[Dict[str, Any]] = []
+
+    def _avg_overrun_ms(row: Dict[str, Any]) -> float:
+        missed = int(float(row.get("missed_deadlines", 0) or 0))
+        if missed <= 0:
+            return float("inf")
+        total = float(row.get("deadline_overrun_total_ms", float("inf")) or float("inf"))
+        if not math.isfinite(total) or total <= 0.0:
+            return float("inf")
+        return total / float(missed)
+
+    for row in rows:
+        key = (int(row.get("control_interval_ms", 0) or 0), int(row.get("horizon", 0) or 0))
+        if key in seen:
+            continue
+        raw_score = row.get("score", float("nan"))
+        score = float(raw_score) if raw_score is not None else float("nan")
+        missed = int(float(row.get("missed_deadlines", 0) or 0))
+        raw_total = row.get("deadline_overrun_total_ms", float("nan"))
+        total = float(raw_total) if raw_total is not None else float("nan")
+        if not math.isfinite(score):
+            continue
+        if missed <= 0:
+            continue
+        if not math.isfinite(total) or total <= 0.0:
+            continue
+        borrowed = dict(row)
+        borrowed["revalidation_source"] = "nonfeasible_backfill"
+        borrowed["avg_overrun_ms"] = _avg_overrun_ms(row)
+        candidates.append(borrowed)
+
+    candidates.sort(
+        key=lambda row: (
+            float(row.get("avg_overrun_ms", float("inf")) or float("inf")),
+            int(float(row.get("missed_deadlines", 0) or 0)),
+            float(row.get("convergence_time_s", float("inf")) or float("inf")),
+            int(row.get("control_interval_ms", 0) or 0),
+            int(row.get("horizon", 0) or 0),
+        )
+    )
+    return candidates[:limit]
+
+
+def _upsert_row_by_timing(rows: List[Dict[str, Any]], updated_row: Dict[str, Any]) -> None:
+    """Replace or append a sweep row matched by control interval and horizon."""
+    updated_key = (
+        int(updated_row.get("control_interval_ms", 0) or 0),
+        int(updated_row.get("horizon", 0) or 0),
+    )
+    for index, existing in enumerate(rows):
+        existing_key = (
+            int(existing.get("control_interval_ms", 0) or 0),
+            int(existing.get("horizon", 0) or 0),
+        )
+        if existing_key == updated_key:
+            rows[index] = updated_row
+            return
+    rows.append(updated_row)
 
 
 def _revalidate_top_candidates(
@@ -716,11 +819,27 @@ def _revalidate_top_candidates(
     *,
     force_deadline: Optional[bool],
     verbose: bool,
+    fallback_rows: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     """Rerun the top candidate rows serially to reduce parallel timing noise."""
-    candidates = _select_serial_revalidation_candidates(rows, force_deadline)
+    candidates = _select_serial_revalidation_candidates(
+        rows,
+        force_deadline,
+        fallback_rows=fallback_rows,
+    )
     if not candidates:
         return
+
+    borrowed_count = sum(
+        1
+        for row in candidates
+        if str(row.get("revalidation_source") or "") == "nonfeasible_backfill"
+    )
+    if borrowed_count > 0:
+        print(
+            f"Feasible revalidation shortfall: borrowing {borrowed_count} "
+            f"near-miss candidate(s) from nonfeasible sweep"
+        )
 
     if verbose:
         print(f"Serially revalidating top {len(candidates)} candidates...")
@@ -754,16 +873,21 @@ def _revalidate_top_candidates(
                 force_deadline=force_deadline,
                 native_output_already_suppressed=False,
             )
-            row.update(
-                _build_result_summary_row(
-                    control_interval_ms=ci_ms,
-                    horizon=horizon,
-                    params=params,
-                    result=result,
-                    mode=str(row.get("mode") or _resolve_sweep_mode(n_links, force_deadline)),
-                    csv_path=str(row.get("csv_path", "") or ""),
-                )
+            revalidated_row = _build_result_summary_row(
+                control_interval_ms=ci_ms,
+                horizon=horizon,
+                params=params,
+                result=result,
+                mode=_resolve_sweep_mode(n_links, force_deadline),
+                csv_path=str(row.get("csv_path", "") or ""),
             )
+            source = str(row.get("revalidation_source") or "")
+            if source:
+                revalidated_row["revalidation_source"] = source
+            avg_overrun_ms = row.get("avg_overrun_ms")
+            if avg_overrun_ms is not None and math.isfinite(float(avg_overrun_ms)):
+                revalidated_row["avg_overrun_ms"] = float(avg_overrun_ms)
+            _upsert_row_by_timing(rows, revalidated_row)
             print(f"  [{index}/{len(candidates)}] ci={ci_ms}ms h={horizon} — revalidated")
         except Exception as exc:
             print(f"  [{index}/{len(candidates)}] ci={ci_ms}ms h={horizon} — failed: {exc}")
@@ -941,9 +1065,10 @@ def sweep_control_intervals(
     progress_total: int | None = None,
     progress_offset: int = 0,
     progress_style: str = "full",
+    output_directory: Optional[Path] = None,
 ) -> Path:
     """Run the 2D control-interval × horizon sweep and save dual-mode summary CSVs."""
-    sweep_root = get_sweep_output_directory(n_links)
+    sweep_root = _resolve_sweep_root(n_links, output_directory)
     sweep_root.mkdir(parents=True, exist_ok=True)
 
     control_intervals = list(range(control_interval_start_ms, control_interval_stop_ms + 1, control_interval_step_ms))
@@ -967,13 +1092,13 @@ def sweep_control_intervals(
     )
     print(f"Workers: {workers}")
 
-    feasible_root = get_mode_sweep_output_directory(n_links, "feasible")
-    nonfeasible_root = get_mode_sweep_output_directory(n_links, "nonfeasible")
+    feasible_root = get_mode_sweep_output_directory(n_links, "feasible", sweep_root=sweep_root)
+    nonfeasible_root = get_mode_sweep_output_directory(n_links, "nonfeasible", sweep_root=sweep_root)
     feasible_root.mkdir(parents=True, exist_ok=True)
     nonfeasible_root.mkdir(parents=True, exist_ok=True)
 
-    feasible_csv = get_mode_sweep_summary_csv_path(n_links, "feasible")
-    nonfeasible_csv = get_mode_sweep_summary_csv_path(n_links, "nonfeasible")
+    feasible_csv = get_mode_sweep_summary_csv_path(n_links, "feasible", sweep_root=sweep_root)
+    nonfeasible_csv = get_mode_sweep_summary_csv_path(n_links, "nonfeasible", sweep_root=sweep_root)
 
     if skip_deadline_pass:
         if feasible_csv.exists():
@@ -1109,6 +1234,7 @@ def _analyze_single_csv(
     force_deadline: Optional[bool] = None,
     verbose: bool = True,
     render_artifacts: bool = True,
+    fallback_summary_csv: Optional[Path] = None,
 ) -> Optional[Dict[str, Any]]:
     """Score one sweep CSV and generate its reports, plots, and GIF.
 
@@ -1126,12 +1252,18 @@ def _analyze_single_csv(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     _enrich_sweep_rows(rows, n_links)
+    fallback_rows: Optional[List[Dict[str, Any]]] = None
+    if fallback_summary_csv is not None and fallback_summary_csv.exists():
+        fallback_rows = load_sweep_summary_csv(fallback_summary_csv)
+        if fallback_rows:
+            _enrich_sweep_rows(fallback_rows, n_links)
     _revalidate_top_candidates(
         rows,
         n_links,
         output_dir,
         force_deadline=force_deadline,
         verbose=verbose,
+        fallback_rows=fallback_rows,
     )
     scoring_metadata = compute_control_interval_score(rows)
     if mode_label:
@@ -1199,9 +1331,9 @@ def analyze_control_interval_sweep(
 
     Analyze both mode CSVs and regenerate reports under Tuning/Sweep plus Results.
     """
-    sweep_dir = output_directory if output_directory is not None else get_control_interval_sweep_output_directory(n_links)
-    feasible_csv = get_mode_sweep_summary_csv_path(n_links, "feasible")
-    nonfeasible_csv = get_mode_sweep_summary_csv_path(n_links, "nonfeasible")
+    sweep_dir = _resolve_sweep_root(n_links, output_directory)
+    feasible_csv = get_mode_sweep_summary_csv_path(n_links, "feasible", sweep_root=sweep_dir)
+    nonfeasible_csv = get_mode_sweep_summary_csv_path(n_links, "nonfeasible", sweep_root=sweep_dir)
 
     if not feasible_csv.exists() and not nonfeasible_csv.exists():
         print(f"No sweep data found for {n_links} links. Run `make sweep{n_links}` first.")
@@ -1212,7 +1344,7 @@ def analyze_control_interval_sweep(
 
     if feasible_csv.exists():
         print(f"\n── Analyzing deadline-enforced sweep ──")
-        feasible_dir = get_mode_sweep_output_directory(n_links, "feasible")
+        feasible_dir = get_mode_sweep_output_directory(n_links, "feasible", sweep_root=sweep_dir)
         feasible_meta = _analyze_single_csv(
             feasible_csv,
             feasible_dir,
@@ -1221,11 +1353,12 @@ def analyze_control_interval_sweep(
             force_deadline=True,
             verbose=verbose,
             render_artifacts=render_artifacts,
+            fallback_summary_csv=nonfeasible_csv if nonfeasible_csv.exists() else None,
         )
 
     if nonfeasible_csv.exists():
         print(f"\n── Analyzing unbounded sweep ──")
-        nonfeasible_dir = get_mode_sweep_output_directory(n_links, "nonfeasible")
+        nonfeasible_dir = get_mode_sweep_output_directory(n_links, "nonfeasible", sweep_root=sweep_dir)
         nonfeasible_meta = _analyze_single_csv(
             nonfeasible_csv,
             nonfeasible_dir,
@@ -1238,7 +1371,7 @@ def analyze_control_interval_sweep(
 
     if render_artifacts and (feasible_meta is not None or nonfeasible_meta is not None):
         try:
-            results_dir = pendulum_results_directory(n_links)
+            results_dir = pendulum_results_directory(n_links) if output_directory is None else sweep_dir
             results_dir.mkdir(parents=True, exist_ok=True)
             comparison_gif = save_comparison_gif(
                 feasible_meta or {},

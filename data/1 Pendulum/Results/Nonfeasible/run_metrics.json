@@ -1,10 +1,10 @@
 {
-  "control_interval_s": 0.01,
+  "control_interval_s": 0.07,
   "control_metrics": {
-    "control_effort_l1": 2159.872846835741,
-    "max_force_utilization": 1.0,
-    "peak_force_N": 80.0,
-    "rms_force_N": 10.742513990847918
+    "control_effort_l1": 375.3898537037368,
+    "max_force_utilization": 0.9342561734297803,
+    "peak_force_N": 74.74049387438242,
+    "rms_force_N": 11.57218407763371
   },
   "convergence_metrics": {
     "balance_angle_threshold_rad": 0.05,
@@ -14,17 +14,17 @@
     "balance_fraction": 1.0,
     "balance_rate_threshold_rad_s": 0.25,
     "converged": 1,
-    "convergence_time_s": 0.9400000000000001,
-    "final_hold_duration_s": 10.01,
-    "first_balance_time_s": 0.9400000000000001
+    "convergence_time_s": 0.9800000000000001,
+    "final_hold_duration_s": 10.080000000000002,
+    "first_balance_time_s": 0.9800000000000001
   },
   "final_metrics": {
-    "max_angular_rate_rad_s": 5.713679651117675e-21,
-    "max_cart_position_m": 2.676157159004349e-21,
-    "max_wrapped_angle_rad": 1.955978668778517e-21,
-    "mean_cart_position_m": -8.79985501704603e-22
+    "max_angular_rate_rad_s": 1.4694932059524803e-14,
+    "max_cart_position_m": 8.937765119840305e-16,
+    "max_wrapped_angle_rad": 1.2888773271557049e-15,
+    "mean_cart_position_m": -4.0661881295930293e-16
   },
-  "horizon": 35,
+  "horizon": 5,
   "horizon_time_s": 0.35000000000000003,
   "n_links": 1,
   "retry_metrics": {
@@ -33,25 +33,25 @@
   },
   "system_label": "Single Inverted Pendulum on a Cart",
   "timing_metrics": {
-    "avg_ms": 0.38423088482743883,
-    "deadline_margin_min_ms": 8.933874999977434,
-    "deadline_ms": 10.0,
+    "avg_ms": 0.39362640127388077,
+    "deadline_margin_min_ms": 60.63841699999999,
+    "deadline_ms": 70.0,
     "deadline_overrun_rate": 0.0,
     "deadline_overrun_total_ms": 0.0,
-    "max_deadline_ratio": 0.10661250000225664,
-    "max_ms": 1.0661250000225664,
-    "median_ms": 0.36762499996711995,
+    "max_deadline_ratio": 0.1337369000000001,
+    "max_ms": 9.361583000000007,
+    "median_ms": 0.2738330000000566,
     "missed_deadlines": 0,
-    "p95_deadline_ratio": 0.04666267500056165,
-    "p95_ms": 0.4666267500056165,
-    "p99_ms": 0.599803380009688,
+    "p95_deadline_ratio": 0.007003102857144087,
+    "p95_ms": 0.4902172000000861,
+    "p99_ms": 2.892885999999854,
     "real_time_safe": true,
-    "samples": 1094,
-    "solve_time_std_ms": 0.060765517255786064
+    "samples": 157,
+    "solve_time_std_ms": 0.7865721189909511
   },
   "trajectory_metrics": {
-    "max_cart_excursion_m": 0.6057463145003937,
-    "max_cart_utilization": 0.4038308763335958,
-    "rms_cart_position_m": 0.08199240958460989
+    "max_cart_excursion_m": 0.5867406777820753,
+    "max_cart_utilization": 0.3911604518547169,
+    "rms_cart_position_m": 0.08263973738962956
   }
 }

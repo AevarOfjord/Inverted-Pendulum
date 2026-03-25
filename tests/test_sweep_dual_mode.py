@@ -53,6 +53,42 @@ def test_one_link_runs_both_deadline_enforced_and_unbounded_passes(
     assert (tmp_path / "Nonfeasible" / "control_interval_sweep_summary.csv").exists()
 
 
+def test_sweep_can_write_to_an_explicit_output_directory(
+    tmp_path,
+    monkeypatch,
+    make_row,
+):
+    explicit_root = tmp_path / "PreSweep"
+
+    calls = []
+
+    def fake_run_sweep_pass(*args, **kwargs):
+        calls.append(kwargs.get("force_deadline"))
+        if kwargs.get("force_deadline") is True:
+            return [_successful_row(make_row, 20, 20, mode="deadline_enforced")]
+        return [_successful_row(make_row, 20, 20, mode="unbounded")]
+
+    monkeypatch.setattr(sweep, "_run_sweep_pass", fake_run_sweep_pass)
+
+    root = sweep.sweep_control_intervals(
+        n_links=1,
+        control_interval_start_ms=20,
+        control_interval_stop_ms=20,
+        control_interval_step_ms=10,
+        horizon_start=20,
+        horizon_stop=20,
+        horizon_step=5,
+        workers=1,
+        progress_style="compact",
+        output_directory=explicit_root,
+    )
+
+    assert root == explicit_root
+    assert calls == [True, False]
+    assert (explicit_root / "Feasible" / "control_interval_sweep_summary.csv").exists()
+    assert (explicit_root / "Nonfeasible" / "control_interval_sweep_summary.csv").exists()
+
+
 def test_seven_plus_skips_deadline_enforced_by_default(
     tmp_path,
     monkeypatch,

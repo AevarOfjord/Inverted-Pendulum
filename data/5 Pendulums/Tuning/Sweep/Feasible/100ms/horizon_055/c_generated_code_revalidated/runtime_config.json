@@ -1,7 +1,7 @@
 {
   "angular_velocity_limit": 28.0,
   "balance_hold_time_s": 10.0,
-  "cart_position_limit": 1.6,
+  "cart_position_limit": 1.5,
   "cart_velocity_limit": 10.0,
   "convergence_angle_threshold_rad": 0.05,
   "convergence_cart_position_threshold_m": 0.1,
@@ -23,7 +23,7 @@
     0.0
   ],
   "input_size": 1,
-  "max_simulation_steps": 243,
+  "max_simulation_steps": 283,
   "max_swingup_time_s": 7.0,
   "n_horizon": 55,
   "n_links": 5,
