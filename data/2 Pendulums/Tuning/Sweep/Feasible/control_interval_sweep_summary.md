@@ -3,246 +3,244 @@
 ## Executive Summary
 
 - Search space: 10 intervals × 15 horizons = 150 rows
-- Successful / converged / feasible rows: 45 / 45 / 30
+- Successful / converged / feasible rows: 34 / 34 / 12
 - Sweep mode: `deadline_enforced`
 - Recommendation mode: `strict`
 - Balance thresholds: |theta| <= 0.050 rad, |dtheta| <= 0.250 rad/s, |cart| <= 0.100 m
 
 ## Recommendation Card
 
-- Winner: 50 ms / H=15
+- Winner: 70 ms / H=10
 - Feasibility context: feasible
-- Control interval: 50 ms, Horizon: 15 (0.75 s)
-- Score: 0.024
-- Convergence time: 1.700 s
-- Avg / P95 / Max solve: 0.376 / 0.680 / 1.390 ms
-- Cart max displacement: 0.432 m
-- Max force: 43.3 N
+- Control interval: 70 ms, Horizon: 10 (0.70 s)
+- Score: 0.027
+- Convergence time: 1.820 s
+- Avg / P95 / Max solve: 0.672 / 0.916 / 15.198 ms
+- Cart max displacement: 0.532 m
+- Max force: 50.3 N
 
 ## Why This Won
 
-- Ranked from 30 scoreable candidates after `strict` filtering.
-- It offers the best conservative tradeoff between convergence speed and P95 solve time.
+- Ranked from 12 scoreable candidates after `strict` filtering.
+- It is the fastest-converging row among the scored shortlist.
 
 ## Landscape Insights
 
-- Best latency headroom row: 20 ms / H=30 with max solve time 0.848 ms.
-- Smallest cart displacement among converged rows: 50 ms / H=15 with cart max 0.432 m.
-- Feasible coverage is 0.200 of the explored grid; relaxed-feasible coverage is 0.200.
+- Best latency headroom row: 60 ms / H=15 with max solve time 5.118 ms.
+- Smallest cart displacement among converged rows: 90 ms / H=15 with cart max 0.432 m.
+- Feasible coverage is 0.080 of the explored grid; relaxed-feasible coverage is 0.080.
 
 ## Top Alternatives
 
 | Rank | Candidate | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50 ms / H=15 | feasible | 0.024 | 1.700 | 0.376 | 0.680 | 1.390 | 0.432 | 43.3 |
-| 2 | 20 ms / H=30 | feasible | 0.083 | 1.680 | 0.376 | 0.535 | 0.848 | 0.586 | 80.0 |
-| 3 | 40 ms / H=20 | feasible | 0.093 | 2 | 0.394 | 0.575 | 1.700 | 0.620 | 45.2 |
-| 4 | 40 ms / H=35 | feasible | 0.110 | 1.960 | 0.652 | 0.879 | 3.024 | 0.533 | 30.3 |
-| 5 | 70 ms / H=20 | feasible | 0.128 | 2.030 | 0.716 | 1.036 | 10.678 | 0.435 | 31.3 |
-| 6 | 60 ms / H=25 | feasible | 0.131 | 2.100 | 0.554 | 0.851 | 1.778 | 0.707 | 26.6 |
-| 7 | 30 ms / H=30 | feasible | 0.233 | 2.130 | 0.463 | 0.610 | 9.351 | 0.866 | 34.9 |
-| 8 | 40 ms / H=40 | feasible | 0.238 | 2.120 | 0.787 | 1.082 | 2.345 | 0.778 | 29.2 |
+| 1 | 70 ms / H=10 | feasible | 0.027 | 1.820 | 0.672 | 0.916 | 15.198 | 0.532 | 50.3 |
+| 2 | 70 ms / H=20 | feasible | 0.173 | 2.100 | 1.164 | 1.259 | 24.275 | 0.645 | 22.5 |
+| 3 | 60 ms / H=15 | feasible | 0.241 | 2.400 | 0.652 | 0.905 | 5.118 | 0.950 | 44.1 |
+| 4 | 80 ms / H=10 | feasible | 0.318 | 2.560 | 0.645 | 0.799 | 11.584 | 0.808 | 45.4 |
+| 5 | 60 ms / H=25 | feasible | 0.323 | 2.400 | 1.164 | 1.209 | 52.699 | 0.872 | 28.6 |
+| 6 | 50 ms / H=30 | feasible | 0.473 | 2.450 | 1.428 | 1.876 | 49.383 | 0.885 | 28.1 |
+| 7 | 90 ms / H=15 | feasible | 0.500 | 2.700 | 1.176 | 1.196 | 33.743 | 0.432 | 27.3 |
+| 8 | 40 ms / H=30 | feasible | 0.573 | 2.640 | 1.037 | 1.448 | 11.282 | 0.754 | 35.3 |
 
 ## Failure / Exclusion Breakdown
 
-- `failed_run`: 105
+- `failed_run`: 116
 - `nonfinite_convergence`: 0
-- `incomplete_hold`: 0
+- `incomplete_hold`: 1
 - `track_limit_exceeded`: 0
-- `deadline_missed`: 15
-- `feasible`: 30
+- `deadline_missed`: 21
+- `feasible`: 12
 
 ## Best By Specialty
 
-- Fastest convergence: 20 ms / H=30 (1.680 s)
-- Lowest P95 solve time: 20 ms / H=30 (0.535 ms)
-- Smallest cart displacement: 50 ms / H=15 (0.432 m)
+- Fastest convergence: 70 ms / H=10 (1.820 s)
+- Lowest P95 solve time: 80 ms / H=10 (0.799 ms)
+- Smallest cart displacement: 90 ms / H=15 (0.432 m)
 
 ## Best Row By Control Interval
 
 | Interval [ms] | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 10 | 10 ms / H=50 | deadline_missed | - | 1.580 | 3.203 | 0.974 |
-| 20 | 20 ms / H=30 | feasible | 0.083 | 1.680 | 0.535 | 0.586 |
-| 30 | 30 ms / H=30 | feasible | 0.233 | 2.130 | 0.610 | 0.866 |
-| 40 | 40 ms / H=20 | feasible | 0.093 | 2 | 0.575 | 0.620 |
-| 50 | 50 ms / H=15 | feasible | 0.024 | 1.700 | 0.680 | 0.432 |
-| 60 | 60 ms / H=25 | feasible | 0.131 | 2.100 | 0.851 | 0.707 |
-| 70 | 70 ms / H=20 | feasible | 0.128 | 2.030 | 1.036 | 0.435 |
-| 80 | 80 ms / H=10 | feasible | 0.362 | 2.160 | 1.878 | 0.685 |
-| 90 | 90 ms / H=35 | feasible | 0.903 | 5.490 | 7.840 | 1.405 |
+| 10 | 10 ms / H=40 | incomplete_hold | - | 1.850 | 11.554 | 0.883 |
+| 20 | 20 ms / H=60 | deadline_missed | - | 2.200 | 11.321 | 0.803 |
+| 30 | 30 ms / H=30 | deadline_missed | - | 2.490 | 4.296 | 0.917 |
+| 40 | 40 ms / H=30 | feasible | 0.573 | 2.640 | 1.448 | 0.754 |
+| 50 | 50 ms / H=30 | feasible | 0.473 | 2.450 | 1.876 | 0.885 |
+| 60 | 60 ms / H=15 | feasible | 0.241 | 2.400 | 0.905 | 0.950 |
+| 70 | 70 ms / H=10 | feasible | 0.027 | 1.820 | 0.916 | 0.532 |
+| 80 | 80 ms / H=10 | feasible | 0.318 | 2.560 | 0.799 | 0.808 |
+| 90 | 90 ms / H=15 | feasible | 0.500 | 2.700 | 1.196 | 0.432 |
 
 ## Best Row By Horizon
 
 | Horizon | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 5 | 90 ms / H=5 | failed:track_limit_exceeded | - | 2.430 | 0.678 | 1.500 |
-| 10 | 80 ms / H=10 | feasible | 0.362 | 2.160 | 1.878 | 0.685 |
-| 15 | 50 ms / H=15 | feasible | 0.024 | 1.700 | 0.680 | 0.432 |
-| 20 | 40 ms / H=20 | feasible | 0.093 | 2 | 0.575 | 0.620 |
-| 25 | 60 ms / H=25 | feasible | 0.131 | 2.100 | 0.851 | 0.707 |
-| 30 | 20 ms / H=30 | feasible | 0.083 | 1.680 | 0.535 | 0.586 |
-| 35 | 40 ms / H=35 | feasible | 0.110 | 1.960 | 0.879 | 0.533 |
-| 40 | 40 ms / H=40 | feasible | 0.238 | 2.120 | 1.082 | 0.778 |
-| 45 | 30 ms / H=45 | deadline_missed | - | 1.920 | 5.320 | 0.456 |
-| 50 | 30 ms / H=50 | feasible | 0.764 | 2.340 | 5.040 | 0.748 |
-| 55 | 20 ms / H=55 | feasible | 0.414 | 2.140 | 1.175 | 0.769 |
-| 60 | 30 ms / H=60 | feasible | 0.917 | 2.610 | 5.262 | 0.839 |
-| 65 | 70 ms / H=65 | feasible | 0.938 | 6.650 | 8.971 | 1.112 |
-| 70 | 10 ms / H=70 | deadline_missed | - | 2.270 | 5.281 | 0.811 |
-| 75 | 30 ms / H=75 | feasible | 0.952 | 3.030 | 9.731 | 0.858 |
+| 10 | 70 ms / H=10 | feasible | 0.027 | 1.820 | 0.916 | 0.532 |
+| 15 | 60 ms / H=15 | feasible | 0.241 | 2.400 | 0.905 | 0.950 |
+| 20 | 70 ms / H=20 | feasible | 0.173 | 2.100 | 1.259 | 0.645 |
+| 25 | 60 ms / H=25 | feasible | 0.323 | 2.400 | 1.209 | 0.872 |
+| 30 | 50 ms / H=30 | feasible | 0.473 | 2.450 | 1.876 | 0.885 |
+| 35 | 40 ms / H=35 | deadline_missed | - | 2.120 | 1.479 | 0.760 |
+| 40 | 10 ms / H=40 | incomplete_hold | - | 1.850 | 11.554 | 0.883 |
+| 45 | 20 ms / H=45 | deadline_missed | - | 2.480 | 9.271 | 0.895 |
+| 50 | 20 ms / H=50 | deadline_missed | - | 2.680 | 7.278 | 0.998 |
+| 55 | 20 ms / H=55 | deadline_missed | - | 2.860 | 8.831 | 0.918 |
+| 60 | 20 ms / H=60 | deadline_missed | - | 2.200 | 11.321 | 0.803 |
+| 70 | 20 ms / H=70 | deadline_missed | - | 2.520 | 9.183 | 1 |
+| 75 | 20 ms / H=75 | deadline_missed | - | 2.480 | 9.133 | 1.000 |
 
 ## Full Results
 
 | Interval [ms] | Horizon | Horizon [s] | Status | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Failure Category | Error |
 | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 10 | 5 | 0.05 | aborted | failed:track_limit_exceeded | - | - | 0.311 | 0.546 | 3.312 | 1.500 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.500m exceeded limit=1.500m |
-| 10 | 10 | 0.10 | aborted | failed:slow_convergence | - | - | 0.428 | 0.735 | 6.083 | 1.313 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.62s exceeded cutoff=2.61s |
-| 10 | 15 | 0.15 | aborted | failed:slow_convergence | - | - | 0.661 | 1.244 | 7.877 | 1.369 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.78s exceeded cutoff=2.77s |
-| 10 | 20 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 1.031 | 1.932 | 29.000 | 1.504 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.504m exceeded limit=1.500m |
-| 10 | 25 | 0.25 | aborted | failed:track_limit_exceeded | - | - | 0.939 | 2.069 | 11.739 | 1.500 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.500m exceeded limit=1.500m |
-| 10 | 30 | 0.30 | aborted | failed:slow_convergence | - | - | 1.072 | 2.035 | 13.853 | 1.466 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 10 | 35 | 0.35 | aborted | failed:slow_convergence | - | - | 1.157 | 2.973 | 11.363 | 1.423 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.68s exceeded cutoff=2.68s |
-| 10 | 40 | 0.40 | aborted | failed:slow_convergence | - | - | 1.589 | 5.220 | 16.661 | 1.248 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.71s exceeded cutoff=2.70s |
-| 10 | 45 | 0.45 | aborted | failed:slow_convergence | - | - | 1.459 | 3.824 | 13.584 | 1.018 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.62s exceeded cutoff=2.61s |
-| 10 | 50 | 0.50 | success | deadline_missed | - | 1.580 | 1.467 | 3.203 | 50.884 | 0.974 | 80 | none | - |
-| 10 | 55 | 0.55 | success | deadline_missed | - | 1.610 | 1.735 | 4.086 | 41.453 | 0.820 | 80 | none | - |
-| 10 | 60 | 0.60 | success | deadline_missed | - | 1.770 | 2.207 | 6.394 | 74.241 | 0.569 | 80.0 | none | - |
-| 10 | 65 | 0.65 | success | deadline_missed | - | 2.350 | 1.782 | 3.998 | 15.925 | 0.791 | 65.3 | none | - |
-| 10 | 70 | 0.70 | success | deadline_missed | - | 2.270 | 2.329 | 5.281 | 69.614 | 0.811 | 65.0 | none | - |
-| 10 | 75 | 0.75 | success | deadline_missed | - | 2.160 | 2.200 | 5.353 | 53.565 | 0.793 | 72.6 | none | - |
-| 20 | 5 | 0.10 | aborted | failed:slow_convergence | - | - | 0.314 | 0.515 | 2.983 | 1.416 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.68s exceeded cutoff=2.68s |
-| 20 | 10 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 0.618 | 0.622 | 30.525 | 1.504 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.504m exceeded limit=1.500m |
-| 20 | 15 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 0.904 | 1.801 | 4.781 | 1.513 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.513m exceeded limit=1.500m |
-| 20 | 20 | 0.40 | aborted | failed:slow_convergence | - | - | 0.704 | 1.158 | 7.384 | 1.350 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.68s exceeded cutoff=2.68s |
-| 20 | 25 | 0.50 | aborted | failed:slow_convergence | - | - | 1.456 | 4.164 | 13.230 | 0.718 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.68s exceeded cutoff=2.68s |
-| 20 | 30 | 0.60 | success | feasible | 0.083 | 1.680 | 0.376 | 0.535 | 0.848 | 0.586 | 80.0 | none | - |
-| 20 | 35 | 0.70 | success | feasible | 0.810 | 2.380 | 1.213 | 3.384 | 14.224 | 0.830 | 54.8 | none | - |
-| 20 | 40 | 0.80 | success | feasible | 0.497 | 2.160 | 0.880 | 1.466 | 4.689 | 0.804 | 60.2 | none | - |
-| 20 | 45 | 0.90 | success | deadline_missed | - | 2.040 | 1.360 | 3.409 | 20.438 | 0.773 | 37.3 | none | - |
-| 20 | 50 | 1 | success | deadline_missed | - | 2.040 | 1.404 | 2.397 | 34.395 | 0.757 | 32.5 | none | - |
-| 20 | 55 | 1.10 | success | feasible | 0.414 | 2.140 | 0.772 | 1.175 | 2.621 | 0.769 | 32.6 | none | - |
-| 20 | 60 | 1.20 | success | deadline_missed | - | 2.220 | 1.779 | 3.582 | 21.770 | 0.687 | 33.7 | none | - |
-| 20 | 65 | 1.30 | success | deadline_missed | - | 1.920 | 1.803 | 3.556 | 35.339 | 0.437 | 31.0 | none | - |
-| 20 | 70 | 1.40 | aborted | failed:slow_convergence | - | - | 2.373 | 4.368 | 11.206 | 0.887 | 41.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 20 | 75 | 1.50 | aborted | failed:slow_convergence | - | - | 2.255 | 4.189 | 9.769 | 0.748 | 33.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 30 | 5 | 0.15 | aborted | failed:track_limit_exceeded | - | - | 0.516 | 1.696 | 8.068 | 1.502 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.502m exceeded limit=1.500m |
-| 30 | 10 | 0.30 | aborted | failed:slow_convergence | - | - | 0.508 | 1.030 | 6.119 | 1.438 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.79s exceeded cutoff=2.77s |
-| 30 | 15 | 0.45 | aborted | failed:slow_convergence | - | - | 0.828 | 1.179 | 13.826 | 1.295 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.73s exceeded cutoff=2.70s |
-| 30 | 20 | 0.60 | success | deadline_missed | - | 1.800 | 1.705 | 5.916 | 34.373 | 0.630 | 56.8 | none | - |
-| 30 | 25 | 0.75 | success | feasible | 0.621 | 2.220 | 1.165 | 4.351 | 24.561 | 0.813 | 53.7 | none | - |
-| 30 | 30 | 0.90 | success | feasible | 0.233 | 2.130 | 0.463 | 0.610 | 9.351 | 0.866 | 34.9 | none | - |
-| 30 | 35 | 1.05 | success | feasible | 0.336 | 2.130 | 0.617 | 1.122 | 2.524 | 0.798 | 33.4 | none | - |
-| 30 | 40 | 1.20 | success | feasible | 0.572 | 2.250 | 0.931 | 1.604 | 4.809 | 0.715 | 32.3 | none | - |
-| 30 | 45 | 1.35 | success | deadline_missed | - | 1.920 | 1.845 | 5.320 | 30.577 | 0.456 | 31.4 | none | - |
-| 30 | 50 | 1.50 | success | feasible | 0.764 | 2.340 | 1.793 | 5.040 | 18.071 | 0.748 | 33.3 | none | - |
-| 30 | 55 | 1.65 | aborted | failed:slow_convergence | - | - | 2.589 | 6.162 | 14.569 | 0.771 | 33.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.64s exceeded cutoff=2.61s |
-| 30 | 60 | 1.80 | success | feasible | 0.917 | 2.610 | 2.213 | 5.262 | 20.657 | 0.839 | 34.0 | none | - |
-| 30 | 65 | 1.95 | aborted | failed:slow_convergence | - | - | 1.793 | 2.635 | 4.679 | 0.903 | 27.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.79s exceeded cutoff=2.77s |
-| 30 | 70 | 2.10 | success | deadline_missed | - | 2.700 | 2.398 | 5.576 | 57.275 | 0.791 | 28.8 | none | - |
-| 30 | 75 | 2.25 | success | feasible | 0.952 | 3.030 | 2.679 | 9.731 | 18.820 | 0.858 | 29.1 | none | - |
-| 40 | 5 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 0.459 | 0.615 | 0.724 | 1.501 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.501m exceeded limit=1.500m |
-| 40 | 10 | 0.40 | aborted | failed:slow_convergence | - | - | 0.618 | 0.856 | 5.573 | 1.456 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 40 | 15 | 0.60 | aborted | failed:slow_convergence | - | - | 1.045 | 4.146 | 6.325 | 0.703 | 52.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.64s exceeded cutoff=2.61s |
-| 40 | 20 | 0.80 | success | feasible | 0.093 | 2 | 0.394 | 0.575 | 1.700 | 0.620 | 45.2 | none | - |
-| 40 | 25 | 1 | success | feasible | 0.586 | 2.200 | 1.635 | 5.251 | 28.193 | 0.831 | 34.3 | none | - |
-| 40 | 30 | 1.20 | success | feasible | 0.555 | 2.280 | 0.797 | 1.448 | 2.561 | 0.743 | 33.6 | none | - |
-| 40 | 35 | 1.40 | success | feasible | 0.110 | 1.960 | 0.652 | 0.879 | 3.024 | 0.533 | 30.3 | none | - |
-| 40 | 40 | 1.60 | success | feasible | 0.238 | 2.120 | 0.787 | 1.082 | 2.345 | 0.778 | 29.2 | none | - |
-| 40 | 45 | 1.80 | success | deadline_missed | - | 2.560 | 2.308 | 6.107 | 43.582 | 0.922 | 29.9 | none | - |
-| 40 | 50 | 2 | aborted | failed:slow_convergence | - | - | 1.376 | 2.343 | 2.786 | 1.039 | 80.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.60s exceeded cutoff=2.58s |
-| 40 | 55 | 2.20 | aborted | failed:slow_convergence | - | - | 2.842 | 5.586 | 14.064 | 0.984 | 28.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 40 | 60 | 2.40 | aborted | failed:slow_convergence | - | - | 3.583 | 9.796 | 18.427 | 1.026 | 29.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 40 | 65 | 2.60 | aborted | failed:slow_convergence | - | - | 2.303 | 3.887 | 5.470 | 0.986 | 28.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 40 | 70 | 2.80 | aborted | failed:slow_convergence | - | - | 3.523 | 5.658 | 32.185 | 0.497 | 26.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.64s exceeded cutoff=2.61s |
-| 40 | 75 | 3 | aborted | failed:slow_convergence | - | - | 2.766 | 4.072 | 5.575 | 0.798 | 28.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 50 | 5 | 0.25 | aborted | failed:track_limit_exceeded | - | - | 0.333 | 0.513 | 0.706 | 1.504 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.504m exceeded limit=1.500m |
-| 50 | 10 | 0.50 | aborted | failed:slow_convergence | - | - | 0.872 | 2.364 | 5.461 | 1.076 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.75s exceeded cutoff=2.70s |
-| 50 | 15 | 0.75 | success | feasible | 0.024 | 1.700 | 0.376 | 0.680 | 1.390 | 0.432 | 43.3 | none | - |
-| 50 | 20 | 1 | success | feasible | 0.417 | 2.150 | 0.970 | 2.584 | 11.919 | 0.855 | 34.4 | none | - |
-| 50 | 25 | 1.25 | success | feasible | 0.600 | 2.300 | 1.299 | 2.292 | 36.432 | 0.665 | 32.7 | none | - |
-| 50 | 30 | 1.50 | aborted | failed:slow_convergence | - | - | 1.988 | 5.393 | 21.683 | 1.446 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 50 | 35 | 1.75 | success | feasible | 0.821 | 2.600 | 1.651 | 4.335 | 10.726 | 0.918 | 27.6 | none | - |
-| 50 | 40 | 2 | aborted | failed:slow_convergence | - | - | 1.588 | 2.910 | 7.811 | 1.167 | 30.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.75s exceeded cutoff=2.70s |
-| 50 | 45 | 2.25 | aborted | failed:slow_convergence | - | - | 2.025 | 3.350 | 11.581 | 1.158 | 31.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.65s exceeded cutoff=2.61s |
-| 50 | 50 | 2.50 | aborted | failed:slow_convergence | - | - | 1.983 | 3.604 | 5.047 | 1.185 | 28.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 50 | 55 | 2.75 | aborted | failed:slow_convergence | - | - | 3.175 | 10.206 | 13.912 | 1.074 | 29.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.75s exceeded cutoff=2.70s |
-| 50 | 60 | 3 | aborted | failed:slow_convergence | - | - | 2.953 | 7.820 | 14.165 | 0.753 | 26.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 50 | 65 | 3.25 | aborted | failed:slow_convergence | - | - | 2.688 | 5.118 | 7.754 | 1.199 | 38.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 50 | 70 | 3.50 | aborted | failed:slow_convergence | - | - | 3.548 | 7.078 | 12.516 | 1.230 | 41.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.68s |
-| 50 | 75 | 3.75 | aborted | failed:slow_convergence | - | - | 6.817 | 12.516 | 37.605 | 1.185 | 31.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 60 | 5 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 0.372 | 0.579 | 2.360 | 1.722 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.722m exceeded limit=1.500m |
-| 60 | 10 | 0.60 | aborted | failed:slow_convergence | - | - | 0.596 | 0.760 | 5.585 | 0.864 | 55.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.82s exceeded cutoff=2.80s |
-| 60 | 15 | 0.90 | success | feasible | 0.683 | 2.580 | 0.832 | 1.811 | 7.932 | 0.945 | 31.8 | none | - |
-| 60 | 20 | 1.20 | success | feasible | 0.629 | 2.340 | 1.113 | 2.154 | 13.921 | 0.733 | 32.9 | none | - |
-| 60 | 25 | 1.50 | success | feasible | 0.131 | 2.100 | 0.554 | 0.851 | 1.778 | 0.707 | 26.6 | none | - |
-| 60 | 30 | 1.80 | aborted | failed:slow_convergence | - | - | 1.199 | 2.064 | 2.842 | 1.082 | 29.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.76s exceeded cutoff=2.70s |
-| 60 | 35 | 2.10 | aborted | failed:slow_convergence | - | - | 1.227 | 1.661 | 1.734 | 1.341 | 30.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.76s exceeded cutoff=2.70s |
-| 60 | 40 | 2.40 | aborted | failed:slow_convergence | - | - | 1.635 | 2.664 | 7.706 | 1.306 | 28.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.82s exceeded cutoff=2.77s |
-| 60 | 45 | 2.70 | aborted | failed:slow_convergence | - | - | 5.287 | 13.116 | 71.925 | 1.482 | 32.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.82s exceeded cutoff=2.77s |
-| 60 | 50 | 3 | aborted | failed:slow_convergence | - | - | 1.570 | 2.209 | 3.258 | 0.828 | 33.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.82s exceeded cutoff=2.80s |
-| 60 | 55 | 3.30 | aborted | failed:slow_convergence | - | - | 2.063 | 3.337 | 4.322 | 1.117 | 31.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.76s exceeded cutoff=2.70s |
-| 60 | 60 | 3.60 | aborted | failed:slow_convergence | - | - | 4.387 | 11.169 | 15.847 | 1.102 | 31.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.76s exceeded cutoff=2.70s |
-| 60 | 65 | 3.90 | aborted | failed:slow_convergence | - | - | 2.172 | 3.705 | 5.213 | 1.210 | 33.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.82s exceeded cutoff=2.80s |
-| 60 | 70 | 4.20 | aborted | failed:slow_convergence | - | - | 2.922 | 6.662 | 11.598 | 1.127 | 29.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.82s exceeded cutoff=2.80s |
-| 60 | 75 | 4.50 | aborted | failed:slow_convergence | - | - | 3.332 | 7.872 | 11.385 | 0.936 | 28.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.64s exceeded cutoff=2.61s |
-| 70 | 5 | 0.35 | aborted | failed:slow_convergence | - | - | 0.626 | 1.611 | 2.344 | 1.351 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 70 | 10 | 0.70 | aborted | failed:slow_convergence | - | - | 0.654 | 1.138 | 2.082 | 0.586 | 41.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 70 | 15 | 1.05 | success | feasible | 0.679 | 2.380 | 1.096 | 2.285 | 8.496 | 0.941 | 31.0 | none | - |
-| 70 | 20 | 1.40 | success | feasible | 0.128 | 2.030 | 0.716 | 1.036 | 10.678 | 0.435 | 31.3 | none | - |
-| 70 | 25 | 1.75 | aborted | failed:slow_convergence | - | - | 1.189 | 1.701 | 4.593 | 1.058 | 31.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 70 | 30 | 2.10 | aborted | failed:slow_convergence | - | - | 2.697 | 5.295 | 14.654 | 1.300 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.66s exceeded cutoff=2.61s |
-| 70 | 35 | 2.45 | success | deadline_missed | - | 4.340 | 2.774 | 8.265 | 78.542 | 1.353 | 30.5 | none | - |
-| 70 | 40 | 2.80 | aborted | failed:slow_convergence | - | - | 2.406 | 4.613 | 11.021 | 1.496 | 31.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 70 | 45 | 3.15 | aborted | failed:slow_convergence | - | - | 2.810 | 4.983 | 11.745 | 0.850 | 28.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 70 | 50 | 3.50 | aborted | failed:slow_convergence | - | - | 3.390 | 7.483 | 11.332 | 1.169 | 29.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 70 | 55 | 3.85 | aborted | failed:slow_convergence | - | - | 2.783 | 4.692 | 8.883 | 1.250 | 33.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.73s exceeded cutoff=2.68s |
-| 70 | 60 | 4.20 | aborted | failed:slow_convergence | - | - | 4.563 | 10.986 | 13.795 | 1.292 | 26.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 70 | 65 | 4.55 | success | feasible | 0.938 | 6.650 | 3.457 | 8.971 | 24.471 | 1.112 | 33.2 | none | - |
-| 70 | 70 | 4.90 | aborted | failed:slow_convergence | - | - | 3.791 | 6.178 | 10.138 | 0.986 | 34.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.73s exceeded cutoff=2.68s |
-| 70 | 75 | 5.25 | aborted | failed:slow_convergence | - | - | 4.590 | 9.766 | 13.790 | 1.098 | 33.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.73s exceeded cutoff=2.70s |
-| 80 | 5 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 1.328 | 2.697 | 29.658 | 2.698 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=2.698m exceeded limit=1.500m |
-| 80 | 10 | 0.80 | success | feasible | 0.362 | 2.160 | 0.821 | 1.878 | 5.743 | 0.685 | 34.2 | none | - |
-| 80 | 15 | 1.20 | success | feasible | 0.500 | 2.320 | 0.911 | 1.572 | 4.881 | 0.604 | 30.1 | none | - |
-| 80 | 20 | 1.60 | success | feasible | 0.403 | 2.160 | 1.412 | 2.518 | 16.171 | 0.862 | 33.9 | none | - |
-| 80 | 25 | 2 | aborted | failed:slow_convergence | - | - | 1.103 | 1.639 | 1.698 | 1.485 | 37.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 80 | 30 | 2.40 | aborted | failed:slow_convergence | - | - | 1.870 | 3.241 | 4.847 | 1.485 | 28.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 80 | 35 | 2.80 | aborted | failed:slow_convergence | - | - | 2.611 | 5.831 | 7.012 | 1.126 | 25.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 80 | 40 | 3.20 | aborted | failed:slow_convergence | - | - | 1.818 | 2.855 | 3.389 | 0.758 | 30.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 80 | 45 | 3.60 | aborted | failed:slow_convergence | - | - | 2.438 | 3.477 | 10.952 | 1.201 | 30.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 80 | 50 | 4 | aborted | failed:slow_convergence | - | - | 4.045 | 7.551 | 9.335 | 1.431 | 28.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 80 | 55 | 4.40 | aborted | failed:slow_convergence | - | - | 5.049 | 8.956 | 13.643 | 1.278 | 31.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 80 | 60 | 4.80 | aborted | failed:slow_convergence | - | - | 3.204 | 5.225 | 8.613 | 1.144 | 32.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.68s |
-| 80 | 65 | 5.20 | aborted | failed:slow_convergence | - | - | 3.579 | 6.250 | 7.019 | 1.080 | 27.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.64s exceeded cutoff=2.61s |
-| 80 | 70 | 5.60 | aborted | failed:slow_convergence | - | - | 12.672 | 49.947 | 62.702 | 1.279 | 28.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 80 | 75 | 6 | aborted | failed:slow_convergence | - | - | 3.321 | 4.553 | 4.688 | 1.148 | 32.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.72s exceeded cutoff=2.70s |
-| 90 | 5 | 0.45 | aborted | failed:track_limit_exceeded | - | 2.430 | 0.553 | 0.678 | 11.810 | 1.500 | 53.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.500m exceeded limit=1.500m |
-| 90 | 10 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 2.648 | 2.544 | 37.496 | 1.523 | 75.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.523m exceeded limit=1.500m |
-| 90 | 15 | 1.35 | aborted | failed:slow_convergence | - | - | 0.869 | 1.152 | 1.595 | 1.205 | 43.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.61s exceeded cutoff=2.58s |
-| 90 | 20 | 1.80 | aborted | failed:slow_convergence | - | - | 1.917 | 3.104 | 6.774 | 1.224 | 48.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.79s exceeded cutoff=2.70s |
-| 90 | 25 | 2.25 | aborted | failed:slow_convergence | - | - | 1.943 | 3.013 | 3.597 | 1.496 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.79s exceeded cutoff=2.70s |
-| 90 | 30 | 2.70 | aborted | failed:slow_convergence | - | - | 3.513 | 7.789 | 35.352 | 1.224 | 36.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.79s exceeded cutoff=2.77s |
-| 90 | 35 | 3.15 | success | feasible | 0.903 | 5.490 | 2.218 | 7.840 | 24.903 | 1.405 | 29.6 | none | - |
-| 90 | 40 | 3.60 | aborted | failed:slow_convergence | - | - | 2.758 | 4.490 | 7.121 | 1.173 | 23.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.68s |
-| 90 | 45 | 4.05 | aborted | failed:slow_convergence | - | - | 3.047 | 5.406 | 6.984 | 1.420 | 35.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.61s |
-| 90 | 50 | 4.50 | aborted | failed:track_limit_exceeded | - | - | 3.685 | 5.414 | 8.315 | 1.500 | 18.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.500m exceeded limit=1.500m |
-| 90 | 55 | 4.95 | aborted | failed:track_limit_exceeded | - | - | 4.729 | 9.493 | 9.929 | 1.500 | 18.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.500m exceeded limit=1.500m |
-| 90 | 60 | 5.40 | aborted | failed:slow_convergence | - | - | 5.370 | 13.031 | 13.288 | 1.197 | 25.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.80s |
-| 90 | 65 | 5.85 | aborted | failed:slow_convergence | - | - | 3.654 | 5.432 | 5.748 | 1.076 | 25.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.61s |
-| 90 | 70 | 6.30 | aborted | failed:slow_convergence | - | - | 8.318 | 18.310 | 22.732 | 1.457 | 39.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.79s exceeded cutoff=2.77s |
-| 90 | 75 | 6.75 | aborted | failed:track_limit_exceeded | - | - | 4.452 | 5.204 | 5.308 | 1.500 | 13.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.500m exceeded limit=1.500m |
-| 100 | 5 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 1.075 | 3.948 | 6.670 | 2.074 | 64.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-2.074m exceeded limit=1.500m |
-| 100 | 10 | 1 | aborted | failed:track_limit_exceeded | - | - | 1.261 | 3.277 | 5.707 | 1.949 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.949m exceeded limit=1.500m |
-| 100 | 15 | 1.50 | aborted | failed:slow_convergence | - | - | 2.936 | 9.394 | 31.201 | 1.346 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.70s |
-| 100 | 20 | 2 | aborted | failed:slow_convergence | - | - | 1.265 | 1.655 | 1.997 | 1.450 | 71.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.70s |
-| 100 | 25 | 2.50 | aborted | failed:slow_convergence | - | - | 3.638 | 8.094 | 11.030 | 1.500 | 53.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.70s |
-| 100 | 30 | 3 | aborted | failed:slow_convergence | - | - | 2.175 | 5.417 | 6.837 | 1.188 | 24.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 100 | 35 | 3.50 | aborted | failed:slow_convergence | - | - | 2.894 | 6.551 | 10.896 | 1.219 | 23.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.70s |
-| 100 | 40 | 4 | aborted | failed:slow_convergence | - | - | 3.631 | 10.561 | 20.614 | 1.412 | 24.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.80s |
-| 100 | 45 | 4.50 | aborted | failed:slow_convergence | - | - | 2.242 | 2.956 | 2.973 | 1.357 | 25.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.68s |
-| 100 | 50 | 5 | aborted | failed:slow_convergence | - | - | 3.889 | 8.627 | 10.544 | 1.294 | 33.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.68s |
-| 100 | 55 | 5.50 | aborted | failed:slow_convergence | - | - | 5.564 | 10.137 | 13.578 | 1.385 | 23.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.68s |
-| 100 | 60 | 6 | aborted | failed:slow_convergence | - | - | 5.313 | 13.026 | 20.039 | 1.141 | 28.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 100 | 65 | 6.50 | aborted | failed:slow_convergence | - | - | 7.249 | 16.278 | 21.211 | 1.483 | 30.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.80s exceeded cutoff=2.77s |
-| 100 | 70 | 7 | aborted | failed:slow_convergence | - | - | 7.121 | 12.854 | 14.665 | 1.500 | 27.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.68s |
-| 100 | 75 | 7.50 | aborted | failed:slow_convergence | - | - | 9.718 | 23.641 | 34.844 | 1.405 | 23.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.70s exceeded cutoff=2.68s |
+| 10 | 5 | 0.05 | aborted | failed:track_limit_exceeded | - | - | 0.502 | 1.115 | 15.647 | 1.000 | 77.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 10 | 10 | 0.10 | aborted | failed:slow_convergence | - | - | 1.343 | 3.910 | 85.265 | 0.900 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.83s exceeded cutoff=2.82s |
+| 10 | 15 | 0.15 | aborted | failed:slow_convergence | - | - | 1.413 | 2.955 | 23.238 | 0.979 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.83s exceeded cutoff=2.82s |
+| 10 | 20 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 1.551 | 3.934 | 15.473 | 1 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 10 | 25 | 0.25 | aborted | failed:track_limit_exceeded | - | - | 2.513 | 10.153 | 33.244 | 1.006 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.006m exceeded limit=1.000m |
+| 10 | 30 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 3.438 | 5.164 | 136.899 | 1.067 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.067m exceeded limit=1.000m |
+| 10 | 35 | 0.35 | aborted | failed:track_limit_exceeded | - | - | 2.721 | 5.122 | 70.399 | 1.000 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 10 | 40 | 0.40 | success | incomplete_hold | - | 1.850 | 3.215 | 11.554 | 91.623 | 0.883 | 80 | none | - |
+| 10 | 45 | 0.45 | aborted | failed:slow_convergence | - | - | 2.515 | 6.132 | 71.868 | 0.839 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.83s exceeded cutoff=2.82s |
+| 10 | 50 | 0.50 | aborted | failed:slow_convergence | - | - | 2.741 | 7.925 | 44.089 | 0.911 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.83s exceeded cutoff=2.82s |
+| 10 | 55 | 0.55 | aborted | failed:track_limit_exceeded | - | - | 6.142 | 17.399 | 54.035 | 1.014 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.014m exceeded limit=1.000m |
+| 10 | 60 | 0.60 | aborted | failed:slow_convergence | - | - | 3.488 | 11.397 | 51.089 | 0.998 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.83s exceeded cutoff=2.82s |
+| 10 | 65 | 0.65 | aborted | failed:slow_convergence | - | - | 3.638 | 9.523 | 79.999 | 0.972 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.83s exceeded cutoff=2.82s |
+| 10 | 70 | 0.70 | aborted | failed:slow_convergence | - | - | 2.330 | 3.344 | 54.928 | 0.933 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.83s exceeded cutoff=2.82s |
+| 10 | 75 | 0.75 | success | deadline_missed | - | 2.700 | 5.981 | 24.004 | 120.231 | 0.912 | 80.0 | none | - |
+| 20 | 5 | 0.10 | aborted | failed:slow_convergence | - | - | 0.512 | 1.680 | 4.996 | 0.904 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 20 | 10 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 1.051 | 3.514 | 13.117 | 1.000 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 20 | 15 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 1.789 | 4.260 | 15.175 | 1.056 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.056m exceeded limit=1.000m |
+| 20 | 20 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 1.210 | 3.613 | 16.932 | 1 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 20 | 25 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 4.038 | 11.997 | 78.832 | 1.051 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.051m exceeded limit=1.000m |
+| 20 | 30 | 0.60 | success | deadline_missed | - | 3.580 | 4.320 | 19.104 | 109.303 | 0.990 | 80 | none | - |
+| 20 | 35 | 0.70 | aborted | failed:slow_convergence | - | - | 2.211 | 5.392 | 55.189 | 0.974 | 71.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 20 | 40 | 0.80 | success | deadline_missed | - | 2.620 | 2.729 | 8.480 | 128.866 | 0.926 | 80.0 | none | - |
+| 20 | 45 | 0.90 | success | deadline_missed | - | 2.480 | 2.785 | 9.271 | 89.886 | 0.895 | 73.8 | none | - |
+| 20 | 50 | 1 | success | deadline_missed | - | 2.680 | 2.890 | 7.278 | 101.957 | 0.998 | 42.5 | none | - |
+| 20 | 55 | 1.10 | success | deadline_missed | - | 2.860 | 3.398 | 8.831 | 185.855 | 0.918 | 36.6 | none | - |
+| 20 | 60 | 1.20 | success | deadline_missed | - | 2.200 | 3.509 | 11.321 | 63.486 | 0.803 | 36.9 | none | - |
+| 20 | 65 | 1.30 | aborted | failed:track_limit_exceeded | - | - | 3.350 | 10.249 | 14.182 | 1.000 | 33.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 20 | 70 | 1.40 | success | deadline_missed | - | 2.520 | 3.750 | 9.183 | 85.871 | 1 | 49.6 | none | - |
+| 20 | 75 | 1.50 | success | deadline_missed | - | 2.480 | 3.790 | 9.133 | 57.081 | 1.000 | 53.1 | none | - |
+| 30 | 5 | 0.15 | aborted | failed:slow_convergence | - | - | 0.498 | 1.232 | 4.620 | 0.909 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 30 | 10 | 0.30 | aborted | failed:slow_convergence | - | - | 1.245 | 3.470 | 34.689 | 0.932 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 30 | 15 | 0.45 | aborted | failed:track_limit_exceeded | - | - | 0.761 | 1.483 | 2.249 | 1 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 30 | 20 | 0.60 | aborted | failed:slow_convergence | - | - | 1.159 | 2.144 | 14.374 | 0.732 | 43.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 30 | 25 | 0.75 | success | deadline_missed | - | 2.790 | 1.914 | 4.700 | 60.535 | 0.946 | 60.3 | none | - |
+| 30 | 30 | 0.90 | success | deadline_missed | - | 2.490 | 1.691 | 4.296 | 46.662 | 0.917 | 51.3 | none | - |
+| 30 | 35 | 1.05 | success | deadline_missed | - | 2.670 | 1.881 | 4.379 | 34.932 | 0.958 | 39.9 | none | - |
+| 30 | 40 | 1.20 | success | deadline_missed | - | 2.610 | 2.502 | 8.756 | 43.389 | 0.627 | 32.9 | none | - |
+| 30 | 45 | 1.35 | aborted | failed:track_limit_exceeded | - | - | 2.592 | 5.265 | 8.014 | 1.000 | 23.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 30 | 50 | 1.50 | aborted | failed:track_limit_exceeded | - | - | 2.354 | 4.623 | 6.672 | 1.000 | 33.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 30 | 55 | 1.65 | aborted | failed:track_limit_exceeded | - | - | 4.192 | 15.437 | 18.887 | 1.000 | 37.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 30 | 60 | 1.80 | success | deadline_missed | - | 2.730 | 3.075 | 7.595 | 62.501 | 0.980 | 33.7 | none | - |
+| 30 | 65 | 1.95 | aborted | failed:slow_convergence | - | - | 4.354 | 10.037 | 76.049 | 0.999 | 36.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 30 | 70 | 2.10 | aborted | failed:slow_convergence | - | - | 3.718 | 10.167 | 28.628 | 1.000 | 67.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 30 | 75 | 2.25 | aborted | failed:slow_convergence | - | - | 4.073 | 11.234 | 36.823 | 1.000 | 35.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 40 | 5 | 0.20 | aborted | failed:track_limit_exceeded | - | - | 0.538 | 1.378 | 1.608 | 1.000 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 40 | 10 | 0.40 | aborted | failed:track_limit_exceeded | - | - | 0.993 | 2.030 | 2.607 | 1.091 | 80.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.091m exceeded limit=1.000m |
+| 40 | 15 | 0.60 | aborted | failed:slow_convergence | - | - | 1.019 | 1.938 | 6.688 | 0.624 | 60.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 40 | 20 | 0.80 | success | feasible | 1 | 2.760 | 1.705 | 4.702 | 32.690 | 0.967 | 38.5 | none | - |
+| 40 | 25 | 1 | aborted | failed:track_limit_exceeded | - | - | 1.786 | 3.034 | 7.332 | 1.000 | 37.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 40 | 30 | 1.20 | success | feasible | 0.573 | 2.640 | 1.037 | 1.448 | 11.282 | 0.754 | 35.3 | none | - |
+| 40 | 35 | 1.40 | success | deadline_missed | - | 2.120 | 1.329 | 1.479 | 41.952 | 0.760 | 28.7 | none | - |
+| 40 | 40 | 1.60 | success | deadline_missed | - | 2.680 | 2.752 | 6.123 | 73.510 | 1.000 | 34.9 | none | - |
+| 40 | 45 | 1.80 | success | deadline_missed | - | 2.600 | 3.408 | 7.719 | 64.537 | 0.916 | 28.7 | none | - |
+| 40 | 50 | 2 | aborted | failed:slow_convergence | - | - | 4.620 | 13.884 | 34.828 | 0.986 | 33.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 40 | 55 | 2.20 | aborted | failed:slow_convergence | - | - | 5.031 | 11.858 | 90.880 | 0.996 | 40.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 40 | 60 | 2.40 | aborted | failed:slow_convergence | - | - | 4.720 | 13.547 | 28.035 | 1.000 | 72.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 40 | 65 | 2.60 | aborted | failed:slow_convergence | - | - | 5.113 | 12.189 | 44.831 | 0.837 | 48.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 40 | 70 | 2.80 | aborted | failed:slow_convergence | - | - | 5.567 | 14.084 | 42.470 | 0.847 | 49.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 40 | 75 | 3 | aborted | failed:slow_convergence | - | - | 5.942 | 17.346 | 55.064 | 1 | 51.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.84s exceeded cutoff=2.82s |
+| 50 | 5 | 0.25 | aborted | failed:track_limit_exceeded | - | - | 0.834 | 0.889 | 13.330 | 1.057 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.057m exceeded limit=1.000m |
+| 50 | 10 | 0.50 | aborted | failed:slow_convergence | - | - | 1.159 | 2.385 | 16.879 | 0.918 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 50 | 15 | 0.75 | aborted | failed:slow_convergence | - | - | 0.964 | 1.367 | 4.567 | 0.918 | 67.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 50 | 20 | 1 | success | feasible | 0.645 | 2.700 | 0.750 | 0.952 | 7.541 | 0.981 | 31.0 | none | - |
+| 50 | 25 | 1.25 | success | deadline_missed | - | 2.650 | 2.433 | 5.629 | 66.558 | 0.604 | 33.7 | none | - |
+| 50 | 30 | 1.50 | success | feasible | 0.473 | 2.450 | 1.428 | 1.876 | 49.383 | 0.885 | 28.1 | none | - |
+| 50 | 35 | 1.75 | aborted | failed:track_limit_exceeded | - | - | 3.433 | 5.473 | 9.825 | 1.131 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.131m exceeded limit=1.000m |
+| 50 | 40 | 2 | aborted | failed:track_limit_exceeded | - | - | 5.663 | 16.472 | 53.393 | 1.004 | 11.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.004m exceeded limit=1.000m |
+| 50 | 45 | 2.25 | aborted | failed:track_limit_exceeded | - | - | 3.442 | 10.399 | 19.466 | 1.000 | 32.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 50 | 50 | 2.50 | aborted | failed:track_limit_exceeded | - | - | 2.718 | 5.083 | 8.309 | 1.000 | 25.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 50 | 55 | 2.75 | aborted | failed:slow_convergence | - | - | 5.016 | 19.099 | 40.818 | 0.758 | 45.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 50 | 60 | 3 | success | deadline_missed | - | 3.450 | 4.625 | 11.852 | 79.877 | 1.000 | 36.4 | none | - |
+| 50 | 65 | 3.25 | aborted | failed:slow_convergence | - | - | 4.258 | 9.745 | 19.899 | 1.000 | 33.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.85s exceeded cutoff=2.82s |
+| 50 | 70 | 3.50 | aborted | failed:track_limit_exceeded | - | - | 5.908 | 11.403 | 13.376 | 1.000 | 15.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 50 | 75 | 3.75 | aborted | failed:track_limit_exceeded | - | - | 7.657 | 7.685 | 69.724 | 1.000 | 41.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 60 | 5 | 0.30 | aborted | failed:track_limit_exceeded | - | - | 0.519 | 0.882 | 0.984 | 1.008 | 80 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.008m exceeded limit=1.000m |
+| 60 | 10 | 0.60 | aborted | failed:slow_convergence | - | - | 0.882 | 1.479 | 3.803 | 0.973 | 54.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 60 | 15 | 0.90 | success | feasible | 0.241 | 2.400 | 0.652 | 0.905 | 5.118 | 0.950 | 44.1 | none | - |
+| 60 | 20 | 1.20 | aborted | failed:track_limit_exceeded | - | - | 1.453 | 2.321 | 2.321 | 1.001 | 66.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.001m exceeded limit=1.000m |
+| 60 | 25 | 1.50 | success | feasible | 0.323 | 2.400 | 1.164 | 1.209 | 52.699 | 0.872 | 28.6 | none | - |
+| 60 | 30 | 1.80 | success | deadline_missed | - | 2.820 | 3.056 | 8.457 | 65.548 | 0.987 | 33.7 | none | - |
+| 60 | 35 | 2.10 | aborted | failed:track_limit_exceeded | - | - | 2.101 | 3.261 | 4.042 | 1.000 | 11.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 60 | 40 | 2.40 | aborted | failed:slow_convergence | - | - | 3.498 | 6.186 | 45.967 | 0.996 | 41.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 60 | 45 | 2.70 | aborted | failed:slow_convergence | - | - | 1.993 | 2.621 | 3.742 | 1.000 | 60.7 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 60 | 50 | 3 | aborted | failed:slow_convergence | - | - | 5.555 | 21.351 | 34.107 | 1.000 | 27.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 60 | 55 | 3.30 | aborted | failed:track_limit_exceeded | - | - | 3.973 | 8.878 | 10.912 | 1.000 | 21.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 60 | 60 | 3.60 | aborted | failed:track_limit_exceeded | - | - | 3.606 | 8.679 | 10.603 | 1.000 | 37.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 60 | 65 | 3.90 | aborted | failed:track_limit_exceeded | - | - | 5.305 | 7.840 | 22.843 | 1.000 | 22.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 60 | 70 | 4.20 | aborted | failed:track_limit_exceeded | - | - | 5.166 | 7.259 | 42.740 | 1.000 | 42.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 60 | 75 | 4.50 | aborted | failed:track_limit_exceeded | - | - | 13.173 | 33.034 | 80.537 | 1.005 | 28.3 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.005m exceeded limit=1.000m |
+| 70 | 5 | 0.35 | aborted | failed:track_limit_exceeded | - | - | 0.708 | 1.827 | 2.269 | 1.000 | 41.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 70 | 10 | 0.70 | success | feasible | 0.027 | 1.820 | 0.672 | 0.916 | 15.198 | 0.532 | 50.3 | none | - |
+| 70 | 15 | 1.05 | success | feasible | 0.882 | 2.730 | 1.535 | 3.583 | 14.071 | 0.985 | 49.0 | none | - |
+| 70 | 20 | 1.40 | success | feasible | 0.173 | 2.100 | 1.164 | 1.259 | 24.275 | 0.645 | 22.5 | none | - |
+| 70 | 25 | 1.75 | aborted | failed:track_limit_exceeded | - | - | 2.747 | 6.139 | 6.657 | 1.000 | 24.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 70 | 30 | 2.10 | aborted | failed:track_limit_exceeded | - | - | 2.867 | 6.810 | 9.827 | 1 | 11.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 70 | 35 | 2.45 | aborted | failed:track_limit_exceeded | - | - | 4.710 | 8.938 | 34.721 | 1.000 | 31.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 70 | 40 | 2.80 | aborted | failed:track_limit_exceeded | - | - | 3.448 | 5.459 | 13.210 | 1.000 | 22.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 70 | 45 | 3.15 | aborted | failed:track_limit_exceeded | - | - | 4.023 | 8.279 | 8.616 | 1.000 | 25.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 70 | 50 | 3.50 | aborted | failed:track_limit_exceeded | - | - | 3.643 | 6.642 | 8.378 | 1.000 | 20.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 70 | 55 | 3.85 | aborted | failed:slow_convergence | - | - | 6.712 | 32.473 | 43.590 | 1.000 | 28.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.87s exceeded cutoff=2.82s |
+| 70 | 60 | 4.20 | aborted | failed:track_limit_exceeded | - | - | 4.597 | 10.328 | 12.983 | 1.000 | 42.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 70 | 65 | 4.55 | aborted | failed:slow_convergence | - | - | 8.567 | 17.619 | 60.207 | 0.993 | 38.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.87s exceeded cutoff=2.82s |
+| 70 | 70 | 4.90 | aborted | failed:track_limit_exceeded | - | - | 8.598 | 20.894 | 79.781 | 1.000 | 27.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 70 | 75 | 5.25 | aborted | failed:track_limit_exceeded | - | - | 6.576 | 12.656 | 17.486 | 1.000 | 27.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 80 | 5 | 0.40 | aborted | failed:slow_convergence | - | - | 0.944 | 1.135 | 15.113 | 0.991 | 52.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 80 | 10 | 0.80 | success | feasible | 0.318 | 2.560 | 0.645 | 0.799 | 11.584 | 0.808 | 45.4 | none | - |
+| 80 | 15 | 1.20 | success | feasible | 0.845 | 2.720 | 1.738 | 4.863 | 23.948 | 0.865 | 28.6 | none | - |
+| 80 | 20 | 1.60 | success | deadline_missed | - | 2.720 | 3.737 | 7.032 | 105.610 | 0.982 | 43.6 | none | - |
+| 80 | 25 | 2 | aborted | failed:track_limit_exceeded | - | - | 4.421 | 10.859 | 33.694 | 1.190 | 63.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.190m exceeded limit=1.000m |
+| 80 | 30 | 2.40 | aborted | failed:slow_convergence | - | - | 2.789 | 4.495 | 17.995 | 0.894 | 50.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 80 | 35 | 2.80 | aborted | failed:slow_convergence | - | - | 4.658 | 15.391 | 21.927 | 1.000 | 53.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 80 | 40 | 3.20 | aborted | failed:slow_convergence | - | - | 2.951 | 4.676 | 6.412 | 1.000 | 37.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 80 | 45 | 3.60 | aborted | failed:slow_convergence | - | - | 8.195 | 17.114 | 77.771 | 1.000 | 25.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 80 | 50 | 4 | aborted | failed:track_limit_exceeded | - | - | 4.873 | 9.209 | 11.802 | 1.000 | 15.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 80 | 55 | 4.40 | aborted | failed:slow_convergence | - | - | 11.349 | 28.947 | 65.160 | 1.000 | 42.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 80 | 60 | 4.80 | aborted | failed:track_limit_exceeded | - | - | 11.531 | 65.605 | 98.374 | 1.000 | 26.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 80 | 65 | 5.20 | aborted | failed:track_limit_exceeded | - | - | 4.387 | 6.299 | 6.359 | 1.000 | 19.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 80 | 70 | 5.60 | aborted | failed:track_limit_exceeded | - | - | 4.885 | 6.545 | 6.878 | 1.000 | 48.0 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 80 | 75 | 6 | aborted | failed:slow_convergence | - | - | 10.183 | 21.523 | 24.950 | 0.997 | 40.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 90 | 5 | 0.45 | aborted | failed:slow_convergence | - | - | 0.626 | 1.045 | 1.208 | 0.413 | 13.2 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 90 | 10 | 0.90 | aborted | failed:track_limit_exceeded | - | - | 0.897 | 1.086 | 1.159 | 1.000 | 34.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 90 | 15 | 1.35 | success | feasible | 0.500 | 2.700 | 1.176 | 1.196 | 33.743 | 0.432 | 27.3 | none | - |
+| 90 | 20 | 1.80 | aborted | failed:slow_convergence | - | - | 3.932 | 12.786 | 23.723 | 1.000 | 46.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 90 | 25 | 2.25 | aborted | failed:track_limit_exceeded | - | - | 4.692 | 16.170 | 28.586 | 1.000 | 10.7 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 90 | 30 | 2.70 | aborted | failed:slow_convergence | - | - | 5.801 | 21.753 | 24.426 | 0.957 | 58.5 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 90 | 35 | 3.15 | aborted | failed:slow_convergence | - | - | 8.657 | 30.392 | 55.453 | 0.960 | 48.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 90 | 40 | 3.60 | aborted | failed:track_limit_exceeded | - | - | 6.832 | 20.405 | 32.803 | 1.000 | 24.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 90 | 45 | 4.05 | aborted | failed:track_limit_exceeded | - | - | 5.140 | 10.083 | 15.637 | 1.000 | 19.6 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 90 | 50 | 4.50 | aborted | failed:track_limit_exceeded | - | - | 7.738 | 19.089 | 26.760 | 1.000 | 39.8 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 90 | 55 | 4.95 | aborted | failed:track_limit_exceeded | - | - | 4.408 | 6.255 | 6.259 | 1.000 | 20.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 90 | 60 | 5.40 | aborted | failed:track_limit_exceeded | - | - | 7.005 | 14.810 | 15.618 | 1.000 | 26.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 90 | 65 | 5.85 | aborted | failed:track_limit_exceeded | - | - | 6.798 | 16.985 | 22.936 | 1.000 | 42.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 90 | 70 | 6.30 | aborted | failed:slow_convergence | - | - | 9.928 | 29.425 | 37.382 | 0.987 | 39.4 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 90 | 75 | 6.75 | aborted | failed:slow_convergence | - | - | 12.052 | 23.662 | 71.882 | 0.996 | 36.1 | slow_convergence | early_abort_slow_convergence: sim_time=2.88s exceeded cutoff=2.82s |
+| 100 | 5 | 0.50 | aborted | failed:track_limit_exceeded | - | - | 0.670 | 0.934 | 1.179 | 1.407 | 66.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.407m exceeded limit=1.000m |
+| 100 | 10 | 1 | aborted | failed:slow_convergence | - | - | 3.625 | 8.147 | 65.745 | 0.960 | 42.0 | slow_convergence | early_abort_slow_convergence: sim_time=2.90s exceeded cutoff=2.82s |
+| 100 | 15 | 1.50 | aborted | failed:slow_convergence | - | - | 1.637 | 3.881 | 4.092 | 0.802 | 26.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.90s exceeded cutoff=2.82s |
+| 100 | 20 | 2 | aborted | failed:slow_convergence | - | - | 2.011 | 3.109 | 4.019 | 0.975 | 59.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.90s exceeded cutoff=2.82s |
+| 100 | 25 | 2.50 | aborted | failed:slow_convergence | - | - | 5.148 | 16.036 | 32.372 | 0.983 | 80 | slow_convergence | early_abort_slow_convergence: sim_time=2.90s exceeded cutoff=2.82s |
+| 100 | 30 | 3 | aborted | failed:slow_convergence | - | - | 4.799 | 9.798 | 14.442 | 0.770 | 59.8 | slow_convergence | early_abort_slow_convergence: sim_time=2.90s exceeded cutoff=2.82s |
+| 100 | 35 | 3.50 | aborted | failed:track_limit_exceeded | - | - | 3.859 | 6.986 | 12.403 | 1.000 | 25.4 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 100 | 40 | 4 | aborted | failed:track_limit_exceeded | - | - | 5.700 | 14.946 | 26.623 | 1.000 | 18.2 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 100 | 45 | 4.50 | aborted | failed:slow_convergence | - | - | 7.065 | 19.837 | 67.961 | 0.812 | 36.6 | slow_convergence | early_abort_slow_convergence: sim_time=2.90s exceeded cutoff=2.82s |
+| 100 | 50 | 5 | aborted | failed:track_limit_exceeded | - | - | 13.438 | 55.707 | 99.234 | 1.000 | 26.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 100 | 55 | 5.50 | aborted | failed:track_limit_exceeded | - | - | 11.253 | 31.652 | 41.263 | 1.000 | 35.9 | track_limit_exceeded | early_abort_cart_limit: cart_pos=1.000m exceeded limit=1.000m |
+| 100 | 60 | 6 | aborted | failed:track_limit_exceeded | - | - | 5.338 | 7.912 | 8.157 | 1.000 | 33.5 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 100 | 65 | 6.50 | aborted | failed:track_limit_exceeded | - | - | 6.366 | 10.024 | 10.493 | 1.000 | 15.1 | track_limit_exceeded | early_abort_cart_limit: cart_pos=-1.000m exceeded limit=1.000m |
+| 100 | 70 | 7 | aborted | failed:slow_convergence | - | - | 8.815 | 19.722 | 54.531 | 0.996 | 36.3 | slow_convergence | early_abort_slow_convergence: sim_time=2.90s exceeded cutoff=2.82s |
+| 100 | 75 | 7.50 | aborted | failed:slow_convergence | - | - | 8.716 | 21.059 | 34.548 | 0.996 | 32.9 | slow_convergence | early_abort_slow_convergence: sim_time=2.90s exceeded cutoff=2.82s |

@@ -114,7 +114,7 @@ def get_state_size(n_links: int) -> int:
     return 2 + 2 * int(n_links)
 
 
-def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
+def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dict[str, Any]:
     """Return link-count-specific defaults."""
     profiles: Dict[int, Dict[str, Any]] = {
         1: {
@@ -340,7 +340,7 @@ def _get_profile_overrides(n_links: int) -> Dict[str, Any]:
         raise ValueError(f"Unsupported pendulum count: {n_links}. Only 1, 2, 3, 4, 5, 6, 7, or 8 are supported.")
 
     profile = dict(profiles[n_links])
-    if PROFILES_PATH.exists():
+    if apply_overrides and PROFILES_PATH.exists():
         try:
             loaded_profiles = json.loads(PROFILES_PATH.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:

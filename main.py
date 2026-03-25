@@ -43,7 +43,8 @@ from sweep import (  # noqa: E402
     run_best_from_sweep_all_modes,
     sweep_control_intervals,
 )
-from defaults_updater import update_defaults_from_sweep  # noqa: E402
+from defaults_updater import restore_solver_defaults, update_defaults_from_cmaes, update_defaults_from_sweep  # noqa: E402
+from tuning_cmaes import run_cmaes_weight_tuning  # noqa: E402
 
 
 # ---------------------------------------------------------------------------
@@ -155,6 +156,16 @@ def parse_args() -> argparse.Namespace:
         help="Update configs/profiles.json defaults with the best sweep result.",
     )
     parser.add_argument(
+        "--update-defaults-from-cmaes",
+        action="store_true",
+        help="Update configs/profiles.json defaults with the best saved CMA-ES result.",
+    )
+    parser.add_argument(
+        "--restore-solver-defaults",
+        action="store_true",
+        help="Restore solver/integrator/weight-related profile overrides to the current code defaults.",
+    )
+    parser.add_argument(
         "--run-best-from-sweep",
         action="store_true",
         help="Run a single simulation using the scored sweep winner.",
@@ -240,6 +251,60 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Generate cross-system comparison and scaling analysis plots from existing run data.",
     )
+    parser.add_argument(
+        "--tune-cmaes",
+        action="store_true",
+        help="Tune the selected MPC stage weights with CMA-ES using the saved sweep winner timing pair.",
+    )
+    parser.add_argument(
+        "--cmaes-mode",
+        choices=("auto", "deadline_enforced", "unbounded"),
+        default="auto",
+        help="Which sweep winner mode to freeze for CMA-ES timing selection (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--cmaes-timing-source",
+        choices=("sweep_winner", "current_defaults"),
+        default="sweep_winner",
+        help="Whether CMA-ES should freeze timing from the saved sweep winner or the current configured defaults.",
+    )
+    parser.add_argument(
+        "--cmaes-generations",
+        type=int,
+        default=12,
+        help="Maximum CMA-ES generations to evaluate (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--cmaes-max-evals",
+        type=int,
+        default=None,
+        help="Optional cap on total CMA-ES candidate evaluations.",
+    )
+    parser.add_argument(
+        "--cmaes-popsize",
+        type=int,
+        default=8,
+        help="CMA-ES population size per generation (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--parallel-cmaes",
+        type=int,
+        default=1,
+        metavar="N",
+        help="Number of worker processes for per-generation CMA-ES candidate evaluation (default: 1).",
+    )
+    parser.add_argument(
+        "--cmaes-seed",
+        type=int,
+        default=7,
+        help="Deterministic seed for CMA-ES (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--cmaes-result-dir",
+        type=Path,
+        default=None,
+        help="Optional directory containing a saved CMA-ES best_result.json to apply.",
+    )
 
     return parser.parse_args()
 
@@ -276,6 +341,18 @@ if __name__ == "__main__":
 
     if arguments.prepare_runtime:
         prepare_runtime_assets(arguments.links)
+    elif arguments.tune_cmaes:
+        run_cmaes_weight_tuning(
+            arguments.links,
+            mode=arguments.cmaes_mode,
+            timing_source=arguments.cmaes_timing_source,
+            seed=arguments.cmaes_seed,
+            generations=arguments.cmaes_generations,
+            max_evals=arguments.cmaes_max_evals,
+            popsize=arguments.cmaes_popsize,
+            workers=arguments.parallel_cmaes,
+            output_directory=arguments.output_dir,
+        )
     elif arguments.run_best_from_sweep:
         if arguments.output_dir is not None:
             # Explicit output directory: run the single best (default mode selection)
@@ -300,6 +377,13 @@ if __name__ == "__main__":
         )
     elif arguments.update_defaults_from_sweep:
         update_defaults_from_sweep(n_links=arguments.links)
+    elif arguments.update_defaults_from_cmaes:
+        update_defaults_from_cmaes(
+            n_links=arguments.links,
+            result_directory=arguments.cmaes_result_dir,
+        )
+    elif arguments.restore_solver_defaults:
+        restore_solver_defaults(n_links=arguments.links)
     elif arguments.analyze_sweep_results:
         analyze_control_interval_sweep(
             n_links=arguments.links,
@@ -330,9 +414,13 @@ if __name__ == "__main__":
         from visualization.cross_system import plot_cross_system_comparison, plot_scaling_analysis
 
         data_dir = Path("data")
-        plot_cross_system_comparison(data_dir)
-        plot_scaling_analysis(data_dir)
-        print("Cross-system plots saved to data/")
+        comparison_path = plot_cross_system_comparison(data_dir)
+        scaling_path = plot_scaling_analysis(data_dir)
+        saved = [path for path in (comparison_path, scaling_path) if path is not None]
+        if saved:
+            print("Cross-system plots saved to data/")
+        else:
+            print("No cross-system plots were generated.")
     else:
         run_closed_loop(
             arguments.links,

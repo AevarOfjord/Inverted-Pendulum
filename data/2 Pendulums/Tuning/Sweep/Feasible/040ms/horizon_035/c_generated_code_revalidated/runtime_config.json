@@ -1,8 +1,8 @@
 {
   "angular_velocity_limit": 15.0,
   "balance_hold_time_s": 10.0,
-  "cart_position_limit": 1.5,
-  "cart_velocity_limit": 5.0,
+  "cart_position_limit": 1.0,
+  "cart_velocity_limit": 7.0,
   "convergence_angle_threshold_rad": 0.05,
   "convergence_cart_position_threshold_m": 0.1,
   "convergence_rate_threshold_rad_s": 0.25,

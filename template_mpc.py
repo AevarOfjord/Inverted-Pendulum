@@ -94,7 +94,7 @@ def _shared_lib_suffix() -> str:
     return ".so"
 
 
-def _solver_profile(n_links: int, t_step_s: float = 0.05) -> Dict[str, Any]:
+def _solver_profile(n_links: int, t_step_s: float = 0.05, *, apply_overrides: bool = True) -> Dict[str, Any]:
     """Return fixed per-link solver parameters.
 
     Links 1–3 use SQP_RTI (single real-time iteration, FIXED_STEP globalisation).
@@ -145,7 +145,7 @@ def _solver_profile(n_links: int, t_step_s: float = 0.05) -> Dict[str, Any]:
             "reset_full_guess_on_failure": True,
         }
 
-    return _apply_solver_profile_overrides(n_links, profile)
+    return _apply_solver_profile_overrides(n_links, profile) if apply_overrides else profile
 
 
 def _apply_solver_profile_overrides(n_links: int, profile: Dict[str, Any]) -> Dict[str, Any]:

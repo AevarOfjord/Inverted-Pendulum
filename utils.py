@@ -5,10 +5,72 @@ from any module without triggering heavyweight setup.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+
 
 def pendulum_folder_name(n_links: int) -> str:
     """Return the canonical folder label for n_links (e.g. '3 Pendulums')."""
     return f"{n_links} Pendulum" if n_links == 1 else f"{n_links} Pendulums"
+
+
+def normalize_mode_label(mode: str) -> str:
+    """Normalize public/internal mode labels onto the logical mode names."""
+    normalized = str(mode or "").strip().lower()
+    if normalized in {"deadline_enforced", "feasible"}:
+        return "feasible"
+    if normalized in {"unbounded", "nonfeasible"}:
+        return "nonfeasible"
+    raise ValueError(f"Unsupported mode '{mode}'. Expected feasible/nonfeasible or deadline_enforced/unbounded.")
+
+
+def mode_results_folder_name(mode: str) -> str:
+    """Return the title-case directory label for a mode."""
+    return "Feasible" if normalize_mode_label(mode) == "feasible" else "Nonfeasible"
+
+
+def mode_internal_name(mode: str) -> str:
+    """Return the internal mode label used in row metadata."""
+    return "deadline_enforced" if normalize_mode_label(mode) == "feasible" else "unbounded"
+
+
+def mode_csv_suffix(mode: str) -> str:
+    """Return the persisted CSV suffix for a mode."""
+    return normalize_mode_label(mode)
+
+
+def pendulum_data_directory(n_links: int) -> Path:
+    return PROJECT_ROOT / "data" / pendulum_folder_name(n_links)
+
+
+def pendulum_results_directory(n_links: int) -> Path:
+    return pendulum_data_directory(n_links) / "Results"
+
+
+def pendulum_results_mode_directory(n_links: int, mode: str) -> Path:
+    return pendulum_results_directory(n_links) / mode_results_folder_name(mode)
+
+
+def pendulum_tuning_directory(n_links: int) -> Path:
+    return pendulum_data_directory(n_links) / "Tuning"
+
+
+def pendulum_tuning_sweep_directory(n_links: int) -> Path:
+    return pendulum_tuning_directory(n_links) / "Sweep"
+
+
+def pendulum_tuning_sweep_mode_directory(n_links: int, mode: str) -> Path:
+    return pendulum_tuning_sweep_directory(n_links) / mode_results_folder_name(mode)
+
+
+def pendulum_tuning_cmaes_directory(n_links: int) -> Path:
+    return pendulum_tuning_directory(n_links) / "CMA-ES"
+
+
+def pendulum_tuning_cmaes_mode_directory(n_links: int, mode: str) -> Path:
+    return pendulum_tuning_cmaes_directory(n_links) / mode_results_folder_name(mode)
 
 
 def s_to_ms(seconds: float) -> float:

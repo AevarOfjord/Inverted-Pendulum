@@ -1,8 +1,8 @@
 {
   "angular_velocity_limit": 20.0,
   "balance_hold_time_s": 10.0,
-  "cart_position_limit": 1.5,
-  "cart_velocity_limit": 5.0,
+  "cart_position_limit": 1.2,
+  "cart_velocity_limit": 8.0,
   "convergence_angle_threshold_rad": 0.05,
   "convergence_cart_position_threshold_m": 0.1,
   "convergence_rate_threshold_rad_s": 0.25,
@@ -19,9 +19,9 @@
     0.0
   ],
   "input_size": 1,
-  "max_simulation_steps": 567,
+  "max_simulation_steps": 425,
   "max_swingup_time_s": 7.0,
-  "n_horizon": 30,
+  "n_horizon": 25,
   "n_links": 3,
   "output_folder_name": "3 Pendulums",
   "physics_dt": 0.001,
@@ -30,5 +30,5 @@
   "runtime_phase_schedule": {},
   "state_size": 8,
   "system_label": "Triple Inverted Pendulum on a Cart",
-  "t_step": 0.03
+  "t_step": 0.05
 }
