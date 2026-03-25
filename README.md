@@ -120,10 +120,9 @@ Links 1–5 converge from a hanging start to sustained upright balance within th
 <!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 40 ms | 10 | 0.40 | 1.280 | 0.225 | 0.349 | 0.962 | 0.563 | 80.0 | 0.030 |
-| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.284 | 0.349 | 0.582 | 0.532 | 50.3 | 0.000 |
-| 3 | SQP_RTI | 40 ms | 25 | 1.00 | 1.800 | 0.640 | 0.901 | 1.144 | 1.169 | 60.6 | 0.000 |
-| 4 | SQP | 90 ms | 10 | 0.90 | 1.890 | 3.474 | 9.009 | 29.841 | 0.884 | 80.0 | 0.140 |
+| 1 | SQP_RTI | 60 ms | 5 | 0.30 | 1.200 | 0.307 | 0.672 | 1.221 | 0.579 | 80.0 | 0.112 |
+| 2 | SQP_RTI | 90 ms | 10 | 0.90 | 1.530 | 0.738 | 0.910 | 1.196 | 0.676 | 30.8 | 0.087 |
+| 3 | SQP_RTI | 60 ms | 15 | 0.90 | 2.100 | 1.077 | 1.406 | 15.234 | 0.642 | 40.4 | 0.078 |
 <!-- WINNERS_TABLE_FEASIBLE_END -->
 
 ### Sweep Winners: Non Real Time Feasible
@@ -133,11 +132,13 @@ These winners run the solver unconstrained and show the best control quality whe
 <!-- WINNERS_TABLE_QUALITY_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 40 ms | 10 | 0.40 | 1.280 | 0.238 | 0.357 | 0.499 | 0.563 | 80.0 | 0.068 |
-| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.391 | 0.478 | 0.593 | 0.532 | 50.3 | 0.000 |
-| 3 | SQP_RTI | 40 ms | 25 | 1.00 | 1.800 | 1.152 | 1.448 | 6.758 | 1.169 | 60.6 | 0.060 |
-| 4 | SQP | 50 ms | 20 | 1.00 | 1.800 | 5.827 | 18.440 | 35.825 | 0.779 | 60.1 | 0.027 |
-| 5 | SQP | 70 ms | 25 | 1.75 | 2.870 | 45.757 | 96.962 | 161.423 | 0.976 | 61.6 | 0.131 |
+| 1 | SQP_RTI | 70 ms | 5 | 0.35 | 0.980 | 0.395 | 0.553 | 6.939 | 0.587 | 74.7 | 0.000 |
+| 2 | SQP_RTI | 60 ms | 15 | 0.90 | 1.440 | 0.696 | 1.013 | 10.415 | 0.609 | 29.2 | 0.064 |
+| 3 | SQP_RTI | 30 ms | 30 | 0.90 | 1.740 | 1.342 | 1.560 | 48.050 | 0.762 | 80.0 | 0.031 |
+| 4 | SQP | 60 ms | 15 | 0.90 | 1.680 | 8.813 | 26.394 | 70.603 | 0.590 | 53.9 | 0.068 |
+| 5 | SQP | 60 ms | 25 | 1.50 | 2.400 | 33.683 | 82.153 | 134.459 | 1.225 | 49.3 | 0.081 |
+| 6 | SQP | 50 ms | 35 | 1.75 | 2.400 | 84.207 | 184.635 | 301.908 | 1.253 | 51.2 | 0.162 |
+| 7 | SQP | 30 ms | 40 | 1.20 | 2.340 | 26.516 | 57.367 | 151.809 | 1.245 | 80.0 | 0.000 |
 <!-- WINNERS_TABLE_QUALITY_END -->
 
 **Real-time budget**: the key metric for hardware deployment is the solve/CI ratio — solver time as a fraction of the control interval. A ratio below 1.0 on every step means zero missed deadlines. P95 and Max solve times are diagnostic context; the hard gate is zero missed deadlines across the full run.

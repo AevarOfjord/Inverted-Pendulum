@@ -281,10 +281,21 @@ Each candidate writes to its own generation/candidate subdirectory, so parallel 
 
 ### `make full LINKS=N`
 
-Runs the whole pipeline:
+Runs the full pass-aware pipeline:
 
-1. `make sweep`
-2. `make cmaes`
+1. purge old generated outputs for that link count
+2. save a `PreSweep` profile snapshot
+3. run and analyze the first sweep
+4. update timing defaults from the first sweep winner
+5. run CMA-ES to tune weights
+6. save a `PostSweep` profile snapshot
+7. run and analyze the second sweep
+8. run a feasible showdown across the top 5 candidates from both passes
+9. run a nonfeasible showdown across the top 5 candidates from both passes
+10. select the final winner with feasible-first priority
+11. restore the winning pass snapshot, apply the winning timing, and publish canonical results
+
+For the full step-by-step behavior, see [`docs/full_pipeline.md`](docs/full_pipeline.md).
 
 ### `make refine LINKS=N`
 

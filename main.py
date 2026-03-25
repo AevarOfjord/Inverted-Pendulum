@@ -44,7 +44,15 @@ from sweep import (  # noqa: E402
     run_profile_all_modes,
     sweep_control_intervals,
 )
-from defaults_updater import restore_solver_defaults, update_defaults_from_cmaes, update_defaults_from_sweep  # noqa: E402
+from defaults_updater import (  # noqa: E402
+    finalize_full_pipeline_showdown,
+    restore_solver_defaults,
+    snapshot_current_profile,
+    snapshot_current_sweep_winners,
+    update_defaults_from_best_full_sweep,
+    update_defaults_from_cmaes,
+    update_defaults_from_sweep,
+)
 from tuning_cmaes import run_cmaes_weight_tuning  # noqa: E402
 
 
@@ -157,6 +165,26 @@ def parse_args() -> argparse.Namespace:
         help="Update configs/profiles.json defaults with the best sweep result.",
     )
     parser.add_argument(
+        "--snapshot-current-profile",
+        action="store_true",
+        help="Save the current link-specific profiles.json entry to the selected sweep directory.",
+    )
+    parser.add_argument(
+        "--snapshot-current-sweep-winners",
+        action="store_true",
+        help="Save the current sweep winners so full-* can compare pass 1 vs pass 2.",
+    )
+    parser.add_argument(
+        "--update-defaults-from-best-full-sweep",
+        action="store_true",
+        help="Update configs/profiles.json using the better of pass-1 vs pass-2 sweep winners.",
+    )
+    parser.add_argument(
+        "--finalize-full-pipeline-showdown",
+        action="store_true",
+        help="Compare pre/post sweep top candidates, restore the winning settings, and publish final results.",
+    )
+    parser.add_argument(
         "--update-defaults-from-cmaes",
         action="store_true",
         help="Update configs/profiles.json defaults with the best saved CMA-ES result.",
@@ -165,6 +193,17 @@ def parse_args() -> argparse.Namespace:
         "--restore-solver-defaults",
         action="store_true",
         help="Restore solver/integrator/weight-related profile overrides to the current code defaults.",
+    )
+    parser.add_argument(
+        "--compare-dir",
+        type=Path,
+        default=None,
+        help="Root directory containing Updated/ and Restore/ sweep subdirectories for comparison.",
+    )
+    parser.add_argument(
+        "--compare-sweep-results",
+        action="store_true",
+        help="Merge and rank sweep results from Updated/ and Restore/ in --compare-dir.",
     )
     parser.add_argument(
         "--run-best-from-sweep",
@@ -432,7 +471,37 @@ if __name__ == "__main__":
             output_directory=arguments.output_dir,
         )
     elif arguments.update_defaults_from_sweep:
-        update_defaults_from_sweep(n_links=arguments.links)
+        update_defaults_from_sweep(
+            n_links=arguments.links,
+            sweep_root=arguments.output_dir,
+        )
+    elif arguments.snapshot_current_profile:
+        if arguments.output_dir is None:
+            raise ValueError("--snapshot-current-profile requires --output-dir.")
+        snapshot_current_profile(
+            n_links=arguments.links,
+            output_directory=arguments.output_dir,
+            pass_label=arguments.output_dir.name,
+            sweep_args={
+                "sweep_start": arguments.sweep_start,
+                "sweep_stop": arguments.sweep_stop,
+                "sweep_step": arguments.sweep_step,
+                "control_interval_start_ms": arguments.control_interval_start_ms,
+                "control_interval_stop_ms": arguments.control_interval_stop_ms,
+                "control_interval_step_ms": arguments.control_interval_step_ms,
+                "parallel_sweep": arguments.parallel_sweep,
+                "progress_style": arguments.progress_style,
+            },
+        )
+    elif arguments.snapshot_current_sweep_winners:
+        snapshot_current_sweep_winners(n_links=arguments.links)
+    elif arguments.update_defaults_from_best_full_sweep:
+        update_defaults_from_best_full_sweep(n_links=arguments.links)
+    elif arguments.finalize_full_pipeline_showdown:
+        finalize_full_pipeline_showdown(
+            n_links=arguments.links,
+            print_steps=not arguments.quiet_run_steps,
+        )
     elif arguments.update_defaults_from_cmaes:
         update_defaults_from_cmaes(
             n_links=arguments.links,
@@ -460,6 +529,7 @@ if __name__ == "__main__":
             progress_total=arguments.progress_total,
             progress_offset=arguments.progress_offset,
             progress_style=arguments.progress_style,
+            output_directory=arguments.output_dir,
         )
     elif arguments.benchmark_timing:
         benchmark_solver_timing(
@@ -478,6 +548,12 @@ if __name__ == "__main__":
             print("Cross-system plots saved to data/")
         else:
             print("No cross-system plots were generated.")
+    elif arguments.compare_sweep_results:
+        if arguments.compare_dir is None:
+            raise ValueError("--compare-sweep-results requires --compare-dir.")
+        from comparison import compare_sweep_results
+
+        compare_sweep_results(n_links=arguments.links, compare_dir=arguments.compare_dir)
     else:
         run_closed_loop(
             arguments.links,
