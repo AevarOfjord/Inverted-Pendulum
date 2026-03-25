@@ -56,32 +56,6 @@ WEIGHT_OVERRIDE_KEYS = (
     "w_cart_velocity_terminal",
     "mass_matrix_regularization",
 )
-HISTORICAL_RESTORE_WEIGHT_DEFAULTS: dict[int, dict[str, Any]] = {
-    1: {
-        "input_regularization": 0.004315160177721263,
-        "w_energy_stage": 1.5736192679778604,
-        "w_upright_stage": 5.93238441494324,
-        "w_angular_velocity_stage": 0.10667846532906441,
-        "w_cart_position_stage": 0.052818738404495566,
-        "w_cart_velocity_stage": 0.1240003946140839,
-    },
-    2: {
-        "input_regularization": 0.008217274461890304,
-        "w_energy_stage": 7.5238139602432526,
-        "w_upright_stage": 10.453981048862742,
-        "w_angular_velocity_stage": 0.1228009207378753,
-        "w_cart_position_stage": 0.18961431515129978,
-        "w_cart_velocity_stage": 0.07862578527737962,
-    },
-    4: {
-        "input_regularization": 0.05027111088149839,
-        "w_energy_stage": 6.15050485151157,
-        "w_upright_stage": 4.0086248971497636,
-        "w_angular_velocity_stage": 0.09015174740865844,
-        "w_cart_position_stage": 0.7740039109425843,
-        "w_cart_velocity_stage": 0.2541567212523051,
-    },
-}
 
 
 def _profiles_json_path() -> Path:
@@ -272,7 +246,6 @@ def restore_solver_defaults(n_links: int) -> None:
             if key in parameter_profile
         }
     )
-    expected.update(HISTORICAL_RESTORE_WEIGHT_DEFAULTS.get(n_links, {}))
     expected["sim_method_num_stages"] = int(num_stages)
     expected["sim_method_num_steps"] = int(num_steps)
 
@@ -306,7 +279,7 @@ def restore_solver_defaults(n_links: int) -> None:
             print(f"Removed stale solver/weight overrides: {', '.join(removed_keys)}")
     else:
         print(
-            f"No changes needed: {n_links}-link solver/weight defaults already match the current code defaults."
+            f"No changes needed: {n_links}-link solver/weight defaults already match the restore defaults."
         )
 
     print(f"Regenerating runtime assets for {n_links} links...")

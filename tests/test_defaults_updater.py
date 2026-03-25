@@ -36,16 +36,21 @@ def test_update_defaults_from_cmaes_updates_timing_and_weights(tmp_path, monkeyp
     (result_dir / "best_result.json").write_text(
         json.dumps(
             {
-                "best_trial": {
-                    "weight_overrides": {
-                        "input_regularization": 0.0012,
-                        "w_energy_stage": 11.5,
-                        "w_upright_stage": 1.8,
-                        "w_angular_velocity_stage": 0.045,
-                        "w_cart_position_stage": 0.21,
-                        "w_cart_velocity_stage": 0.031,
-                    }
-                },
+                    "best_trial": {
+                        "weight_overrides": {
+                            "input_regularization": 0.0012,
+                            "w_energy_stage": 11.5,
+                            "w_upright_stage": 1.8,
+                            "w_angular_velocity_stage": 0.045,
+                            "w_cart_position_stage": 0.21,
+                            "w_cart_velocity_stage": 0.031,
+                            "w_energy_terminal": 6.0,
+                            "w_upright_terminal": 20.0,
+                            "w_angular_velocity_terminal": 1.0,
+                            "w_cart_position_terminal": 2.0,
+                            "w_cart_velocity_terminal": 0.5,
+                        }
+                    },
                 "final_results": {
                     "feasible": {
                         "recommended_row": {
@@ -94,16 +99,21 @@ def test_update_defaults_from_cmaes_accepts_string_horizon(tmp_path, monkeypatch
     (result_dir / "best_result.json").write_text(
         json.dumps(
             {
-                "best_trial": {
-                    "weight_overrides": {
-                        "input_regularization": 0.05,
-                        "w_energy_stage": 6.1,
-                        "w_upright_stage": 4.0,
-                        "w_angular_velocity_stage": 0.09,
-                        "w_cart_position_stage": 0.77,
-                        "w_cart_velocity_stage": 0.25,
-                    }
-                },
+                    "best_trial": {
+                        "weight_overrides": {
+                            "input_regularization": 0.05,
+                            "w_energy_stage": 6.1,
+                            "w_upright_stage": 4.0,
+                            "w_angular_velocity_stage": 0.09,
+                            "w_cart_position_stage": 0.77,
+                            "w_cart_velocity_stage": 0.25,
+                            "w_energy_terminal": 12.0,
+                            "w_upright_terminal": 46.0,
+                            "w_angular_velocity_terminal": 2.5,
+                            "w_cart_position_terminal": 5.5,
+                            "w_cart_velocity_terminal": 1.2,
+                        }
+                    },
                 "final_results": {
                     "feasible": {
                         "recommended_row": {
@@ -204,8 +214,8 @@ def test_restore_solver_defaults_resets_solver_keys_only(tmp_path, monkeypatch):
 
     assert profile["n_horizon"] == 20
     assert profile["t_step"] == 0.05
-    assert profile["w_energy_stage"] == 6.15050485151157
-    assert profile["input_regularization"] == 0.05027111088149839
+    assert profile["w_energy_stage"] == 24.0
+    assert profile["input_regularization"] == 0.005
     assert profile["include_energy_stage_residual"] is True
     assert profile["w_upright_terminal"] == 46.0
     assert profile["mass_matrix_regularization"] == 1.0e-6
@@ -218,80 +228,3 @@ def test_restore_solver_defaults_resets_solver_keys_only(tmp_path, monkeypatch):
     assert profile["sim_method_num_steps"] == 4
     assert "slack_zl" not in profile
     assert prepared == [4]
-
-
-def test_restore_solver_defaults_uses_historical_weight_defaults_for_early_links(tmp_path, monkeypatch):
-    monkeypatch.setattr(defaults_updater, "PROJECT_ROOT", tmp_path)
-
-    prepared = []
-    monkeypatch.setattr(defaults_updater, "prepare_runtime_assets", lambda n_links: prepared.append(n_links))
-    monkeypatch.setattr(
-        defaults_updater,
-        "_solver_profile",
-        lambda n_links, apply_overrides=False: {
-            "nlp_solver_type": "SQP_RTI",
-            "nlp_solver_max_iter": 1,
-            "globalization": "FIXED_STEP",
-            "regularize_method": "CONVEXIFY",
-            "levenberg_marquardt": 0.001,
-            "qp_solver_iter_max": 200,
-            "qp_solver_cond_N": 10,
-            "tol": 1.0e-4,
-            "tol_stat": 1.0e-4,
-            "tol_eq": 1.0e-4,
-            "tol_ineq": 1.0e-4,
-            "tol_comp": 1.0e-4,
-        },
-    )
-    monkeypatch.setattr(defaults_updater, "_default_integrator_settings", lambda n_links: (4, 4))
-    monkeypatch.setattr(
-        defaults_updater,
-        "_get_profile_overrides",
-        lambda n_links, apply_overrides=False: {
-            "input_regularization": 999.0,
-            "w_energy_stage": 999.0,
-            "include_energy_stage_residual": True,
-            "w_upright_stage": 999.0,
-            "w_angular_velocity_stage": 999.0,
-            "w_cart_position_stage": 999.0,
-            "w_cart_velocity_stage": 999.0,
-            "w_energy_terminal": 6.0,
-            "w_upright_terminal": 20.0,
-            "w_angular_velocity_terminal": 1.0,
-            "w_cart_position_terminal": 2.0,
-            "w_cart_velocity_terminal": 0.5,
-            "mass_matrix_regularization": 1.0e-6,
-        },
-    )
-
-    configs_dir = tmp_path / "configs"
-    configs_dir.mkdir(parents=True)
-    profiles_path = configs_dir / "profiles.json"
-    profiles_path.write_text(
-        json.dumps(
-            {
-                "1": {
-                    "n_horizon": 10,
-                    "t_step": 0.07,
-                    "input_regularization": 123.0,
-                    "w_energy_stage": 123.0,
-                }
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-
-    defaults_updater.restore_solver_defaults(1)
-
-    updated_profiles = json.loads(profiles_path.read_text(encoding="utf-8"))
-    profile = updated_profiles["1"]
-    assert profile["n_horizon"] == 10
-    assert profile["t_step"] == 0.07
-    assert profile["input_regularization"] == 0.004315160177721263
-    assert profile["w_energy_stage"] == 1.5736192679778604
-    assert profile["w_upright_stage"] == 5.93238441494324
-    assert profile["w_cart_position_stage"] == 0.052818738404495566
-    assert profile["w_energy_terminal"] == 6.0
-    assert prepared == [1]
