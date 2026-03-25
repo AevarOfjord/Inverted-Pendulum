@@ -321,6 +321,7 @@ def _rerun_original_top_ten_with_tuned_weights(
     weight_overrides: Mapping[str, float],
     *,
     verbose: bool = True,
+    render_artifacts: bool = True,
 ) -> Dict[str, Any]:
     """Rerun the original sweep top-10 candidates for a mode using tuned weights."""
     mode_suffix = mode_csv_suffix(mode)
@@ -406,12 +407,13 @@ def _rerun_original_top_ten_with_tuned_weights(
     scoring_metadata["weight_overrides"] = {name: float(weight_overrides[name]) for name in TUNABLE_WEIGHT_NAMES}
 
     save_sweep_summary_csv(rerun_rows, mode_output_dir)
-    save_control_interval_sweep_summary_markdown(rerun_rows, mode_output_dir, n_links, scoring_metadata)
-    plot_top3_metrics_vs_horizon(rerun_rows, mode_output_dir, n_links, scoring_metadata)
-    plot_top3_summary(rerun_rows, mode_output_dir, n_links, scoring_metadata)
-    plot_control_interval_sweep_landscape(rerun_rows, mode_output_dir, n_links, scoring_metadata)
-    plot_control_interval_sweep_tradeoffs(rerun_rows, mode_output_dir, n_links, scoring_metadata)
-    save_top_control_interval_gif(rerun_rows, mode_output_dir, n_links, scoring_metadata)
+    if render_artifacts:
+        save_control_interval_sweep_summary_markdown(rerun_rows, mode_output_dir, n_links, scoring_metadata)
+        plot_top3_metrics_vs_horizon(rerun_rows, mode_output_dir, n_links, scoring_metadata)
+        plot_top3_summary(rerun_rows, mode_output_dir, n_links, scoring_metadata)
+        plot_control_interval_sweep_landscape(rerun_rows, mode_output_dir, n_links, scoring_metadata)
+        plot_control_interval_sweep_tradeoffs(rerun_rows, mode_output_dir, n_links, scoring_metadata)
+        save_top_control_interval_gif(rerun_rows, mode_output_dir, n_links, scoring_metadata)
 
     return {
         **scoring_metadata,
@@ -682,6 +684,7 @@ def _run_final_mode_winner(
     scoring_metadata: Mapping[str, Any],
     *,
     verbose: bool = True,
+    render_artifacts: bool = True,
 ) -> Optional[Dict[str, Any]]:
     recommended_row = scoring_metadata.get("recommended_row")
     if not isinstance(recommended_row, dict):
@@ -698,11 +701,12 @@ def _run_final_mode_winner(
     result = execute_closed_loop(
         params=params,
         output_directory=output_directory,
-        save_visuals=True,
-        save_animation=True,
+        save_visuals=render_artifacts,
+        save_animation=render_artifacts,
         print_steps=False,
         print_summary=True,
         quiet=False,
+        save_csv=render_artifacts,
         force_deadline=_force_deadline_for_mode(mode),
     )
     final_row = _build_result_summary_row(
@@ -719,7 +723,7 @@ def _run_final_mode_winner(
     }
 
 
-def run_cmaes_weight_tuning(
+def _run_single_cmaes(
     n_links: int,
     *,
     mode: str = "auto",
@@ -729,24 +733,17 @@ def run_cmaes_weight_tuning(
     max_evals: Optional[int] = None,
     popsize: int = DEFAULT_CMAES_POPSIZE,
     workers: int = 1,
-    output_directory: Optional[Path] = None,
+    output_directory: Path,
+    solver_cache_root: Path,
     progress: bool = True,
+    render_artifacts: bool = True,
 ) -> Dict[str, Any]:
-    """Tune the selected stage-weight subset with CMA-ES using a frozen sweep timing pair."""
-    if generations <= 0:
-        raise ValueError("CMA-ES generations must be positive.")
-    if popsize <= 0:
-        raise ValueError("CMA-ES popsize must be positive.")
-    if workers <= 0:
-        raise ValueError("CMA-ES workers must be positive.")
-
+    """Single CMA-ES run. Called by run_cmaes_weight_tuning (possibly multiple times for restarts)."""
     frozen = load_frozen_timing_configuration(n_links, mode=mode, timing_source=timing_source)
     base_params = frozen["params"]
     force_deadline = bool(frozen["force_deadline"])
-    study_output_directory = output_directory if output_directory is not None else get_cmaes_output_directory(n_links)
+    study_output_directory = output_directory
     study_output_directory.mkdir(parents=True, exist_ok=True)
-    solver_cache_root = study_output_directory / "_solver_cache"
-    solver_cache_root.mkdir(parents=True, exist_ok=True)
 
     variants = generate_initial_theta_variants(base_params)
     encoded_mean = encode_weight_vector(base_params)
@@ -830,7 +827,7 @@ def run_cmaes_weight_tuning(
                     encoded_vector, evaluation = _evaluate_weight_candidate_task(
                         base_params=base_params,
                         encoded_vector=vector,
-                        output_directory=study_output_directory / f"generation_{generation:03d}" / f"candidate_{generation_index:03d}",
+                        output_directory=study_output_directory / "Generation" / f"generation_{generation:03d}" / f"candidate_{generation_index:03d}",
                         solver_cache_root=solver_cache_root,
                         force_deadline=force_deadline,
                         initial_theta_variants=variants,
@@ -844,7 +841,7 @@ def run_cmaes_weight_tuning(
                             _evaluate_weight_candidate_task,
                             base_params=base_params,
                             encoded_vector=np.asarray(vector, dtype=float).tolist(),
-                            output_directory=study_output_directory / f"generation_{generation:03d}" / f"candidate_{generation_index:03d}",
+                            output_directory=study_output_directory / "Generation" / f"generation_{generation:03d}" / f"candidate_{generation_index:03d}",
                             solver_cache_root=solver_cache_root,
                             force_deadline=force_deadline,
                             initial_theta_variants=[np.asarray(v, dtype=float) for v in variants],
@@ -897,7 +894,8 @@ def run_cmaes_weight_tuning(
         raise RuntimeError("CMA-ES completed without evaluating any candidates.")
 
     _write_trial_history_csv(study_output_directory / "trial_history.csv", trial_rows)
-    _plot_trial_history(study_output_directory, trial_rows)
+    if render_artifacts:
+        _plot_trial_history(study_output_directory, trial_rows)
 
     tuned_mode_results: Dict[str, Any] = {}
     for mode in ("feasible", "nonfeasible"):
@@ -906,6 +904,7 @@ def run_cmaes_weight_tuning(
             mode,
             best_trial["weight_overrides"],
             verbose=progress,
+            render_artifacts=render_artifacts,
         )
 
     final_result_runs: Dict[str, Any] = {}
@@ -916,12 +915,13 @@ def run_cmaes_weight_tuning(
             best_trial["weight_overrides"],
             tuned_mode_results[mode],
             verbose=progress,
+            render_artifacts=render_artifacts,
         )
         if final_meta is not None:
             final_result_runs[mode] = final_meta
 
     comparison_path = None
-    if final_result_runs:
+    if render_artifacts and final_result_runs:
         comparison_path = save_comparison_gif(
             final_result_runs.get("feasible", {}),
             final_result_runs.get("nonfeasible", {}),
@@ -971,3 +971,72 @@ def run_cmaes_weight_tuning(
         )
         print(f"Saved artifacts to {study_output_directory}")
     return result_payload
+
+
+def run_cmaes_weight_tuning(
+    n_links: int,
+    *,
+    mode: str = "auto",
+    timing_source: str = "sweep_winner",
+    seed: int = DEFAULT_CMAES_SEED,
+    generations: int = DEFAULT_CMAES_GENERATIONS,
+    max_evals: Optional[int] = None,
+    popsize: int = DEFAULT_CMAES_POPSIZE,
+    workers: int = 1,
+    output_directory: Optional[Path] = None,
+    progress: bool = True,
+    n_restarts: int = 1,
+    render_artifacts: bool = True,
+) -> Dict[str, Any]:
+    """Tune the selected weight subset with CMA-ES using a frozen sweep timing pair.
+
+    When n_restarts > 1, runs independent CMA-ES runs from seeds seed, seed+1, …
+    and returns the result with the lowest best_trial objective_score.
+    """
+    if generations <= 0:
+        raise ValueError("CMA-ES generations must be positive.")
+    if popsize <= 0:
+        raise ValueError("CMA-ES popsize must be positive.")
+    if workers <= 0:
+        raise ValueError("CMA-ES workers must be positive.")
+    if n_restarts <= 0:
+        raise ValueError("CMA-ES n_restarts must be positive.")
+
+    study_output_directory = output_directory if output_directory is not None else get_cmaes_output_directory(n_links)
+    study_output_directory.mkdir(parents=True, exist_ok=True)
+    solver_cache_root = study_output_directory / "_solver_cache"
+    solver_cache_root.mkdir(parents=True, exist_ok=True)
+
+    global_best: Optional[Dict[str, Any]] = None
+    for restart in range(n_restarts):
+        restart_seed = seed + restart
+        if n_restarts > 1:
+            restart_dir = study_output_directory / f"restart_{restart + 1:02d}"
+            if progress:
+                print(f"\n{'=' * 60}")
+                print(f"Restart {restart + 1}/{n_restarts}  (seed={restart_seed})")
+                print(f"{'=' * 60}")
+        else:
+            restart_dir = study_output_directory
+        result = _run_single_cmaes(
+            n_links,
+            mode=mode,
+            timing_source=timing_source,
+            seed=restart_seed,
+            generations=generations,
+            max_evals=max_evals,
+            popsize=popsize,
+            workers=workers,
+            output_directory=restart_dir,
+            solver_cache_root=solver_cache_root,
+            progress=progress,
+            render_artifacts=render_artifacts,
+        )
+        if progress and n_restarts > 1:
+            score = float(result["best_trial"]["objective_score"])
+            feas = int(result["best_trial"]["feasible_count"])
+            total = int(result["best_trial"]["variant_count"])
+            print(f"Restart {restart + 1}/{n_restarts}: best score={score:.4f}, feasible={feas}/{total}")
+        if global_best is None or float(result["best_trial"]["objective_score"]) < float(global_best["best_trial"]["objective_score"]):
+            global_best = result
+    return global_best  # type: ignore[return-value]  # guaranteed non-None since n_restarts >= 1

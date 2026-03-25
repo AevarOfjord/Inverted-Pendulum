@@ -114,7 +114,7 @@ def generate_coverage_table(
             ("nonfeasible", nonfeasible_sweeps.get(link_count)),
         ):
             if rows:
-                display_mode = "deadline_enforced" if mode_name == "feasible" else "unbounded"
+                display_mode = "Real Time Feasible" if mode_name == "feasible" else "Non Real Time Feasible"
                 _add_coverage_row(lines, link_count, rows, display_mode)
 
     return "\n".join(lines)

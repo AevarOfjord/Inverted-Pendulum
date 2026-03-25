@@ -1,58 +1,13 @@
 {
-  "created_at_utc": "2026-03-24T20:14:28.967678+00:00",
+  "created_at_utc": "2026-03-25T04:07:22.958047+00:00",
   "frozen_timing": {
-    "n_horizon": 15,
-    "t_step_s": 0.06,
+    "n_horizon": 10,
+    "t_step_s": 0.04,
     "winner_row": {
-      "avg_solve_ms": "0.8609245493562144",
-      "balance_entry_count": "1",
-      "balance_exit_count": "0",
-      "balance_fraction": "1.0",
-      "balance_hold_time_s": "10.0",
-      "cart_position_limit": "0.8",
-      "control_effort_l1": "368.76289590390667",
-      "control_interval_ms": "60",
-      "control_interval_s": "0.06",
-      "converged": "1",
-      "convergence_time_s": "3.96",
-      "csv_path": "/Users/aevar/Desktop/Inverted-Pendulum/data/1 Pendulum/Tuning/Sweep/Feasible/060ms/horizon_015/time_series.csv",
-      "deadline_margin_min_ms": "32.58908399999999",
-      "deadline_overrun_rate": "0.0",
-      "deadline_overrun_total_ms": "0.0",
-      "error_message": "",
-      "exclusion_reason": "feasible",
-      "failure_category": "none",
-      "final_hold_duration_s": "10.08",
-      "first_balance_time_s": "3.96",
-      "horizon": "15",
-      "horizon_time_s": "0.8999999999999999",
-      "is_recommended": 1,
-      "max_angular_rate_rad_s": "6.938360131433533e-11",
-      "max_cart_excursion_m": "0.7999999999999367",
-      "max_cart_utilization": "0.9999999999999207",
-      "max_deadline_ratio": "0.4568486000000001",
-      "max_force_utilization": "0.6931019894232652",
-      "max_solve_ms": "27.410916000000007",
-      "max_wrapped_angle_rad": "2.5627931877595595e-11",
-      "median_solve_ms": "0.5593749999999176",
-      "missed_deadlines": "0",
-      "mode": "deadline_enforced",
-      "p95_deadline_ratio": "0.016999303333329323",
-      "p95_solve_ms": "1.0199581999997593",
-      "p99_solve_ms": "9.321943440000116",
-      "peak_force_N": "55.44815915386121",
-      "rank": 1,
-      "ranking_mode": "strict",
-      "real_time_safe": "1",
-      "relaxed_feasible": 1,
-      "retry_count": "0",
-      "retry_rate": "0.0",
-      "rms_cart_position_m": "0.2557572095799948",
-      "rms_force_N": "6.3954148361292225",
-      "score": 0.0857142857142857,
-      "solve_time_std_ms": "2.131584023804428",
-      "status": "success",
-      "strict_feasible": 1
+      "control_interval_ms": 40,
+      "control_interval_s": 0.04,
+      "horizon": 10,
+      "mode": "current_defaults"
     }
   },
   "generations": 12,
@@ -75,18 +30,23 @@
   ],
   "max_evals": null,
   "n_links": 1,
-  "objective_version": "cmaes_fast_feasible_balance_v1",
-  "popsize": 8,
-  "requested_mode": "deadline_enforced",
+  "objective_version": "cmaes_fast_feasible_balance_v2",
+  "popsize": 12,
+  "requested_mode": "current_defaults",
   "seed": 7,
-  "timing_source": "sweep_winner",
+  "timing_source": "current_defaults",
   "tunable_weight_names": [
     "input_regularization",
     "w_energy_stage",
     "w_upright_stage",
     "w_angular_velocity_stage",
     "w_cart_position_stage",
-    "w_cart_velocity_stage"
+    "w_cart_velocity_stage",
+    "w_energy_terminal",
+    "w_upright_terminal",
+    "w_angular_velocity_terminal",
+    "w_cart_position_terminal",
+    "w_cart_velocity_terminal"
   ],
   "weight_bounds": {
     "input_regularization": {
@@ -97,22 +57,42 @@
       "lower": 0.001,
       "upper": 5.0
     },
+    "w_angular_velocity_terminal": {
+      "lower": 0.1,
+      "upper": 30.0
+    },
     "w_cart_position_stage": {
       "lower": 0.001,
       "upper": 10.0
+    },
+    "w_cart_position_terminal": {
+      "lower": 0.5,
+      "upper": 100.0
     },
     "w_cart_velocity_stage": {
       "lower": 0.001,
       "upper": 5.0
     },
+    "w_cart_velocity_terminal": {
+      "lower": 0.1,
+      "upper": 30.0
+    },
     "w_energy_stage": {
       "lower": 1.0,
       "upper": 100.0
     },
+    "w_energy_terminal": {
+      "lower": 1.0,
+      "upper": 200.0
+    },
     "w_upright_stage": {
       "lower": 0.1,
       "upper": 20.0
+    },
+    "w_upright_terminal": {
+      "lower": 5.0,
+      "upper": 500.0
     }
   },
-  "winner_mode": "deadline_enforced"
+  "winner_mode": "current_defaults"
 }

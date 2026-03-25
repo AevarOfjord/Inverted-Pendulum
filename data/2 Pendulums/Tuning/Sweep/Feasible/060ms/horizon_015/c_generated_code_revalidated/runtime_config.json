@@ -17,7 +17,7 @@
     0.0
   ],
   "input_size": 1,
-  "max_simulation_steps": 243,
+  "max_simulation_steps": 212,
   "max_swingup_time_s": 7.0,
   "n_horizon": 15,
   "n_links": 2,

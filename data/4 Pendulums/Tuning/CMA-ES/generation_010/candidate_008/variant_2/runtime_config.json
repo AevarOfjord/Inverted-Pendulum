@@ -23,7 +23,7 @@
   "input_size": 1,
   "max_simulation_steps": 340,
   "max_swingup_time_s": 7.0,
-  "n_horizon": 20,
+  "n_horizon": 10,
   "n_links": 4,
   "output_folder_name": "4 Pendulums",
   "physics_dt": 0.001,
@@ -49,5 +49,5 @@
   },
   "state_size": 10,
   "system_label": "Quadruple Inverted Pendulum on a Cart",
-  "t_step": 0.05
+  "t_step": 0.09
 }

@@ -1,10 +1,10 @@
 {
-  "created_at_utc": "2026-03-24T22:04:07.607765+00:00",
+  "created_at_utc": "2026-03-25T01:28:10.619636+00:00",
   "frozen_timing": {
     "n_horizon": 25,
     "t_step_s": 0.07,
     "winner_row": {
-      "avg_solve_ms": "47.23142775543419",
+      "avg_solve_ms": "45.75749571739074",
       "balance_entry_count": "1",
       "balance_exit_count": "0",
       "balance_fraction": "1.0",
@@ -16,9 +16,9 @@
       "converged": "1",
       "convergence_time_s": "2.87",
       "csv_path": "/Users/aevar/Desktop/Inverted-Pendulum/data/5 Pendulums/Tuning/Sweep/Nonfeasible/070ms/horizon_025/time_series.csv",
-      "deadline_margin_min_ms": "-81.94712499999241",
-      "deadline_overrun_rate": "0.2391304347826087",
-      "deadline_overrun_total_ms": "936.305917999972",
+      "deadline_margin_min_ms": "-91.42283400000679",
+      "deadline_overrun_rate": "0.266304347826087",
+      "deadline_overrun_total_ms": "788.9372509999714",
       "error_message": "",
       "exclusion_reason": "feasible",
       "failure_category": "none",
@@ -30,16 +30,16 @@
       "max_angular_rate_rad_s": "1.7819284519184014e-09",
       "max_cart_excursion_m": "0.9760533915354963",
       "max_cart_utilization": "0.6100333697096851",
-      "max_deadline_ratio": "2.170673214285606",
+      "max_deadline_ratio": "2.306040485714383",
       "max_force_utilization": "0.7699214385551928",
-      "max_solve_ms": "151.9471249999924",
+      "max_solve_ms": "161.4228340000068",
       "max_wrapped_angle_rad": "2.62222977569247e-10",
-      "median_solve_ms": "30.01741699999627",
-      "missed_deadlines": "44",
+      "median_solve_ms": "25.429416499996194",
+      "missed_deadlines": "49",
       "mode": "unbounded",
-      "p95_deadline_ratio": "1.4008503821426845",
-      "p95_solve_ms": "98.05952674998792",
-      "p99_solve_ms": "119.5716916099883",
+      "p95_deadline_ratio": "1.3851696435714038",
+      "p95_solve_ms": "96.96187504999827",
+      "p99_solve_ms": "107.49691932999541",
       "peak_force_N": "61.59371508441542",
       "rank": 1,
       "ranking_mode": "strict",
@@ -49,8 +49,8 @@
       "retry_rate": "0.0",
       "rms_cart_position_m": "0.20357566348873637",
       "rms_force_N": "9.4081902511341",
-      "score": 0.12727272727272726,
-      "solve_time_std_ms": "29.206528557149753",
+      "score": 0.13076923076923078,
+      "solve_time_std_ms": "28.34856612841423",
       "status": "success",
       "strict_feasible": 1
     }
@@ -95,7 +95,7 @@
   ],
   "max_evals": null,
   "n_links": 5,
-  "objective_version": "cmaes_fast_feasible_balance_v1",
+  "objective_version": "cmaes_fast_feasible_balance_v2",
   "popsize": 8,
   "requested_mode": "unbounded",
   "seed": 7,
@@ -106,7 +106,12 @@
     "w_upright_stage",
     "w_angular_velocity_stage",
     "w_cart_position_stage",
-    "w_cart_velocity_stage"
+    "w_cart_velocity_stage",
+    "w_energy_terminal",
+    "w_upright_terminal",
+    "w_angular_velocity_terminal",
+    "w_cart_position_terminal",
+    "w_cart_velocity_terminal"
   ],
   "weight_bounds": {
     "input_regularization": {
@@ -117,21 +122,41 @@
       "lower": 0.001,
       "upper": 5.0
     },
+    "w_angular_velocity_terminal": {
+      "lower": 0.1,
+      "upper": 30.0
+    },
     "w_cart_position_stage": {
       "lower": 0.001,
       "upper": 10.0
+    },
+    "w_cart_position_terminal": {
+      "lower": 0.5,
+      "upper": 100.0
     },
     "w_cart_velocity_stage": {
       "lower": 0.001,
       "upper": 5.0
     },
+    "w_cart_velocity_terminal": {
+      "lower": 0.1,
+      "upper": 30.0
+    },
     "w_energy_stage": {
       "lower": 1.0,
       "upper": 100.0
     },
+    "w_energy_terminal": {
+      "lower": 1.0,
+      "upper": 200.0
+    },
     "w_upright_stage": {
       "lower": 0.1,
       "upper": 20.0
+    },
+    "w_upright_terminal": {
+      "lower": 5.0,
+      "upper": 500.0
     }
   },
   "winner_mode": "unbounded"

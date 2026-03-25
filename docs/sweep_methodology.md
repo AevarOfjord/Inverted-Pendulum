@@ -7,7 +7,7 @@ Each link count is evaluated over a 2D matrix of:
 - control interval
 - prediction horizon
 
-The goal is to find the best tradeoff between swing-up time and solver latency while respecting the real-time deadline and the `±1.0 m` track limit when possible.
+The goal is to find the best tradeoff between swing-up time and solver latency while respecting the real-time deadline and the `±1.5 m` track limit when possible.
 
 ## Matrix Size
 
@@ -44,8 +44,8 @@ Equivalent CLI:
 
 This writes:
 
-- `data/tests/3 Pendulums/control_interval_sweep_summary.csv`
-- per-run trajectory data under directories like `data/tests/3 Pendulums/050ms/horizon_030/`
+- `data/3 Pendulums/Tuning/Sweep/control_interval_sweep_summary.csv`
+- per-run trajectory data under directories like `data/3 Pendulums/Tuning/Sweep/050ms/horizon_030/`
 
 ### 2. Score and regenerate reports
 
@@ -71,7 +71,7 @@ Keep rows that satisfy all of the following:
 
 - `status == success`
 - `convergence_time_s` is finite
-- `max_cart_excursion_m <= 1.0`
+- `max_cart_excursion_m <= 1.5`
 - `max_solve_ms < control_interval_ms`
 
 This is the preferred mode because it means the candidate both stays on track and meets the control deadline.
@@ -128,7 +128,7 @@ After `make resultsN`, the repo writes:
 | `control_interval_sweep_top3_summary.png` | Winner card, shortlist table, and delta-to-winner panel |
 | `control_interval_sweep_top3.gif` | Top-3 animation montage |
 
-All files are written under `data/tests/<N Pendulum(s)>/`.
+All files are written under `data/<N Pendulum(s)>/Tuning/Sweep/`.
 
 ## Convergence Criteria
 

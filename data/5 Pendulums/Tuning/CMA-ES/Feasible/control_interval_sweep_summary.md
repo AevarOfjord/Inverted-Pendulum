@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-- Search space: 6 intervals × 5 horizons = 10 rows
+- Search space: 4 intervals × 7 horizons = 10 rows
 - Successful / converged / feasible rows: 10 / 0 / 0
 - Sweep mode: `deadline_enforced`
 - Recommendation mode: `no_viable_config`
@@ -36,34 +36,34 @@
 
 | Interval [ms] | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 30 | 30 ms / H=15 | nonfinite_convergence | - | - | 4.495 | 225.732 |
-| 60 | 60 ms / H=50 | nonfinite_convergence | - | - | 83.040 | 26.970 |
-| 70 | 70 ms / H=50 | nonfinite_convergence | - | - | 115.180 | 103.198 |
-| 80 | 80 ms / H=65 | nonfinite_convergence | - | - | 128.907 | 258.649 |
-| 90 | 90 ms / H=75 | nonfinite_convergence | - | - | 159.743 | 0.017 |
-| 100 | 100 ms / H=75 | nonfinite_convergence | - | - | 182.957 | 150.210 |
+| 30 | 30 ms / H=15 | nonfinite_convergence | - | - | 4.887 | 0.017 |
+| 80 | 80 ms / H=45 | nonfinite_convergence | - | - | 100.798 | 101.526 |
+| 90 | 90 ms / H=60 | nonfinite_convergence | - | - | 141.563 | 173.718 |
+| 100 | 100 ms / H=70 | nonfinite_convergence | - | - | 171.383 | 0.017 |
 
 ## Best Row By Horizon
 
 | Horizon | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 15 | 30 ms / H=15 | nonfinite_convergence | - | - | 4.495 | 225.732 |
-| 50 | 60 ms / H=50 | nonfinite_convergence | - | - | 83.040 | 26.970 |
-| 65 | 80 ms / H=65 | nonfinite_convergence | - | - | 128.907 | 258.649 |
-| 70 | 70 ms / H=70 | nonfinite_convergence | - | - | 122.906 | 0.017 |
-| 75 | 80 ms / H=75 | nonfinite_convergence | - | - | 142.806 | 0.017 |
+| 15 | 30 ms / H=15 | nonfinite_convergence | - | - | 4.887 | 0.017 |
+| 45 | 80 ms / H=45 | nonfinite_convergence | - | - | 100.798 | 101.526 |
+| 55 | 90 ms / H=55 | nonfinite_convergence | - | - | 197.329 | 9.031 |
+| 60 | 90 ms / H=60 | nonfinite_convergence | - | - | 141.563 | 173.718 |
+| 65 | 80 ms / H=65 | nonfinite_convergence | - | - | 113.427 | 28.594 |
+| 70 | 90 ms / H=70 | nonfinite_convergence | - | - | 150.627 | 27.761 |
+| 75 | 90 ms / H=75 | nonfinite_convergence | - | - | 173.386 | 48.842 |
 
 ## Full Results
 
 | Interval [ms] | Horizon | Horizon [s] | Status | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Failure Category | Error |
 | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 30 | 15 | 0.45 | success | nonfinite_convergence | - | - | 3.961 | 4.495 | 37.875 | 225.732 | 24.1 | none | - |
-| 60 | 50 | 3 | success | nonfinite_convergence | - | - | 60.955 | 83.040 | 180.424 | 26.970 | 3.9 | none | - |
-| 70 | 50 | 3.50 | success | nonfinite_convergence | - | - | 89.152 | 115.180 | 158.031 | 103.198 | 22.7 | none | - |
-| 70 | 65 | 4.55 | success | nonfinite_convergence | - | - | 103.747 | 135.207 | 270.134 | 0.017 | 0 | none | - |
-| 70 | 70 | 4.90 | success | nonfinite_convergence | - | - | 99.027 | 122.906 | 183.903 | 0.017 | 0 | none | - |
-| 80 | 65 | 5.20 | success | nonfinite_convergence | - | - | 103.101 | 128.907 | 164.790 | 258.649 | 28.5 | none | - |
-| 80 | 75 | 6 | success | nonfinite_convergence | - | - | 119.061 | 142.806 | 185.040 | 0.017 | 0 | none | - |
-| 90 | 70 | 6.30 | success | nonfinite_convergence | - | - | 129.576 | 163.885 | 333.148 | 0.017 | 0 | none | - |
-| 90 | 75 | 6.75 | success | nonfinite_convergence | - | - | 132.722 | 159.743 | 169.383 | 0.017 | 0 | none | - |
-| 100 | 75 | 7.50 | success | nonfinite_convergence | - | - | 144.640 | 182.957 | 214.883 | 150.210 | 18.9 | none | - |
+| 30 | 15 | 0.45 | success | nonfinite_convergence | - | - | 3.995 | 4.887 | 17.227 | 0.017 | 0 | none | - |
+| 80 | 45 | 3.60 | success | nonfinite_convergence | - | - | 69.577 | 100.798 | 138.359 | 101.526 | 62.5 | none | - |
+| 80 | 60 | 4.80 | success | nonfinite_convergence | - | - | 108.731 | 189.275 | 317.034 | 14.111 | 4.5 | none | - |
+| 80 | 65 | 5.20 | success | nonfinite_convergence | - | - | 90.909 | 113.427 | 131.406 | 28.594 | 6.8 | none | - |
+| 90 | 55 | 4.95 | success | nonfinite_convergence | - | - | 119.179 | 197.329 | 235.864 | 9.031 | 4.1 | none | - |
+| 90 | 60 | 5.40 | success | nonfinite_convergence | - | - | 116.602 | 141.563 | 187.737 | 173.718 | 19.3 | none | - |
+| 90 | 65 | 5.85 | success | nonfinite_convergence | - | - | 127.106 | 171.312 | 259.458 | 0.017 | 0 | none | - |
+| 90 | 70 | 6.30 | success | nonfinite_convergence | - | - | 122.134 | 150.627 | 172.147 | 27.761 | 2.9 | none | - |
+| 90 | 75 | 6.75 | success | nonfinite_convergence | - | - | 130.265 | 173.386 | 213.524 | 48.842 | 5.4 | none | - |
+| 100 | 70 | 7 | success | nonfinite_convergence | - | - | 128.781 | 171.383 | 324.411 | 0.017 | 0 | none | - |

@@ -1,0 +1,53 @@
+{
+  "angular_velocity_limit": 20.0,
+  "cache_version": 16,
+  "cart_position_limit": 1.2,
+  "cart_velocity_limit": 8.0,
+  "cost_type": "NONLINEAR_LS",
+  "force_limit": 80.0,
+  "globalization": "FIXED_STEP",
+  "hessian_approx": "GAUSS_NEWTON",
+  "include_energy_stage_residual": true,
+  "integrator_type": "IRK",
+  "joint_damping": [
+    0.03,
+    0.025,
+    0.02
+  ],
+  "levenberg_marquardt": 0.001,
+  "link_lengths": [
+    0.25,
+    0.25,
+    0.25
+  ],
+  "link_masses": [
+    0.25,
+    0.25,
+    0.25
+  ],
+  "n_horizon": 25,
+  "n_links": 3,
+  "nlp_solver_max_iter": 1,
+  "nlp_solver_type": "SQP_RTI",
+  "qp_solver": "PARTIAL_CONDENSING_HPIPM",
+  "qp_solver_cond_N": 10,
+  "qp_solver_iter_max": 200,
+  "regularize_method": "CONVEXIFY",
+  "reset_full_guess_on_failure": false,
+  "reset_state_guess_each_step": false,
+  "sim_method_jac_reuse": true,
+  "sim_method_num_stages": 4,
+  "sim_method_num_steps": 4,
+  "t_step": 0.04,
+  "tol": 0.0001,
+  "w_angular_velocity_stage": 0.08994025365411315,
+  "w_angular_velocity_terminal": 0.9282055758036905,
+  "w_cart_position_stage": 0.12637518490475494,
+  "w_cart_position_terminal": 14.31908894551248,
+  "w_cart_velocity_stage": 0.10052337699155135,
+  "w_cart_velocity_terminal": 3.804125370323865,
+  "w_energy_stage": 44.556079067025756,
+  "w_energy_terminal": 5.707146688994178,
+  "w_upright_stage": 3.1456154940290566,
+  "w_upright_terminal": 176.2751634180086
+}

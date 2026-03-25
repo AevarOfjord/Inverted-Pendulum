@@ -19,7 +19,7 @@
     0.0
   ],
   "input_size": 1,
-  "max_simulation_steps": 425,
+  "max_simulation_steps": 850,
   "max_swingup_time_s": 7.0,
   "n_horizon": 25,
   "n_links": 3,
@@ -30,5 +30,5 @@
   "runtime_phase_schedule": {},
   "state_size": 8,
   "system_label": "Triple Inverted Pendulum on a Cart",
-  "t_step": 0.05
+  "t_step": 0.04
 }

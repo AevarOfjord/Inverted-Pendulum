@@ -55,8 +55,8 @@ def plot_cross_system_comparison(
     """Generate a comparison dashboard across all link counts using the canonical 10 metrics.
 
     Layout: config table strip (top) + 5 metric panels (2 rows).
-    Canonical 10: interval, horizon, horizon_time, convergence_time,
-                  avg_solve, p95_solve, max_solve, cart_max, force_max, score.
+    Metrics: interval, horizon, horizon_time, convergence_time,
+             solve/CI ratio (avg/P95/max), cart_max, force_max, horizon_time.
     """
     metrics = _load_all_metrics(data_dir, max_links)
     if not metrics:
@@ -78,13 +78,10 @@ def plot_cross_system_comparison(
     max_solve = [m["timing_metrics"]["max_ms"] for m in metrics]
     cart_max = [m["trajectory_metrics"]["max_cart_excursion_m"] for m in metrics]
     force_max = [m["control_metrics"]["peak_force_N"] for m in metrics]
-    # Score isn't in run_metrics.json — compute from convergence + solve
-    # Use a placeholder normalized score for display
-    scores = []
-    for m in metrics:
-        ct = m["convergence_metrics"]["convergence_time_s"]
-        p95 = m["timing_metrics"]["p95_ms"]
-        scores.append(ct + p95 / 1000.0)  # simple combined metric
+    # Solve time ratio: solve_ms / CI_ms — fraction of control budget consumed
+    avg_ratio = [a / ci for a, ci in zip(avg_solve, intervals)]
+    p95_ratio = [p / ci for p, ci in zip(p95_solve, intervals)]
+    max_ratio = [mx / ci for mx, ci in zip(max_solve, intervals)]
 
     fig = plt.figure(figsize=(17, 10.5))
     add_figure_header(
@@ -153,22 +150,23 @@ def plot_cross_system_comparison(
     ax.set_ylim(0, max(conv_time) * 1.25)
     style_axis(ax)
 
-    # Panel 2: Solver Latency [ms] — avg, P95, max (grouped bars, log scale)
+    # Panel 2: Solve Time Ratio — solve_ms / CI_ms (fraction of control budget)
     ax = fig.add_subplot(gs[0, 1])
     w = 0.25
-    ax.bar(x - w, avg_solve, width=w, color=colors, alpha=0.85, label="avg", zorder=3)
-    ax.bar(x, p95_solve, width=w, color=colors, alpha=0.55, label="P95", zorder=3,
+    ax.bar(x - w, avg_ratio, width=w, color=colors, alpha=0.85, label="avg", zorder=3)
+    ax.bar(x, p95_ratio, width=w, color=colors, alpha=0.55, label="P95", zorder=3,
            edgecolor=colors, linewidth=0.8)
-    ax.bar(x + w, max_solve, width=w, color=colors, alpha=0.25, label="max", zorder=3,
+    ax.bar(x + w, max_ratio, width=w, color=colors, alpha=0.25, label="max", zorder=3,
            edgecolor=colors, linewidth=0.8)
-    ax.set_yscale("log")
-    ax.set_title("Solve Time [ms]")
+    ax.axhline(1.0, color=color("critical"), linewidth=1.2, linestyle="--",
+               alpha=0.7, zorder=4, label="CI limit")
+    ax.set_title("Solve / CI Ratio  (< 1 = real-time safe)")
+    ax.set_ylabel("solve time / control interval")
     ax.set_xticks(x)
     ax.set_xticklabels(labels)
     ax.legend(fontsize=8, loc="upper left")
-    import matplotlib.ticker as _mticker
-    ax.yaxis.set_major_formatter(_mticker.FuncFormatter(
-        lambda v, _: f"{v:.0f}" if v >= 1 else f"{v:.2f}"
+    ax.yaxis.set_major_formatter(mticker.FuncFormatter(
+        lambda v, _: f"{v:.0%}"
     ))
     style_axis(ax, grid_axis="both")
 
@@ -194,32 +192,56 @@ def plot_cross_system_comparison(
     ax.set_ylim(0, max(force_max) * 1.15)
     style_axis(ax)
 
-    # Panel 5: Score (convergence_time + p95_solve/1000)
-    ax = fig.add_subplot(gs[1, 1])
-    ax.bar(x, scores, width=bar_w, color=colors, alpha=0.85, zorder=3)
-    for i, (xi, v) in enumerate(zip(x, scores)):
-        ax.text(xi, v + max(scores) * 0.02, f"{v:.2f}", ha="center", va="bottom", fontsize=8, color=color("muted"))
-    ax.set_title("Combined Score (lower = better)")
-    ax.set_ylabel("conv. [s] + p95 [s]")
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels)
-    ax.set_ylim(0, max(scores) * 1.15)
-    style_axis(ax)
+    # Panel 5–6: Solver profile table spanning bottom-right two columns
+    ax_solver = fig.add_subplot(gs[1, 1:])
+    ax_solver.axis("off")
 
-    # Panel 6 (bonus): Solver type annotation
-    ax = fig.add_subplot(gs[1, 2])
-    ax.axis("off")
-    solver_types = ["SQP_RTI" if nl <= 3 else "SQP" for nl in n_links_list]
-    info_lines = []
-    for i, nl in enumerate(n_links_list):
-        info_lines.append(
-            f"{nl}L:  {solver_types[i]}  |  {intervals[i]:.0f}ms x {horizons[i]:.0f} = {horizon_time[i]:.2f}s"
-        )
-    ax.text(0.05, 0.95, "Solver Profiles", transform=ax.transAxes,
-            fontsize=12, fontweight=600, va="top", color=color("text"))
-    ax.text(0.05, 0.82, "\n".join(info_lines), transform=ax.transAxes,
-            fontsize=9.5, va="top", color=color("muted"), family="monospace",
-            linespacing=1.6)
+    _nlp_iter  = {4: 4, 5: 5, 6: 6, 7: 7, 8: 15}
+    _qp_iter   = {4: 400, 5: 500, 6: 600, 7: 700, 8: 1000}
+    _cond_N    = {4: 8, 5: 8, 6: 10, 7: 10, 8: 8}
+
+    col_labels = ["Links", "Solver", "NLP iter", "QP iter", "cond_N", "Globalization"]
+    table_rows = []
+    row_colors = []
+    for nl, lc in zip(n_links_list, colors):
+        if nl <= 3:
+            row = [f"{nl}L", "SQP_RTI", "1", "200", "10", "FIXED_STEP"]
+        else:
+            row = [
+                f"{nl}L",
+                "SQP",
+                str(_nlp_iter.get(nl, 15)),
+                str(_qp_iter.get(nl, 1000)),
+                str(_cond_N.get(nl, 8)),
+                "MERIT_BT",
+            ]
+        table_rows.append(row)
+        row_colors.append([lc] + [color("panel")] * (len(col_labels) - 1))
+
+    tbl = ax_solver.table(
+        cellText=table_rows,
+        colLabels=col_labels,
+        loc="center",
+        cellLoc="center",
+        bbox=[0.0, 0.0, 1.0, 1.0],
+    )
+    tbl.auto_set_font_size(False)
+    tbl.set_fontsize(9)
+    tbl.scale(1, 1.55)
+    for (row, col), cell in tbl.get_celld().items():
+        cell.set_edgecolor(color("grid"))
+        cell.set_linewidth(0.5)
+        if row == 0:
+            cell.set_facecolor(color("figure"))
+            cell.set_text_props(fontweight=600, color=color("text"))
+        elif col == 0:
+            lc = row_colors[row - 1][0]
+            cell.set_facecolor(lc)
+            cell.set_alpha(0.35)
+            cell.set_text_props(fontweight=600, color=color("text"))
+        else:
+            cell.set_facecolor(color("panel"))
+            cell.set_text_props(color=color("text"))
 
     if output_path is None:
         output_path = data_dir / "cross_system_comparison.png"
@@ -243,12 +265,17 @@ def plot_scaling_analysis(
     apply_theme()
 
     n_links_list = [m["n_links"] for m in metrics]
+    intervals = [m["control_interval_s"] * 1000.0 for m in metrics]
     avg_solve = [m["timing_metrics"]["avg_ms"] for m in metrics]
     p95_solve = [m["timing_metrics"]["p95_ms"] for m in metrics]
     max_solve = [m["timing_metrics"]["max_ms"] for m in metrics]
     state_dim = [2 * (1 + n) for n in n_links_list]  # pos + N thetas + dpos + N dthetas
 
-    fig, axes = plt.subplots(1, 3, figsize=(16, 5.5))
+    avg_ratio = [a / ci for a, ci in zip(avg_solve, intervals)]
+    p95_ratio = [p / ci for p, ci in zip(p95_solve, intervals)]
+    max_ratio = [mx / ci for mx, ci in zip(max_solve, intervals)]
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5.5))
     add_figure_header(
         fig,
         "Scaling Analysis",
@@ -258,30 +285,30 @@ def plot_scaling_analysis(
 
     marker_colors = [link_color(n - 1) for n in n_links_list]
 
-    # ── Panel 1: Solve Time Scaling (log) ──
+    # ── Panel 1: Solve / CI Ratio ──
     ax = axes[0]
-    ax.semilogy(n_links_list, avg_solve, "o-", color=color("blue"), linewidth=2.5,
-                markersize=8, label="avg", zorder=4)
-    ax.semilogy(n_links_list, p95_solve, "s--", color=color("orange"), linewidth=2,
-                markersize=7, label="p95", zorder=4)
-    ax.semilogy(n_links_list, max_solve, "^:", color=color("red"), linewidth=1.5,
-                markersize=6, label="max", alpha=0.7, zorder=3)
+    ax.plot(n_links_list, avg_ratio, "o-", color=color("blue"), linewidth=2.5,
+            markersize=8, label="avg", zorder=4)
+    ax.plot(n_links_list, p95_ratio, "s--", color=color("orange"), linewidth=2,
+            markersize=7, label="p95", zorder=4)
+    ax.plot(n_links_list, max_ratio, "^:", color=color("red"), linewidth=1.5,
+            markersize=6, label="max", alpha=0.7, zorder=3)
     # Color the markers individually
     for i, n in enumerate(n_links_list):
-        for series, marker in [(avg_solve, "o"), (p95_solve, "s"), (max_solve, "^")]:
+        for series, marker in [(avg_ratio, "o"), (p95_ratio, "s"), (max_ratio, "^")]:
             ax.plot(n, series[i], marker, color=marker_colors[i], markersize=9, zorder=5,
                     markeredgecolor="white", markeredgewidth=1.2)
+    ax.axhline(1.0, color=color("critical"), linewidth=1.2, linestyle="--",
+               alpha=0.7, zorder=4, label="CI limit")
     ax.set_xlabel("number of links")
-    ax.set_ylabel("solve time [ms]")
-    ax.set_title("Solver Latency Scaling")
+    ax.set_ylabel("solve / CI ratio")
+    ax.set_title("Solve / CI Ratio  (< 1 = real-time safe)")
     ax.set_xticks(n_links_list)
     ax.legend(fontsize=9)
-    ax.yaxis.set_major_formatter(mticker.FuncFormatter(
-        lambda v, _: f"{v:.0f}" if v >= 1 else f"{v:.2f}"
-    ))
+    ax.yaxis.set_major_formatter(mticker.FuncFormatter(lambda v, _: f"{v:.0%}"))
     style_axis(ax, grid_axis="both")
 
-    # ── Panel 2: State Dimension & NLP Size ──
+    # ── Panel 2: Problem Size ──
     ax = axes[1]
     nlp_vars = []
     for m in metrics:
@@ -314,22 +341,6 @@ def plot_scaling_analysis(
     ax2.spines["left"].set_visible(False)
     ax2.spines["bottom"].set_visible(False)
     ax2.legend(fontsize=8, loc="upper left")
-
-    # ── Panel 3: Efficiency ──
-    ax = axes[2]
-    # Solve time per NLP variable — shows how well the solver scales
-    efficiency = [s / v * 1000 for s, v in zip(avg_solve, nlp_vars)]  # μs per variable
-    ax.bar(range(len(n_links_list)), efficiency, color=marker_colors, alpha=0.85, zorder=3)
-    for i, (v, n) in enumerate(zip(efficiency, n_links_list)):
-        label = f"{v:.1f}" if v >= 1 else f"{v:.2f}"
-        ax.text(i, v + max(efficiency) * 0.02, label, ha="center", va="bottom",
-                fontsize=8, color=color("muted"))
-    ax.set_xlabel("number of links")
-    ax.set_ylabel("avg solve / NLP variable [μs]")
-    ax.set_title("Solver Efficiency")
-    ax.set_xticks(range(len(n_links_list)))
-    ax.set_xticklabels([str(n) for n in n_links_list])
-    style_axis(ax)
 
     reserve_header_space(fig, layout="compact")
 

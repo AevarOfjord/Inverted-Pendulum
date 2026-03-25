@@ -2,72 +2,94 @@
 
 ## Executive Summary
 
-- Search space: 4 intervals × 8 horizons = 10 rows
-- Successful / converged / feasible rows: 10 / 6 / 0
+- Search space: 4 intervals × 7 horizons = 10 rows
+- Successful / converged / feasible rows: 10 / 9 / 9
 - Sweep mode: `deadline_enforced`
-- Recommendation mode: `no_viable_config`
+- Recommendation mode: `strict`
 - Balance thresholds: |theta| <= 0.050 rad, |dtheta| <= 0.250 rad/s, |cart| <= 0.100 m
 
 ## Recommendation Card
 
-- No viable config found: 4 never converged, 6 missed control deadlines.
+- Winner: 30 ms / H=30
+- Feasibility context: feasible
+- Control interval: 30 ms, Horizon: 30 (0.90 s)
+- Score: 0.162
+- Convergence time: 1.680 s
+- Avg / P95 / Max solve: 0.798 / 0.938 / 1.311 ms
+- Cart max displacement: 0.705 m
+- Max force: 80.0 N
 
 ## Why This Won
 
-- No row remained scoreable after feasibility filtering.
+- Ranked from 9 scoreable candidates after `strict` filtering.
+- It offers the best conservative tradeoff between convergence speed and P95 solve time.
 
 ## Landscape Insights
 
-- Best latency headroom row: 40 ms / H=60 with max solve time 52.374 ms.
-- Smallest cart displacement among converged rows: 20 ms / H=45 with cart max 0.883 m.
-- Feasible coverage is 0 of the explored grid; relaxed-feasible coverage is 0.
+- Best latency headroom row: 30 ms / H=40 with max solve time 1.222 ms.
+- Smallest cart displacement among converged rows: 30 ms / H=30 with cart max 0.705 m.
+- Feasible coverage is 0.900 of the explored grid; relaxed-feasible coverage is 0.900.
+
+## Top Alternatives
+
+| Rank | Candidate | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] |
+| ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 30 ms / H=30 | feasible | 0.162 | 1.680 | 0.798 | 0.938 | 1.311 | 0.705 | 80.0 |
+| 2 | 20 ms / H=45 | feasible | 0.188 | 1.660 | 1.137 | 1.325 | 1.606 | 0.753 | 80 |
+| 3 | 40 ms / H=25 | feasible | 0.262 | 1.840 | 0.676 | 0.730 | 35.109 | 0.985 | 44.6 |
+| 4 | 50 ms / H=25 | feasible | 0.387 | 2 | 1.030 | 1.112 | 1.372 | 0.930 | 37.8 |
+| 5 | 20 ms / H=55 | feasible | 0.438 | 1.780 | 1.348 | 1.457 | 1.885 | 0.931 | 38.1 |
+| 6 | 30 ms / H=40 | feasible | 0.594 | 2.040 | 1.038 | 1.107 | 1.222 | 1.006 | 36.8 |
+| 7 | 30 ms / H=60 | feasible | 0.762 | 2.400 | 1.564 | 1.768 | 2.130 | 0.748 | 49.8 |
+| 8 | 20 ms / H=65 | feasible | 0.781 | 2.040 | 1.685 | 1.914 | 2.437 | 0.939 | 55.6 |
 
 ## Failure / Exclusion Breakdown
 
 - `failed_run`: 0
-- `nonfinite_convergence`: 4
+- `nonfinite_convergence`: 1
 - `incomplete_hold`: 0
 - `track_limit_exceeded`: 0
-- `deadline_missed`: 6
-- `feasible`: 0
+- `deadline_missed`: 0
+- `feasible`: 9
 
 ## Best By Specialty
 
-- Smallest cart displacement: 20 ms / H=45 (0.883 m)
+- Fastest convergence: 20 ms / H=45 (1.660 s)
+- Lowest P95 solve time: 40 ms / H=25 (0.730 ms)
+- Smallest cart displacement: 30 ms / H=30 (0.705 m)
 
 ## Best Row By Control Interval
 
 | Interval [ms] | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 20 | 20 ms / H=45 | deadline_missed | - | 2.060 | 3.637 | 0.883 |
-| 30 | 30 ms / H=60 | deadline_missed | - | 2.310 | 4.846 | 1.019 |
-| 40 | 40 ms / H=35 | deadline_missed | - | 2.680 | 3.585 | 1.124 |
-| 50 | 50 ms / H=25 | nonfinite_convergence | - | - | 2.938 | 140.320 |
+| 20 | 20 ms / H=45 | feasible | 0.188 | 1.660 | 1.325 | 0.753 |
+| 30 | 30 ms / H=30 | feasible | 0.162 | 1.680 | 0.938 | 0.705 |
+| 40 | 40 ms / H=25 | feasible | 0.262 | 1.840 | 0.730 | 0.985 |
+| 50 | 50 ms / H=25 | feasible | 0.387 | 2 | 1.112 | 0.930 |
 
 ## Best Row By Horizon
 
 | Horizon | Best Available | Feasibility | Score | Conv. [s] | P95 Solve [ms] | Cart Max [m] |
 | ---: | --- | --- | ---: | ---: | ---: | ---: |
-| 5 | 40 ms / H=5 | nonfinite_convergence | - | - | 0.815 | 25.216 |
-| 25 | 50 ms / H=25 | nonfinite_convergence | - | - | 2.938 | 140.320 |
-| 35 | 40 ms / H=35 | deadline_missed | - | 2.680 | 3.585 | 1.124 |
-| 45 | 20 ms / H=45 | deadline_missed | - | 2.060 | 3.637 | 0.883 |
-| 55 | 20 ms / H=55 | deadline_missed | - | 2.360 | 4.095 | 1.193 |
-| 60 | 30 ms / H=60 | deadline_missed | - | 2.310 | 4.846 | 1.019 |
-| 65 | 30 ms / H=65 | deadline_missed | - | 2.880 | 4.900 | 1.200 |
-| 75 | 20 ms / H=75 | nonfinite_convergence | - | - | 11.897 | 430.299 |
+| 25 | 40 ms / H=25 | feasible | 0.262 | 1.840 | 0.730 | 0.985 |
+| 30 | 30 ms / H=30 | feasible | 0.162 | 1.680 | 0.938 | 0.705 |
+| 40 | 30 ms / H=40 | feasible | 0.594 | 2.040 | 1.107 | 1.006 |
+| 45 | 20 ms / H=45 | feasible | 0.188 | 1.660 | 1.325 | 0.753 |
+| 55 | 20 ms / H=55 | feasible | 0.438 | 1.780 | 1.457 | 0.931 |
+| 60 | 30 ms / H=60 | feasible | 0.762 | 2.400 | 1.768 | 0.748 |
+| 65 | 20 ms / H=65 | feasible | 0.781 | 2.040 | 1.914 | 0.939 |
 
 ## Full Results
 
 | Interval [ms] | Horizon | Horizon [s] | Status | Feasibility | Score | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Failure Category | Error |
 | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |
-| 20 | 45 | 0.90 | success | deadline_missed | - | 2.060 | 2.414 | 3.637 | 56.567 | 0.883 | 80 | none | - |
-| 20 | 55 | 1.10 | success | deadline_missed | - | 2.360 | 2.865 | 4.095 | 65.851 | 1.193 | 80 | none | - |
-| 20 | 75 | 1.50 | success | nonfinite_convergence | - | - | 6.186 | 11.897 | 74.696 | 430.299 | 80 | none | - |
-| 30 | 60 | 1.80 | success | deadline_missed | - | 2.310 | 3.498 | 4.846 | 72.214 | 1.019 | 78.4 | none | - |
-| 30 | 65 | 1.95 | success | deadline_missed | - | 2.880 | 3.471 | 4.900 | 55.883 | 1.200 | 79.4 | none | - |
-| 40 | 5 | 0.20 | success | nonfinite_convergence | - | - | 0.573 | 0.815 | 2.885 | 25.216 | 80 | none | - |
-| 40 | 25 | 1 | success | nonfinite_convergence | - | - | 2.651 | 4.639 | 10.011 | 418.239 | 80 | none | - |
-| 40 | 35 | 1.40 | success | deadline_missed | - | 2.680 | 2.853 | 3.585 | 78.318 | 1.124 | 80 | none | - |
-| 40 | 60 | 2.40 | success | deadline_missed | - | 3.400 | 4.295 | 5.635 | 52.374 | 1.123 | 74.6 | none | - |
-| 50 | 25 | 1.25 | success | nonfinite_convergence | - | - | 1.700 | 2.938 | 32.212 | 140.320 | 80 | none | - |
+| 20 | 45 | 0.90 | success | feasible | 0.188 | 1.660 | 1.137 | 1.325 | 1.606 | 0.753 | 80 | none | - |
+| 20 | 55 | 1.10 | success | feasible | 0.438 | 1.780 | 1.348 | 1.457 | 1.885 | 0.931 | 38.1 | none | - |
+| 20 | 65 | 1.30 | success | feasible | 0.781 | 2.040 | 1.685 | 1.914 | 2.437 | 0.939 | 55.6 | none | - |
+| 30 | 30 | 0.90 | success | feasible | 0.162 | 1.680 | 0.798 | 0.938 | 1.311 | 0.705 | 80.0 | none | - |
+| 30 | 40 | 1.20 | success | feasible | 0.594 | 2.040 | 1.038 | 1.107 | 1.222 | 1.006 | 36.8 | none | - |
+| 30 | 60 | 1.80 | success | feasible | 0.762 | 2.400 | 1.564 | 1.768 | 2.130 | 0.748 | 49.8 | none | - |
+| 30 | 65 | 1.95 | success | feasible | 0.925 | 2.700 | 1.807 | 2.093 | 6.873 | 1.051 | 39.7 | none | - |
+| 40 | 25 | 1 | success | feasible | 0.262 | 1.840 | 0.676 | 0.730 | 35.109 | 0.985 | 44.6 | none | - |
+| 50 | 25 | 1.25 | success | feasible | 0.387 | 2 | 1.030 | 1.112 | 1.372 | 0.930 | 37.8 | none | - |
+| 50 | 30 | 1.50 | success | nonfinite_convergence | - | - | 2.046 | 2.823 | 3.336 | 2.684 | 80 | none | - |

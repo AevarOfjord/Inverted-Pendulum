@@ -2,27 +2,31 @@
 
 ## What Real-Time Safe Means
 
-A run is real-time safe when:
+A run is real-time safe when every solve step completes within the control interval:
 
 ```text
 max_solve_ms < control_interval_ms
 ```
 
-The hardware-feasible sweep ranking uses worst-case solve time, not average solve time, because a single late solve is enough to miss a control deadline.
+The key metric is the **solve/CI ratio** — solver time as a fraction of the control interval. Ratios below 1.0 on every step mean zero missed deadlines. The sweep ranking uses worst-case (max) solve time as the hard gate because a single late solve is enough to miss a deadline.
 
-## Current Recommended Profiles
+## Real Time Feasible vs Non Real Time Feasible
 
-These are the current recommended sweep winners and whether they are deployable under the hardware-feasible deadline rule.
+The pipeline distinguishes two result modes:
 
-| Links | Winner | Mode | Interval [ms] | P95 Solve [ms] | Max Solve [ms] | Real-time safe? |
-| ---: | --- | --- | ---: | ---: | ---: | --- |
-| 1 | `100 ms`, `H=15` | `strict` | 100 | 0.853 | 7.311 | yes |
-| 2 | `50 ms`, `H=30` | `strict` | 50 | 2.020 | 7.647 | yes |
-| 3 | `50 ms`, `H=30` | `strict` | 50 | 3.325 | 7.105 | yes |
-| 4 | `50 ms`, `H=20` | `strict` | 50 | 23.108 | 33.506 | yes |
-| 5 | `60 ms`, `H=30` | `relaxed_max_solve` | 60 | 81.652 | 90.557 | yes |
-| 6 | `60 ms`, `H=40` | `relaxed_max_solve` | 60 | 1142.913 | 1456.867 | no |
-| 7 | `60 ms`, `H=35` | `relaxed_max_solve` | 60 | 1276.732 | 3333.462 | no |
+- **Real Time Feasible**: solver budget is capped by the control interval. Zero missed deadlines required.
+- **Non Real Time Feasible**: solver runs unconstrained. Shows best achievable control quality regardless of deadline.
+
+If the unconstrained run already satisfies the real-time deadline (zero missed deadlines, max solve time < CI), its artifacts are promoted to the Real Time Feasible result automatically.
+
+## Deployment Status By Link Count
+
+| Links | Solver | Status |
+| ---: | --- | --- |
+| 1–3 | SQP_RTI | Real-time safe. SQP_RTI P95 stays well under 4 ms against 50–100 ms deadlines. |
+| 4–5 | Full SQP | Real-time feasible when stable. Max solve can still spike during transients; zero missed deadlines is the gate. |
+| 6–7 | Full SQP | Not real-time safe. Solve times routinely exceed the deadline by orders of magnitude. Useful for comparing control quality only. |
+| 8 | Full SQP | Beyond current solver capacity. Included as an upper bound; does not produce useful swing-up trajectories. |
 
 ## Practical Reading
 
@@ -30,20 +34,20 @@ These are the current recommended sweep winners and whether they are deployable 
 
 These are the easy deployment cases:
 
-- SQP_RTI P95 solve stays under 4 ms against 50-100 ms deadlines
-- the sweep has many feasible rows (75, 68, 22)
-- the native runtime is a realistic hardware path
+- SQP_RTI P95 solve stays well under 4 ms against 50–100 ms deadlines
+- the sweep finds many feasible rows and the native runtime is a realistic hardware path
+- solve/CI ratios below 5% are typical
 
 ### 4 to 5 links
 
-4 and 5 links are only hardware-feasible when they stabilize, hold balance continuously for at least 2 seconds, and incur zero missed deadlines. P95 solve time can still be above the interval; it is diagnostic only, while the hard gate is zero deadline misses.
+4 and 5 links are hardware-feasible when they stabilize, hold balance continuously for at least 2 seconds, and incur zero missed deadlines. Max solve time can spike during transients; the hard feasibility gate is zero deadline misses across the full run, not the P95.
 
 ### 6 to 7 links
 
 The current winners converge reliably but are not hardware-ready:
 
-- P95 solve times exceed 1 second against a 60 ms deadline
-- useful for comparing controller quality and generating plots
+- solve times routinely exceed 1 second against a 60–80 ms deadline
+- useful for comparing controller quality and generating visualizations
 - not suitable for claiming real-time deployment readiness
 
 ## Runtime Paths
