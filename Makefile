@@ -4,6 +4,9 @@ VENV_PYTHON := ./.venv/bin/python
 PIP := $(VENV_PYTHON) -m pip
 BREW := $(shell if [ -x /opt/homebrew/bin/brew ]; then printf '%s' /opt/homebrew/bin/brew; else command -v brew 2>/dev/null; fi)
 LIBOMP_PREFIX := $(shell if [ -n "$(BREW)" ]; then $(BREW) --prefix libomp 2>/dev/null; fi)
+TERA_RENDERER_VERSION := 0.0.34
+UNAME_S := $(shell uname -s)
+BUILD_JOBS ?= 4
 LINK_COUNTS := 1 2 3 4 5 6 7 8
 TEST_CONTROL_INTERVAL_START_MS := 10
 TEST_CONTROL_INTERVAL_STOP_MS := 100
@@ -53,8 +56,8 @@ CMAKE_CACHE_RESET = \
 		fi; \
 	fi
 
-.PHONY: install venv-shell install-tera-renderer build-acados build-acados-openmp build-acados-no-openmp \
-	build-native prepare-runtime-all \
+.PHONY: install check-install-prereqs venv-shell install-tera-renderer build-acados build-acados-openmp build-acados-no-openmp \
+	build-native build-native-fresh prepare-runtime-all \
 	run-all sweep-all cmaes-all full-all results-all update-all restore-all \
 	purge-all compare-all update-docs benchmark-native postprocess-native cross-plots \
 	clean distclean help \
@@ -62,15 +65,27 @@ CMAKE_CACHE_RESET = \
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 
+check-install-prereqs:
+	@command -v python3 >/dev/null 2>&1 || { printf "Missing required tool: python3\n"; exit 1; }
+	@command -v git >/dev/null 2>&1 || { printf "Missing required tool: git\n"; exit 1; }
+	@command -v cmake >/dev/null 2>&1 || { printf "Missing required tool: cmake\n"; exit 1; }
+	@command -v curl >/dev/null 2>&1 || { printf "Missing required tool: curl\n"; exit 1; }
+	@command -v make >/dev/null 2>&1 || { printf "Missing required tool: make\n"; exit 1; }
+	@command -v cc >/dev/null 2>&1 || command -v clang >/dev/null 2>&1 || command -v gcc >/dev/null 2>&1 || { \
+		printf "Missing required C compiler (cc/clang/gcc).\n"; exit 1; }
+
 install:
-	@if [ ! -d "acados/interfaces" ]; then git submodule update --init --recursive; fi
+	@$(MAKE) check-install-prereqs
+	@if [ ! -d "acados/interfaces/acados_template" ]; then git submodule update --init --recursive; fi
 	@if [ ! -x $(VENV_PYTHON) ]; then python3 -m venv .venv; fi
+	@$(PIP) install --upgrade pip setuptools wheel
 	@$(PIP) install -r requirements.txt
 	@$(PIP) install -e acados/interfaces/acados_template/
 	@$(MAKE) install-tera-renderer
 	@$(MAKE) build-acados
 	@printf "\nVirtualenv created at .venv\n"
 	@printf "Current shell was not modified. Run 'source .venv/bin/activate' or 'make venv-shell'.\n"
+	@printf "Next steps: 'make run-1' to simulate or 'make build-native' to build the C++ runtime.\n"
 
 venv-shell:
 	@if [ ! -x $(VENV_PYTHON) ]; then printf "Missing .venv. Run 'make install' first.\n"; exit 1; fi
@@ -78,27 +93,29 @@ venv-shell:
 
 install-tera-renderer:
 	@mkdir -p acados/bin
-	@if [ ! -x acados/bin/t_renderer ]; then \
-		TERA_VERSION=0.0.34; \
+	@if [ ! -x acados/bin/t_renderer ] || ! file acados/bin/t_renderer | grep -Eq 'Mach-O|ELF'; then \
 		case "$$(uname -s)" in \
 			Darwin) TERA_PLATFORM=osx ;; \
 			Linux)  TERA_PLATFORM=linux ;; \
 			*)      printf "Unsupported platform for t_renderer auto-install.\n"; exit 1 ;; \
 		esac; \
-		printf "Downloading t_renderer v$$TERA_VERSION for $$TERA_PLATFORM...\n"; \
-		curl -fsSL "https://github.com/acados/tera_renderer/releases/download/v$$TERA_VERSION/t_renderer-v$$TERA_VERSION-$$TERA_PLATFORM" \
+		printf "Downloading t_renderer v$(TERA_RENDERER_VERSION) for $$TERA_PLATFORM...\n"; \
+		curl -fsSL "https://github.com/acados/tera_renderer/releases/download/v$(TERA_RENDERER_VERSION)/t_renderer-v$(TERA_RENDERER_VERSION)-$$TERA_PLATFORM" \
 			-o acados/bin/t_renderer; \
 		chmod +x acados/bin/t_renderer; \
+		file acados/bin/t_renderer | grep -Eq 'Mach-O|ELF' || { \
+			printf "Downloaded t_renderer failed validation.\n"; exit 1; }; \
 		printf "t_renderer installed at acados/bin/t_renderer\n"; \
 	else \
 		printf "t_renderer already installed, skipping.\n"; \
 	fi
 
 build-acados:
-	@if [ "$(shell uname -s)" = "Darwin" ] && { [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; }; then \
+	@if [ "$(UNAME_S)" = "Darwin" ] && { [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; }; then \
 		printf "libomp not found; building acados without OpenMP.\n"; \
 		$(MAKE) build-acados-no-openmp; \
 	else \
+		printf "Building acados with OpenMP support.\n"; \
 		$(MAKE) build-acados-openmp; \
 	fi
 
@@ -108,6 +125,7 @@ build-acados-openmp:
 		exit 1; \
 	fi
 	$(call CMAKE_CACHE_RESET,acados/build,acados)
+	@printf "Configuring acados OpenMP build...\n"
 	@cmake -S acados -B acados/build \
 		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DACADOS_WITH_QPOASES=ON \
@@ -120,29 +138,40 @@ build-acados-openmp:
 		-DOpenMP_omp_LIBRARY="$(LIBOMP_PREFIX)/lib/libomp.dylib" \
 		-DOpenMP_C_INCLUDE_DIR="$(LIBOMP_PREFIX)/include" \
 		-DOpenMP_CXX_INCLUDE_DIR="$(LIBOMP_PREFIX)/include"
-	@cmake --build acados/build -j4
+	@printf "Building acados with $(BUILD_JOBS) job(s)...\n"
+	@cmake --build acados/build -j$(BUILD_JOBS)
+	@printf "Installing acados...\n"
 	@cmake --install acados/build
 
 build-acados-no-openmp:
 	$(call CMAKE_CACHE_RESET,acados/build,acados)
+	@printf "Configuring acados build without OpenMP...\n"
 	@cmake -S acados -B acados/build \
 		-DACADOS_WITH_QPOASES=ON \
 		-DACADOS_WITH_OPENMP=OFF \
 		-DBUILD_SHARED_LIBS=ON
-	@cmake --build acados/build -j4
+	@printf "Building acados with $(BUILD_JOBS) job(s)...\n"
+	@cmake --build acados/build -j$(BUILD_JOBS)
+	@printf "Installing acados...\n"
 	@cmake --install acados/build
 
 # ── Build ────────────────────────────────────────────────────────────────────
 
 prepare-runtime-all:
 	@for n in $(LINK_COUNTS); do \
+		printf "Preparing runtime for %s-link...\n" "$$n"; \
 		$(PYTHON) main.py --prepare-runtime --links $$n; \
 	done
 
-build-native: prepare-runtime-all
+build-native:
 	$(call CMAKE_CACHE_RESET,cpp_runtime/build,cpp_runtime)
+	@printf "Configuring native runtime build...\n"
 	@cmake -S cpp_runtime -B cpp_runtime/build
-	@cmake --build cpp_runtime/build -j4
+	@printf "Building native runtime with $(BUILD_JOBS) job(s)...\n"
+	@cmake --build cpp_runtime/build -j$(BUILD_JOBS)
+
+build-native-fresh: prepare-runtime-all
+	@$(MAKE) build-native
 
 # ── Update defaults ────────────────────────────────────────────────────────────
 

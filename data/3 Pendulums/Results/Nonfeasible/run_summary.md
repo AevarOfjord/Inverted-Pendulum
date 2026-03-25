@@ -17,9 +17,9 @@
 
 ## Runtime
 
-- Avg / P95 / Max solve: 0.729 / 1.043 / 4.993 ms
-- Solve-time std: 0.529 ms
-- Deadline margin at worst step: 95.007 ms
+- Avg / P95 / Max solve: 0.983 / 0.966 / 44.527 ms
+- Solve-time std: 4.039 ms
+- Deadline margin at worst step: 55.473 ms
 - Missed deadlines: 0
 - Retry count: 0
 
