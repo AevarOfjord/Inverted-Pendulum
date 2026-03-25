@@ -1,14 +1,12 @@
 # MPC Solver Design
 
-## Overview
+The controller uses acados to solve a nonlinear MPC problem at every control step. The solver profile changes with link count because the numerical difficulty changes sharply once the chain becomes longer and more strongly coupled.
 
-The controller uses acados to solve a nonlinear MPC problem at every control step. The solver profile depends on link count because the higher-link swing-up problems are much harder numerically than the 1 to 3 link cases.
-
-## Two Active Profiles
+## Active Solver Profiles
 
 ### SQP_RTI for 1 to 3 links
 
-This is the fast profile.
+This is the low-latency profile used for the easiest systems.
 
 | Parameter | Value |
 | --- | --- |
@@ -20,11 +18,11 @@ This is the fast profile.
 | `qp_solver_cond_N` | `10` |
 | `tol_stat = tol_eq = tol_ineq = tol_comp` | `1e-4` |
 
-This profile is what makes the 1 to 3 link cases comfortably real-time-safe in the current sweep.
+This profile is what makes the 1 to 3 link cases comfortably real-time safe in simulation.
 
-### Full SQP for 4 to 7 links
+### Full SQP for 4 to 8 links
 
-This is the robustness-first profile.
+This is the robustness-first profile used once RTI is no longer reliable enough during swing-up.
 
 Shared settings:
 
@@ -46,8 +44,9 @@ Scaled settings:
 | 5 | 6 | `5e-4` | 500 |
 | 6 | 8 | `1e-3` | 600 |
 | 7 | 8 | `1e-3` | 600 |
+| 8 | 8 | `1e-3` | 600 |
 
-The tolerance values above are shared across:
+The tolerance value above is shared across:
 
 - `tol_stat`
 - `tol_eq`
@@ -56,7 +55,7 @@ The tolerance values above are shared across:
 
 ## Shared OCP Settings
 
-Both profiles use:
+Both solver families use:
 
 | Parameter | Value |
 | --- | --- |
@@ -68,37 +67,31 @@ Both profiles use:
 
 ## Why The Split Starts At 4 Links
 
-The main reason is not just state dimension. It is the combination of:
+The main issue is not just state dimension. It is the combination of:
 
-- denser nonlinear coupling across links
+- denser nonlinear coupling across the links
 - harder swing-up transients
 - more fragile warm-start behavior
-- more frequent HPIPM `MINSTEP` style failures under the RTI profile
+- more frequent HPIPM failure modes under a single RTI step
 
-For 1 to 3 links, one RTI step is usually enough to produce a good control action. For 4 to 7 links, the solver needs line search, more iterations, and stronger regularization to remain usable during swing-up.
+For 1 to 3 links, one RTI step is often enough. For 4 and above, the solver needs line search, more iterations, and stronger regularization to remain usable.
 
-## Effect On Current Winners
+## Launch Interpretation
 
-| Links | Solver | Winner | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] |
-| ---: | --- | --- | ---: | ---: | ---: |
-| 1 | SQP_RTI | `100 ms`, `H=15` | 0.494 | 0.853 | 7.311 |
-| 2 | SQP_RTI | `50 ms`, `H=30` | 1.158 | 2.020 | 7.647 |
-| 3 | SQP_RTI | `50 ms`, `H=30` | 1.885 | 3.325 | 7.105 |
-| 4 | SQP | `50 ms`, `H=20` | 6.505 | 23.108 | 33.506 |
-| 5 | SQP | `60 ms`, `H=30` | 54.488 | 81.652 | 90.557 |
-| 6 | SQP | `60 ms`, `H=40` | 580.139 | 1142.913 | 1456.867 |
-| 7 | SQP | `60 ms`, `H=35` | 577.823 | 1276.732 | 3333.462 |
+- `1..3` links are the cleanest demonstration of low-latency real-time-safe simulation.
+- `4..5` links are where the full-SQP profile can still produce feasible winners, but the solver budget becomes a meaningful constraint.
+- `6..8` links should be described as research-grade or quality-only unless a specific enforced-deadline result proves otherwise.
 
-The jump from 5 to 6 links is dramatic — solve times go from tens of milliseconds to over a second. All 7 link counts converge, but 6-7 links massively exceed their control interval deadlines.
+For the live winner tables and timing numbers, see [docs/sweep_results.md](sweep_results.md) instead of freezing exact values here.
 
 ## Cache Behavior
 
 The compiled solver cache signature is defined in `template_mpc.py` by `_solver_signature()`.
 
-If you change solver options that affect the generated acados export, bump the cache version there so stale compiled artifacts are invalidated cleanly.
+If you change solver options that affect the generated acados export, the cache signature must change as well so stale compiled artifacts are invalidated cleanly.
 
 ## Related Docs
 
-- [Sweep methodology](sweep_methodology.md)
 - [Current sweep results](sweep_results.md)
-- [Hardware deployment](hardware_deployment.md)
+- [Sweep methodology](sweep_methodology.md)
+- [Hardware deployment notes](hardware_deployment.md)

@@ -1,8 +1,6 @@
 # Full Pipeline Guide
 
-## Purpose
-
-`make full-N` is the end-to-end tuning pipeline for one pendulum size.
+`make full-N` is the maintained end-to-end tuning workflow for one link count.
 
 Examples:
 
@@ -13,175 +11,127 @@ make full-4
 
 It answers three questions in sequence:
 
-1. Which timing pair looks best with the current weights?
-2. Which weights look best at that timing?
-3. After tuning the weights, is the best timing still the same?
+1. what timing pair looks best with the current profile?
+2. what weights look best at that timing?
+3. after retuning the weights, is the original timing still the best choice?
 
-The pipeline now keeps both sweep passes and resolves them with a final showdown instead of blindly trusting the second sweep.
+## Canonical Timeline
 
-## High-Level Timeline
+The current Makefile flow is:
+
+```text
+purge
+  -> pre-sweep
+  -> cmaes
+  -> post-sweep
+  -> showdown
+  -> results
+  -> update
+```
+
+## Stage By Stage
 
 | Step | What happens | Main output |
 | --- | --- | --- |
-| 1 | Purge old generated data for that link count | clean slate |
-| 2 | Save the current profile as the `PreSweep` snapshot | `Tuning/Sweep/PreSweep/profile_snapshot.json` |
-| 3 | Run the first sweep using the current profile | `Tuning/Sweep/PreSweep/...` |
-| 4 | Analyze the first sweep and pick its best winner with feasible-first priority | pass-1 timing winner |
-| 5 | Write that pass-1 winner's `t_step` and `n_horizon` into `profiles.json` | updated profile timing |
+| 1 | Delete prior generated data for that link count | clean working area |
+| 2 | Snapshot the current profile into `PreSweep` | `Tuning/Sweep/PreSweep/profile_snapshot.json` |
+| 3 | Run the first timing sweep from the current profile | `Tuning/Sweep/PreSweep/...` |
+| 4 | Analyze the first sweep and pick its best timing winner with feasible-first logic | pass-1 timing candidate |
+| 5 | Apply that timing to `configs/profiles.json` | updated timing in profile |
 | 6 | Run CMA-ES at that timing to tune weights | `Tuning/CMA-ES/...` |
-| 7 | Save the post-CMA-ES profile as the `PostSweep` snapshot | `Tuning/Sweep/PostSweep/profile_snapshot.json` |
-| 8 | Run the second sweep using the tuned weights | `Tuning/Sweep/PostSweep/...` |
+| 7 | Snapshot the tuned profile into `PostSweep` | `Tuning/Sweep/PostSweep/profile_snapshot.json` |
+| 8 | Run the second timing sweep using the tuned weights | `Tuning/Sweep/PostSweep/...` |
 | 9 | Analyze the second sweep | pass-2 timing candidates |
-| 10 | Rerun the top feasible candidates from both passes and rank them | best feasible showdown winner |
-| 11 | Rerun the top nonfeasible candidates from both passes and rank them | best nonfeasible showdown winner |
-| 12 | Pick the final winner with feasible-first priority | final selected setup |
-| 13 | Restore the winning pass snapshot, apply the winning timing, and publish final results | `Results/...` |
+| 10 | Rerun the top feasible candidates from both passes | feasible showdown winner |
+| 11 | Rerun the top nonfeasible candidates from both passes | nonfeasible showdown winner |
+| 12 | Choose the final winner with feasible-first policy | final selected setup |
+| 13 | Restore the winning snapshot, apply the winning timing, and publish canonical results | `Results/...` |
+| 14 | Refresh docs tables and cross-system plots | updated launch docs |
 
-## The Two Sweep Passes
+## PreSweep And PostSweep
+
+The pipeline preserves both timing-search passes instead of letting the second one overwrite the first.
 
 ### PreSweep
 
-`PreSweep` is the timing search before CMA-ES.
+`PreSweep` is the timing search before CMA-ES. It answers:
 
-It uses the profile values that existed before weight tuning. This pass is used to find a good starting `t_step` and `n_horizon` for CMA-ES.
+- what timing pair looks best using the current profile?
+- which timing pair should CMA-ES tune against?
 
-Outputs go under:
+Outputs are written under:
 
 - `data/<N> Pendulum(s)/Tuning/Sweep/PreSweep/Feasible`
 - `data/<N> Pendulum(s)/Tuning/Sweep/PreSweep/Nonfeasible`
-- `data/<N> Pendulum(s)/Tuning/Sweep/PreSweep/profile_snapshot.json`
 
 ### PostSweep
 
-`PostSweep` is the timing search after CMA-ES.
+`PostSweep` is the timing search after CMA-ES. It answers:
 
-It uses the tuned weights written by CMA-ES and checks whether the best timing changed once the controller got better.
+- did the tuned weights change the best timing pair?
+- did feasible and nonfeasible rankings change after weight tuning?
 
-Outputs go under:
+Outputs are written under:
 
 - `data/<N> Pendulum(s)/Tuning/Sweep/PostSweep/Feasible`
 - `data/<N> Pendulum(s)/Tuning/Sweep/PostSweep/Nonfeasible`
-- `data/<N> Pendulum(s)/Tuning/Sweep/PostSweep/profile_snapshot.json`
 
-## What Gets Saved in Each Snapshot
+## Showdown
 
-Each pass writes a `profile_snapshot.json` file.
+The pipeline does not blindly trust `PostSweep`. It runs a final showdown stage:
 
-That snapshot contains the full link-specific profile entry from `configs/profiles.json`, not just the winning timing pair. In practice this means the snapshot preserves:
+1. take the highest-ranked candidates from `PreSweep`
+2. take the highest-ranked candidates from `PostSweep`
+3. rerun them using the snapshot that originally produced them
+4. score them with the normal sweep ranking logic
+5. keep the single best feasible candidate and the single best nonfeasible candidate
 
-- tuned or baseline weights
-- solver settings
-- integrator settings
-- timing settings
-
-This matters because showdown reruns must reproduce the full settings bundle that created each sweep pass.
-
-## Showdown Logic
-
-After `PostSweep` is analyzed, the pipeline does not immediately trust pass 2. Instead it runs a final comparison stage.
-
-### Feasible Showdown
-
-The pipeline:
-
-1. loads the top 5 ranked feasible rows from `PreSweep`
-2. loads the top 5 ranked feasible rows from `PostSweep`
-3. reruns those candidates using the pass snapshot they came from
-4. scores them with the normal sweep scoring function
-5. keeps the single best feasible winner
-
-### Nonfeasible Showdown
-
-The pipeline then does the same for nonfeasible rows:
-
-1. top 5 from `PreSweep/Nonfeasible`
-2. top 5 from `PostSweep/Nonfeasible`
-3. rerun with pass-specific snapshots
-4. score with the normal sweep scoring function
-5. keep the single best nonfeasible winner
-
-These reruns are lightweight. They are meant to compare candidates cleanly, not to generate all final plots and animations.
+This avoids losing a strong first-pass setup just because a second pass happened later in the pipeline.
 
 ## Final Winner Policy
 
-The final selection rule is intentionally simple:
+The public winner policy is intentionally simple:
 
-1. If a feasible showdown winner exists, it becomes the final winner.
-2. Only if no feasible showdown winner exists is the nonfeasible showdown winner used.
+1. if a `Real Time Feasible` showdown winner exists, it becomes the final published winner
+2. only if no feasible showdown winner exists does the `Non Real Time Feasible` showdown winner become the fallback
 
-This means a better-scoring nonfeasible result does not override an available feasible result.
+That means a lower-scoring unconstrained result does **not** replace an available feasible winner unless it is also deadline-safe and wins under the feasible ranking path.
 
-### Example
+## What Gets Restored
 
-If:
+When the final winner is chosen, the pipeline restores the full `profile_snapshot.json` from the pass that produced the winner, then overwrites `n_horizon` and `t_step` with the winning row's timing pair.
 
-- the best feasible candidate comes from `PreSweep`
-- the best nonfeasible candidate comes from `PostSweep`
-- the nonfeasible score is numerically lower
-
-the pipeline still keeps the feasible `PreSweep` winner as the final applied setup.
-
-## What Gets Restored at the End
-
-Once the final winner is chosen, the pipeline:
-
-1. restores the full profile snapshot from the pass that produced the winner
-2. overwrites `n_horizon` and `t_step` with the winning row's timing
-3. regenerates runtime assets
-4. runs the final canonical result generation
-
-This ensures the final profile is not a mix of settings from two different passes.
+This matters because the final published controller is meant to be one coherent settings bundle, not a hybrid assembled from two different sweep passes.
 
 ## Canonical Outputs
 
-During `full-*`, several intermediate directories are created, but the final canonical outputs remain:
+The final published outputs are:
 
 - `data/<N> Pendulum(s)/Results/Feasible`
 - `data/<N> Pendulum(s)/Results/Nonfeasible`
 
-The canonical sweep directories are also republished from the showdown-winning pass so that existing docs and downstream tooling still read the expected locations:
+The public sweep directories are also republished from the winning pass:
 
 - `data/<N> Pendulum(s)/Tuning/Sweep/Feasible`
 - `data/<N> Pendulum(s)/Tuning/Sweep/Nonfeasible`
 
-There is also a showdown area used for the best rerun candidates:
+Showdown reruns live under:
 
-- `data/<N> Pendulum(s)/Tuning/Sweep/Showdown/...`
-
-## Why This Pipeline Exists
-
-The old mental model was:
-
-1. sweep
-2. CMA-ES
-3. sweep again
-4. trust the second sweep
-
-The current pipeline is more careful:
-
-1. preserve both sweep passes
-2. compare the best candidates from both passes directly
-3. keep feasible-first behavior
-4. restore the exact settings bundle that produced the final winner
-
-This avoids losing a stronger first-pass setup just because the second sweep happened later in the pipeline.
+- `data/<N> Pendulum(s)/Tuning/Sweep/Showdown`
 
 ## Related Commands
 
 | Command | Purpose |
 | --- | --- |
-| `make sweep-N` | run only the timing sweep and analysis |
-| `make cmaes-N` | run only CMA-ES and apply the saved CMA-ES winner |
-| `make full-N` | run the full pass-aware tuning pipeline |
-| `make refine-N` | run `make full-N` twice back-to-back |
+| `make sweep-N` | run only the timing sweep, analysis, and serial revalidation |
+| `make cmaes-N` | run only CMA-ES and apply the saved winner to `profiles.json` |
+| `make results-N` | regenerate plots, GIFs, and sweep reports from existing artifacts |
+| `make compare-N` | compare the current tuned profile against restored defaults |
+| `make full-N` | run the canonical end-to-end tuning pipeline |
 
 ## Recommended Reading Order
 
-For a new user, the easiest order is:
-
-1. this file
-2. `tuning.md`
-3. `docs/sweep_methodology.md`
-4. `docs/cost_function.md`
-
-That order explains the pipeline first, then the sweep scoring details, then the objective design.
+1. [docs/launch_overview.md](launch_overview.md)
+2. this file
+3. [docs/sweep_methodology.md](sweep_methodology.md)
+4. [docs/hardware_deployment.md](hardware_deployment.md)

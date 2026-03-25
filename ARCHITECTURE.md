@@ -1,188 +1,163 @@
 # Architecture
 
-This document describes how the codebase is structured, how a simulation run flows through the system, and why the key design decisions were made.
+This document describes the maintained execution paths, the ownership of the main modules, and the current artifact layout used by the launch-ready workflow.
 
 ## Layers
 
-The project has two execution layers:
+The repo has two execution layers that share the same generated acados artifacts:
 
+```text
+┌────────────────────────────────────────────────────────────┐
+│ Python orchestration                                      │
+│ main.py -> simulation.py / sweep.py                       │
+│ template_model.py -> symbolic CasADi dynamics             │
+│ template_mpc.py   -> acados OCP construction and cache    │
+│ template_simulator.py -> 1 kHz plant simulator            │
+└───────────────────────────────┬────────────────────────────┘
+                                │ generates and loads
+                                ▼
+┌────────────────────────────────────────────────────────────┐
+│ Native runtime                                            │
+│ cpp_runtime/src/pendulum_runtime.cpp                      │
+│ Loads generated solver/simulator libraries directly       │
+│ Runs the same closed-loop logic without Python loop cost  │
+└────────────────────────────────────────────────────────────┘
 ```
-┌──────────────────────────────────────────────────────┐
-│  Python layer                                        │
-│  main.py → simulation.py / sweep.py                  │
-│  template_model.py → CasADi symbolic dynamics        │
-│  template_mpc.py   → acados OCP solver               │
-│  template_simulator.py → acados IRK plant sim        │
-└───────────────────┬──────────────────────────────────┘
-                    │ generates shared libraries
-                    ▼
-┌──────────────────────────────────────────────────────┐
-│  C++ layer                                           │
-│  cpp_runtime/src/pendulum_runtime.cpp                │
-│  Loads solver + sim .so/.dylib directly              │
-│  Zero Python overhead, timing-accurate               │
-└──────────────────────────────────────────────────────┘
-```
-
-Both layers share the same acados-generated solver artifacts in `c_generated_code/`.
 
 ## Module Responsibilities
 
 | File | Role |
 | --- | --- |
-| `main.py` | CLI entry point — thin dispatch layer, no business logic |
-| `simulation.py` | One closed-loop run: warm-start, step plant, log, postprocess |
-| `sweep.py` | 2D control-interval × horizon parameter sweep + analysis |
-| `template_model.py` | Symbolic N-link Lagrangian dynamics via CasADi; per-link defaults |
-| `template_mpc.py` | acados OCP solver construction; solver profile selection and cache |
-| `template_simulator.py` | 1 kHz physics simulator (acados IRK with CasADi fallback) |
-| `scoring.py` | Sweep ranking: strict → relaxed_max_solve → relaxed_max_solve_and_track |
-| `params_schema.py` | Typed `SimulationConfig` / `SimulationParams` dataclasses |
-| `constants.py` | Physics constants, convergence thresholds, track limits |
-| `metrics.py` | Timing, trajectory, convergence, and force metrics |
-| `io_csv.py` | CSV read/write for time-series and sweep summaries |
-| `defaults_updater.py` | Patches `template_model.py` defaults when a sweep winner changes |
-| `runtime_env.py` | acados path setup; called before any acados import |
-| `utils.py` | Shared small helpers |
-| `scripts/update_readme.py` | Regenerates winners tables in README and docs/sweep_results.md |
-| `visualization/` | Plots, GIF layouts, sweep heatmaps, and markdown report generation |
+| `main.py` | CLI entry point and workflow dispatch |
+| `simulation.py` | one closed-loop run plus canonical result publication |
+| `sweep.py` | timing sweep execution, analysis, revalidation, showdown, compare flows |
+| `template_model.py` | symbolic N-link dynamics and per-link default parameters |
+| `template_mpc.py` | acados solver construction, cache signature, runtime overrides |
+| `template_simulator.py` | 1 kHz plant simulator used by Python-side execution |
+| `scoring.py` | feasibility gating and ranking for sweep rows |
+| `metrics.py` | convergence, timing, and trajectory summary metrics |
+| `defaults_updater.py` | writes selected timing and weight settings into `configs/profiles.json` |
+| `scripts/update_readme.py` | refreshes the winners and coverage tables in maintained docs |
+| `cpp_runtime/` | native runtime that reuses generated solver artifacts |
 
-## Data Flow: Single Run
+## Execution Flows
 
-```
-CLI: make run3
-  └─ main.py --run-best-from-sweep
-       └─ sweep.py: run_best_from_sweep()
-            └─ reads data/tests/3 Pendulums/control_interval_sweep_summary.csv
-                 └─ scoring.py: compute_control_interval_score() → winner row
-                      └─ simulation.py: execute_closed_loop()
-                           ├─ template_model.py: build symbolic model
-                           ├─ template_mpc.py: build + cache acados OCP solver
-                           ├─ template_simulator.py: build 1 kHz physics sim
-                           └─ control loop (MPC step → physics substeps → log)
-                                └─ visualization/: save GIF, PNGs, JSON, CSV, MD
-```
-
-## Data Flow: Sweep
-
-```
-CLI: make test3
-  └─ main.py --sweep-control-intervals
-       └─ sweep.py: sweep_control_intervals()
-            ├─ builds 150-cell grid (10 intervals × 15 horizons)
-            ├─ for 4-7 links: 300 cells (dual-mode: deadline-enforced + unbounded)
-            ├─ runs cells in parallel via ProcessPoolExecutor
-            │    └─ each cell → execute_closed_loop() → per-cell time_series.csv
-            └─ writes control_interval_sweep_summary.csv
-
-CLI: make results3
-  └─ main.py --analyze-sweep-results
-       └─ sweep.py: analyze_control_interval_sweep()
-            ├─ scoring.py: compute_control_interval_score()
-            ├─ visualization/sweep_plots.py: landscape, tradeoffs, top3 metrics, top3 GIF
-            └─ visualization/reports.py: markdown summary
-```
-
-## Physics Simulation: Decoupled 1 kHz Tick
-
-The plant simulator runs at **1 kHz (1 ms physics timestep)**, completely independent of the MPC control interval. Between MPC solves the last commanded force is held constant (zero-order hold).
-
-This decoupling matters: a 50 ms control interval means 50 physics substeps per MPC step. The controller only sees the state at the end of those 50 steps, but the dynamics are physically accurate throughout.
-
-`PHYSICS_DT_S = 0.001` in `constants.py` controls the tick rate. Both the Python simulator (`template_simulator.py`) and the C++ runtime (`cpp_runtime/src/pendulum_runtime.cpp`) implement the identical substep loop.
-
-## MPC Solver Architecture
-
-The solver is built by `template_mpc.py` using acados. Two profiles are active:
-
-**SQP_RTI (1-3 links)** — single-iteration real-time:
-
-- `nlp_solver_type = SQP_RTI`, one iteration per step
-- Solves in < 2 ms, well within 50-100 ms control intervals
-- Safe for hardware deployment
-
-**Full SQP (4-7 links)** — robustness-first:
-
-- `nlp_solver_type = SQP` with `MERIT_BACKTRACKING` line search
-- Iteration count, tolerances, and QP budget scale with link count
-- Needed because 4-7 link swing-up creates harder nonlinear transients
-
-Both profiles share `PARTIAL_CONDENSING_HPIPM` as the QP solver, `NONLINEAR_LS` cost, `GAUSS_NEWTON` Hessian approximation, and `IRK` integration.
-
-The solver cache signature is computed in `template_mpc.py: _solver_signature()`. Changing solver options requires bumping the cache version to invalidate stale compiled artifacts.
-
-See [docs/solver_design.md](docs/solver_design.md) for parameter tables and rationale.
-
-## Sweep Scoring
-
-`scoring.py: compute_control_interval_score()` applies three feasibility stages in order:
-
-1. **`strict`** — keep rows where `status == success`, convergence is finite, cart stays within ±1.0 m, and `max_solve_ms < control_interval_ms`
-2. **`relaxed_max_solve`** — drop the deadline filter; used for 5-6 links
-3. **`relaxed_max_solve_and_track`** — also drop the track filter; used for 7 links
-
-The final score within the feasible subset is:
+### `make run-3`
 
 ```text
-score = 0.7 × percentile_rank(convergence_time_s)
-      + 0.3 × percentile_rank(p95_deadline_ratio)
+Makefile
+  -> main.py --links 3 --prepare-runtime
+  -> main.py --links 3 --run-all-modes
+       -> simulation.py executes Non Real Time Feasible
+       -> simulation.py executes Real Time Feasible
+       -> sweep.py ranks the two results if both are scoreable
+       -> canonical artifacts published under data/3 Pendulums/Results/
 ```
 
-`p95_deadline_ratio = p95_solve_ms / control_interval_ms` — normalizes solver
-speed by the available budget so short and long control intervals are judged
-fairly. Both terms use average-rank percentile normalization (immune to
-outliers). Lower score is better.
+`run-N` is the safest high-level command for one link count because it regenerates runtime assets from the current profile before simulation.
 
-## C++ Runtime
+### `make sweep-3`
 
-`cpp_runtime/src/pendulum_runtime.cpp` provides a timing-accurate closed-loop path:
+```text
+Makefile
+  -> main.py --links 3 --sweep-control-intervals ...
+       -> sweep.py runs the timing grid in parallel
+       -> raw results written under data/3 Pendulums/Tuning/Sweep/
+  -> main.py --links 3 --analyze-sweep-results
+       -> scoring.py applies feasibility gates and ranking
+       -> top candidates rerun serially for cleaner timing data
+       -> reports, plots, and recommendation rows are regenerated
+```
 
-- Loads the acados solver and simulator shared libraries directly
-- Uses `#ifdef HAS_PENDULUM_NLINK` conditional compilation so one binary supports all 7 link counts
-- Implements the identical 1 kHz physics substep loop as the Python simulator
-- Writes `time_series.csv` in the same format as the Python path, so the same postprocessing pipeline works on both outputs
+### `make full-3`
 
-Build with `make build-native`. Run with `make run-native3`.
+```text
+purge
+  -> PreSweep snapshot and sweep
+  -> CMA-ES on the selected timing pair
+  -> PostSweep snapshot and sweep
+  -> showdown between top candidates from both passes
+  -> final results publication
+  -> make update
+```
 
-## Config and Profiles
+`full-N` is the maintained end-to-end tuning pipeline and the canonical path for producing new public results.
+
+### `make compare-3`
+
+```text
+snapshot current profiles.json
+  -> sweep current tuned profile into Compare/Updated
+  -> restore code defaults for the selected link count
+  -> sweep defaults into Compare/Restore
+  -> generate comparison report
+  -> restore the original profiles.json snapshot
+```
+
+The compare flow is intentionally state-restoring: it compares tuned settings against defaults, then returns the repo to the pre-command profile state.
+
+## Configuration Ownership
 
 | File | Purpose |
 | --- | --- |
-| `configs/profiles.json` | Per-link-count solver parameters; updated by `make updateN` |
-| `configs/default.toml` | Sweep grid defaults (horizon range, interval range) |
+| `configs/profiles.json` | live per-link timing, weight, and solver settings used by `run-N`, `sweep-N`, and `full-N` |
+| `configs/default.toml` | fallback CLI defaults for sweep ranges and related settings; not the main tuned-profile store |
+| `c_generated_code/` | generated acados solver artifacts and per-run runtime configuration |
 
-`main.py` loads `default.toml` at startup. Command-line flags override it. `profiles.json` is read by `template_model.py` and `template_mpc.py` at solver-build time.
+The main tuning state lives in `configs/profiles.json`. `update` does not edit that file; it regenerates docs tables and cross-system plots.
 
 ## Output Layout
 
-```
+```text
 data/
-  <N> Pendulum(s)/              ← best-run outputs (committed)
-    *.gif, *.png                 ← animations and plots
-    run_metrics.json             ← timing and control metrics
-    run_summary.md               ← human-readable summary
-    time_series.csv              ← full trajectory log
+  <N> Pendulum(s)/
+    Results/
+      Feasible/
+      Nonfeasible/
+      control_interval_comparison.gif
+    Tuning/
+      Sweep/
+        Feasible/
+        Nonfeasible/
+        PreSweep/
+        PostSweep/
+        Showdown/
+      CMA-ES/
+        best_result.json
+        best_result.md
 
-  tests/
-    <N> Pendulum(s)/             ← sweep outputs (committed)
-      control_interval_sweep_summary.csv
-      control_interval_sweep_summary.md
-      control_interval_sweep_landscape.png
-      control_interval_sweep_top3.gif
-      <interval>ms/horizon_<H>/time_series.csv
-
-  cross_system_comparison.png
-  scaling_analysis.png
+c_generated_code/
+  pendulum_<N>link_ocp/
+    runtime_config.json
 ```
 
-## Key Design Decisions
+`Results/` contains the public-facing canonical outputs. `Tuning/Sweep/` contains the detailed search and revalidation artifacts that produced those results.
 
-**Why CasADi for dynamics?** Symbolic derivation of the Lagrangian lets the same code generate exact Jacobians and Hessians for any link count N. No manual derivation needed when adding a new link.
+## Design Choices
 
-**Why acados?** acados code-generates the OCP solver and plant simulator into C, giving near-native performance for the NMPC loop without writing the solver from scratch.
+### 1 kHz Physics, Variable MPC Interval
 
-**Why decouple physics from MPC at 1 kHz?** Real hardware will have a physics rate much faster than any practical MPC interval. Decoupling makes the simulation physically faithful and the timing results meaningful — the controller sees what hardware would see.
+The plant simulator runs at a fixed `1 ms` physics step while the controller can operate at larger control intervals. This keeps the physics resolution consistent while letting the sweep compare real-time pressure across different solver budgets.
 
-**Why sweep 150-300 configurations per link count?** The optimal control interval and prediction horizon change significantly with link count. Automated sweeping removes human guesswork and produces defensible, reproducible tuning.
+### Two Runtime Paths
 
-**Why two sweep modes for 4-7 links?** The "deadline-enforced" pass shows what a real-time deployment would achieve; the "unbounded" pass shows the best achievable control quality. Comparing them reveals the real-time feasibility cost.
+- the Python path is the orchestration and reporting path
+- the native C++ path is the timing-sensitive execution path
+
+Both use the same generated acados artifacts, so differences are mainly loop-overhead and postprocessing differences rather than controller-design differences.
+
+### Feasible-First Ranking
+
+The repo keeps both `Real Time Feasible` and `Non Real Time Feasible` results because they answer different questions:
+
+- can this controller meet the real-time budget?
+- how good is the controller if the budget is removed?
+
+When the unconstrained result is also deadline-safe and scores better, it can be promoted into the feasible winner. Otherwise the feasible result remains the public deployability-oriented winner.
+
+## Related Docs
+
+- [Launch overview](docs/launch_overview.md)
+- [Full pipeline guide](docs/full_pipeline.md)
+- [Sweep methodology](docs/sweep_methodology.md)
+- [Hardware deployment notes](docs/hardware_deployment.md)

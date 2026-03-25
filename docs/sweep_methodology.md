@@ -1,149 +1,142 @@
 # Sweep Methodology
 
-## Overview
+This document describes the maintained timing-sweep workflow used by `make sweep-N`.
 
-Each link count is evaluated over a 2D matrix of:
+## Purpose
+
+Each link count is evaluated over a 2D timing grid:
 
 - control interval
 - prediction horizon
 
-The goal is to find the best tradeoff between swing-up time and solver latency while respecting the real-time deadline and the `±1.5 m` track limit when possible.
+The goal is to find the best tradeoff between control quality and solver latency while making the difference between deadline-safe and unconstrained performance explicit.
 
-## Matrix Size
+## Default Grid
 
-The default sweep covers:
+The maintained sweep range is:
 
 | Dimension | Range | Step | Count |
 | --- | --- | --- | ---: |
 | Control interval | `10 ms` to `100 ms` | `10 ms` | 10 |
 | Horizon | `5` to `75` | `5` | 15 |
 
-That is `10 × 15 = 150` combinations per link count.
+That yields `150` timing cells per mode.
 
-There is no tolerance-multiplier sweep in the current workflow.
+## Modes
 
-## Two-Step Workflow
+Every sweep is analyzed in two result modes:
 
-### 1. Run the simulations
+- **Real Time Feasible**
+  - deadline enforcement is active
+  - zero missed deadlines is required for a row to remain strictly feasible
+- **Non Real Time Feasible**
+  - the deadline is removed
+  - the result shows best achievable control quality rather than deployability
 
-```bash
-make test3
-```
+The dual-mode split is central to the repo's launch story: it separates "can this run inside the budget?" from "how good can the controller be if the budget is removed?"
 
-Equivalent CLI:
+## `make sweep-N` Timeline
 
-```bash
-./.venv/bin/python main.py --links 3 --sweep-control-intervals \
-  --control-interval-start-ms 10 \
-  --control-interval-stop-ms 100 \
-  --control-interval-step-ms 10 \
-  --sweep-start 5 \
-  --sweep-stop 75 \
-  --sweep-step 5
-```
-
-This writes:
-
-- `data/3 Pendulums/Tuning/Sweep/control_interval_sweep_summary.csv`
-- per-run trajectory data under directories like `data/3 Pendulums/Tuning/Sweep/050ms/horizon_030/`
-
-### 2. Score and regenerate reports
+Example:
 
 ```bash
-make results3
+make sweep-3
 ```
 
-Equivalent CLI:
+The maintained flow is:
+
+1. run the raw timing grid in parallel
+2. write per-mode summary CSVs under `data/<N> Pendulum(s)/Tuning/Sweep/`
+3. analyze the results
+4. rerun the top candidates serially for cleaner timing data
+5. rescore the updated rows
+6. regenerate the markdown and plot artifacts
+
+So `make sweep-N` already includes analysis and serial revalidation. You do **not** need a second command just to score the sweep you just ran.
+
+## Re-rendering Existing Outputs
+
+If the raw sweep data already exists and you only want fresh reports, use:
 
 ```bash
-./.venv/bin/python main.py --links 3 --analyze-sweep-results
+make results-3
 ```
 
-This does not rerun simulations. It only re-reads the CSV, reapplies ranking, and regenerates the markdown report, full-grid landscape plots, shortlist views, and top-3 GIF.
+That path re-renders plots, GIFs, and markdown from existing outputs without rerunning the full timing grid.
 
-## Feasibility Stages
+## Scoring Pipeline
 
-The scoring pipeline is implemented in [`scoring.py`](../scoring.py).
+The ranking logic lives in [`scoring.py`](../scoring.py).
 
-### `strict`
+### Hard Feasibility Gates
 
-Keep rows that satisfy all of the following:
+The strict feasible subset requires:
 
 - `status == success`
-- `convergence_time_s` is finite
-- `max_cart_excursion_m <= 1.5`
-- `max_solve_ms < control_interval_ms`
+- finite `convergence_time_s`
+- sufficient hold duration
+- in-track behavior
+- zero missed deadlines where applicable
 
-This is the preferred mode because it means the candidate both stays on track and meets the control deadline.
+If strict feasibility is empty, the scorer can fall back to more relaxed subsets so the sweep still provides diagnostic signal on harder link counts.
 
-### `relaxed_max_solve`
+### Ranking Formula
 
-If `strict` yields no candidates, drop only the deadline filter and keep:
-
-- successful rows
-- finite convergence
-- in-track rows
-
-This is used for 5 and 6 links in the current dataset.
-
-### `relaxed_max_solve_and_track`
-
-If that still yields no candidates, drop the track filter too and keep:
-
-- successful rows
-- finite convergence
-
-This is used for the current 7-link winner because no row survives the stricter stages.
-
-## Score
-
-For the final scored subset:
+For the scoreable subset:
 
 ```text
-score = norm(convergence_time_s) + norm(p95_solve_ms)
+score = 0.7 * percentile_rank(convergence_time_s)
+      + 0.3 * percentile_rank(p95_deadline_ratio)
 ```
 
-Both terms are min-max normalized over the final scored subset only.
+Where:
+
+```text
+p95_deadline_ratio = p95_solve_ms / control_interval_ms
+```
 
 Lower score is better.
 
-### Why these terms?
+This formulation matters because it compares solver speed relative to the available control budget rather than using raw solve time alone.
 
-- `convergence_time_s` captures control quality.
-- `p95_solve_ms` captures practical latency margin better than the average alone.
+## Serial Revalidation
 
-`max_solve_ms` is still critical, but it is used as a hard filter in strict mode rather than as a soft score term.
+The first sweep pass is parallel for throughput. The top candidates are then rerun serially so the final ranking is based on cleaner wall-clock timing.
 
-## Generated Outputs
+That revalidation stage is part of the maintained workflow, not an optional post-hoc step.
 
-After `make resultsN`, the repo writes:
+## Output Layout
 
-| File | Purpose |
-| --- | --- |
-| `control_interval_sweep_summary.csv` | Full raw + scored sweep table |
-| `control_interval_sweep_summary.md` | Human-readable recommendation report |
-| `control_interval_sweep_landscape.png` | 2×2 full-grid heatmap dashboard |
-| `control_interval_sweep_tradeoffs.png` | Full-sweep convergence vs latency tradeoff scatter |
-| `control_interval_sweep_top3_metrics.png` | Ranked top-candidate engineering metrics comparison |
-| `control_interval_sweep_top3_summary.png` | Winner card, shortlist table, and delta-to-winner panel |
-| `control_interval_sweep_top3.gif` | Top-3 animation montage |
+The maintained output structure is:
 
-All files are written under `data/<N Pendulum(s)>/Tuning/Sweep/`.
+```text
+data/<N> Pendulum(s)/Tuning/Sweep/
+  Feasible/
+    control_interval_sweep_summary.csv
+    control_interval_sweep_summary.md
+    control_interval_sweep_landscape.png
+    ...
+  Nonfeasible/
+    control_interval_sweep_summary.csv
+    control_interval_sweep_summary.md
+    control_interval_sweep_landscape.png
+    ...
+```
 
-## Convergence Criteria
+Additional pass-specific subdirectories appear during `full-N`:
 
-A run is considered converged when all of the following stay satisfied through the end of the run:
+- `PreSweep/`
+- `PostSweep/`
+- `Showdown/`
 
-| Metric | Threshold |
-| --- | ---: |
-| angle error | `<= 0.05 rad` |
-| angular-rate magnitude | `<= 0.25 rad/s` |
-| cart position magnitude | `<= 0.10 m` |
+## Practical Interpretation
 
-These thresholds come from [`constants.py`](../constants.py).
+- `Real Time Feasible` answers whether the controller survives the enforced solver budget.
+- `Non Real Time Feasible` answers what the same controller can do when the solver is not deadline-constrained.
+- the gap between the two modes is the best quick measure of solver pressure.
 
 ## Related Docs
 
 - [Current sweep results](sweep_results.md)
-- [Solver design](solver_design.md)
-- [Hardware deployment](hardware_deployment.md)
+- [Full pipeline guide](full_pipeline.md)
+- [Hardware deployment notes](hardware_deployment.md)

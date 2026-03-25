@@ -278,17 +278,38 @@ def create_pendulum_panel(
         color=color("line"), linewidth=2.0, zorder=1,
     )
     track_limit = DISPLAY_TRACK_LIMIT_M
-    motion_axis.axvline(-track_limit, color=color("warning"), linestyle="--", linewidth=1.6, alpha=0.75)
-    motion_axis.axvline(track_limit, color=color("warning"), linestyle="--", linewidth=1.6, alpha=0.75)
-    label_y = y_bounds[1] * 0.06
-    motion_axis.text(
-        -track_limit, label_y, f"\u2212{track_limit:.1f} m",
-        ha="center", va="bottom", fontsize=8, color=color("warning"), fontweight=600,
-    )
-    motion_axis.text(
-        track_limit, label_y, f"+{track_limit:.1f} m",
-        ha="center", va="bottom", fontsize=8, color=color("warning"), fontweight=600,
-    )
+    track_marker_half_height = max(0.12, 0.10 * float(np.sum(params.link_lengths)))
+    track_marker_half_width = max(0.03, 0.03 * track_limit)
+    track_end_markers = []
+    for marker_x in (-track_limit, track_limit):
+        post = Line2D(
+            [marker_x, marker_x],
+            [-track_marker_half_height, track_marker_half_height],
+            color=color("warning"),
+            linewidth=2.2,
+            alpha=0.85,
+            zorder=2,
+        )
+        top_cap = Line2D(
+            [marker_x - track_marker_half_width, marker_x + track_marker_half_width],
+            [track_marker_half_height, track_marker_half_height],
+            color=color("warning"),
+            linewidth=2.2,
+            alpha=0.85,
+            zorder=2,
+        )
+        bottom_cap = Line2D(
+            [marker_x - track_marker_half_width, marker_x + track_marker_half_width],
+            [-track_marker_half_height, -track_marker_half_height],
+            color=color("warning"),
+            linewidth=2.2,
+            alpha=0.85,
+            zorder=2,
+        )
+        motion_axis.add_line(post)
+        motion_axis.add_line(top_cap)
+        motion_axis.add_line(bottom_cap)
+        track_end_markers.extend([post, top_cap, bottom_cap])
 
     cart_width = float(params.cart_width)
     cart_height = float(params.cart_height)
@@ -436,6 +457,7 @@ def create_pendulum_panel(
         left_wheel,
         right_wheel,
         pivot_dot,
+        *track_end_markers,
         *trails,
         solver_bar_bg,
         solver_bar_fill,
@@ -476,6 +498,7 @@ def create_pendulum_panel(
         "right_wheel": right_wheel,
         "link_lines": link_lines,
         "pivot_dot": pivot_dot,
+        "track_end_markers": track_end_markers,
         "trails": trails,
         "trail": trails[-1] if trails else None,
         "cart_width": cart_width,

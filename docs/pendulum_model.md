@@ -1,21 +1,17 @@
 # Pendulum Dynamics Model
 
-## Overview
+The plant is an N-link inverted pendulum mounted on a cart and driven by a single horizontal force input.
 
-The system is an N-link inverted pendulum on a cart.
+## Scope
 
-- The cart moves horizontally.
-- Each link is a rigid rod with a revolute joint.
-- One horizontal force drives the entire chain through the cart.
-
-The model is built symbolically in CasADi so Jacobians and related derivatives can be generated automatically for acados.
+The code path supports `1..8` links. The same symbolic model structure is reused across link counts, with per-link defaults controlling masses, lengths, damping, timing, and weights.
 
 ## State Layout
 
 The state dimension is:
 
 ```text
-2 + 2 × n_links
+2 + 2 * n_links
 ```
 
 with the layout:
@@ -29,47 +25,44 @@ Angles are measured from the upright vertical:
 - `theta = 0` means upright
 - `theta = pi` means hanging downward
 
-## Dynamics
+## Dynamics Form
 
-The equations are derived from the Euler-Lagrange formulation.
-
-At a high level:
+The equations are derived from an Euler-Lagrange formulation:
 
 ```text
 M(q) ddq = Q - C(q, dq)
 ```
 
-where:
+Where:
 
 - `M(q)` is the mass matrix
 - `C(q, dq)` contains Coriolis and centrifugal terms
-- `Q` contains the cart force and damping forces
+- `Q` contains the cart force and damping terms
 
-The solver then converts this second-order system into the first-order state derivative needed by the integrator.
+The second-order system is then converted into the first-order state derivative required by the acados integrator.
 
-## Physical Structure
+## Physical Defaults
 
-The default profiles use uniform links: all links share the same length (0.25 m) and mass (0.25 kg). The cart has a mass of 1.0 kg and travels on a ±1.5 m track (3 m total).
+The maintained default profiles assume:
+
+- cart mass: `1.0 kg`
+- uniform link length: `0.25 m`
+- uniform link mass: `0.25 kg`
+- track half-length: `1.5 m`
+
+Per-link overrides in [`template_model.py`](../template_model.py) then define timing, damping, cost weights, and initial conditions for each supported link count.
 
 ## Numerical Treatment
 
-- The model is built symbolically in CasADi.
-- acados integrates it with `IRK`.
-- A tiny diagonal regularization is added before inverting the mass matrix to avoid pathological singular configurations.
+- the model is built symbolically in CasADi
+- acados integrates it with `IRK`
+- a small diagonal regularization is added before mass-matrix inversion to avoid pathological singular configurations
 
-## Per-Link Defaults
+## Why This Matters For Launch
 
-Per-link parameter sets in [template_model.py](../template_model.py) define:
-
-- masses
-- lengths
-- damping
-- default horizon and time step
-- cost weights
-- initial conditions
-- labels and output filenames
+The notable part of the project is not just that it solves one pendulum. It reuses one symbolic modeling path across the whole `1..8` link range while keeping the same controller structure and tuning pipeline.
 
 ## Source
 
-- Dynamics model: [template_model.py](../template_model.py)
-- Solver setup: [template_mpc.py](../template_mpc.py)
+- Dynamics model: [`template_model.py`](../template_model.py)
+- Solver construction: [`template_mpc.py`](../template_mpc.py)

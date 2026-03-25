@@ -39,8 +39,11 @@ def test_create_pendulum_panel_builds_colored_trails_for_each_link_end():
         update_pendulum_panel(panel, states.shape[0] - 1)
 
         assert len(panel["trails"]) == params.n_links
+        assert len(panel["track_end_markers"]) == 6
         assert panel["link_end_positions"].shape == (states.shape[0], params.n_links, 2)
         assert all(trail in panel_artists(panel) for trail in panel["trails"])
+        assert all(marker in panel_artists(panel) for marker in panel["track_end_markers"])
+        assert all("1.5 m" not in text.get_text() for text in panel["motion_axis"].texts)
 
         for index, trail in enumerate(panel["trails"]):
             x_data = np.asarray(trail.get_xdata(), dtype=float)

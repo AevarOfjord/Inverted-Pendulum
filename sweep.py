@@ -526,6 +526,133 @@ def _replace_directory_artifacts(source_dir: Path, destination_dir: Path) -> int
     return copied
 
 
+def _format_run_outcome_label(row: Dict[str, Any]) -> str:
+    """Return a compact terminal label for a completed mode run."""
+    status = str(row.get("status", ""))
+    if status != "success":
+        category = str(row.get("failure_category") or "aborted").replace("_", " ")
+        return category
+    if int(row.get("strict_feasible", 0) or 0) == 1:
+        return "scoreable"
+    if int(row.get("converged", 0) or 0) != 1:
+        return "no convergence"
+    if int(row.get("missed_deadlines", 0) or 0) > 0:
+        return "deadline missed"
+    return str(row.get("exclusion_reason") or "completed").replace("_", " ")
+
+
+def _print_run_mode_summary(mode: str, row: Dict[str, Any]) -> None:
+    """Print one compact summary block for a completed Real Time / Non Real Time run."""
+    rt_safe = "yes" if int(row.get("real_time_safe", 0) or 0) == 1 else "no"
+    converged = "yes" if int(row.get("converged", 0) or 0) == 1 else "no"
+    conv_s = row.get("convergence_time_s", float("nan"))
+    conv_text = f"{float(conv_s):.3f}s" if math.isfinite(float(conv_s)) else "n/a"
+    score = row.get("score", float("nan"))
+    score_text = f"{float(score):.3f}" if math.isfinite(float(score)) else "n/a"
+    print(f"\n  {mode_display_name(mode)} summary")
+    print(
+        f"    converged={converged} | rt_safe={rt_safe} | missed={int(row.get('missed_deadlines', 0) or 0)}"
+    )
+    print(
+        f"    conv={conv_text} | p95={float(row.get('p95_solve_ms', float('nan'))):.2f}ms | "
+        f"max={float(row.get('max_solve_ms', float('nan'))):.2f}ms | score={score_text}"
+    )
+    print(
+        f"    outcome={_format_run_outcome_label(row)} | cart_max={float(row.get('max_cart_excursion_m', float('nan'))):.3f}m"
+    )
+
+
+def _print_feasible_candidate_ranking(
+    feasible_row: Dict[str, Any],
+    promoted_row: Dict[str, Any],
+    winner_source: str,
+) -> None:
+    """Print a compact two-row ranking table for feasible winner selection."""
+    print("\n  Feasible winner ranking (sweep scoring)")
+    print("    candidate                  score   rt_safe  missed   conv_s   p95_ms   max_ms")
+    for label, row in (
+        ("Real Time Feasible", feasible_row),
+        ("Non Real Time Feasible", promoted_row),
+    ):
+        score = row.get("score", float("nan"))
+        score_text = f"{float(score):.3f}" if math.isfinite(float(score)) else "n/a"
+        conv_s = row.get("convergence_time_s", float("nan"))
+        conv_text = f"{float(conv_s):.3f}" if math.isfinite(float(conv_s)) else "n/a"
+        print(
+            f"    {label:<26} "
+            f"{score_text:>6}   "
+            f"{('yes' if int(row.get('real_time_safe', 0) or 0) == 1 else 'no'):>7}   "
+            f"{int(row.get('missed_deadlines', 0) or 0):>6}   "
+            f"{conv_text:>6}   "
+            f"{float(row.get('p95_solve_ms', float('nan'))):>6.2f}   "
+            f"{float(row.get('max_solve_ms', float('nan'))):>6.2f}"
+        )
+    print(f"  Feasible winner: {mode_display_name(winner_source)}")
+
+
+def _print_sweep_setup_summary(
+    *,
+    n_links: int,
+    control_intervals: List[int],
+    horizons: List[int],
+    workers: int,
+    pass_count: int,
+    total_jobs: int,
+    progress_style: str,
+    skip_deadline_pass: bool,
+) -> None:
+    """Print a compact setup summary before launching the sweep."""
+    ci_start = control_intervals[0] if control_intervals else 0
+    ci_stop = control_intervals[-1] if control_intervals else 0
+    horizon_start = horizons[0] if horizons else 0
+    horizon_stop = horizons[-1] if horizons else 0
+    print(f"Sweep setup: {pendulum_folder_name(n_links)}")
+    print(
+        f"  control intervals : {ci_start}..{ci_stop} ms "
+        f"({len(control_intervals)} values)"
+    )
+    print(
+        f"  horizons          : {horizon_start}..{horizon_stop} "
+        f"({len(horizons)} values)"
+    )
+    print(
+        f"  modes             : {pass_count} "
+        f"({'Real Time Feasible + Non Real Time Feasible' if pass_count == 2 else 'Non Real Time Feasible only'})"
+    )
+    if skip_deadline_pass:
+        print("  deadline pass     : skipped")
+    print(f"  total jobs        : {total_jobs}")
+    print(f"  parallel workers  : {workers}")
+    print(f"  progress style    : {progress_style}")
+
+
+def _print_sweep_analysis_summary(
+    *,
+    mode_label: str,
+    rows: List[Dict[str, Any]],
+    scoring_metadata: Dict[str, Any],
+    revalidation_stats: Dict[str, int],
+) -> None:
+    """Print one compact post-analysis summary for a sweep mode."""
+    recommended = scoring_metadata.get("recommended_row")
+    mode_title = "Real Time Feasible" if mode_label == "deadline_enforced" else "Non Real Time Feasible"
+    strict_count = int(scoring_metadata.get("strict_candidate_count", 0) or 0)
+    borrowed_count = int(revalidation_stats.get("borrowed_count", 0) or 0)
+    revalidated_count = int(revalidation_stats.get("selected_count", 0) or 0)
+    print(f"\n  {mode_title} analysis summary")
+    print(
+        f"    rows={len(rows)} | scoreable={strict_count} | "
+        f"revalidated={revalidated_count} | borrowed={borrowed_count}"
+    )
+    if recommended is not None:
+        print(
+            f"    winner=ci {int(recommended['control_interval_ms'])}ms, H={int(recommended['horizon'])} | "
+            f"score={float(recommended['score']):.4f} | conv={float(recommended['convergence_time_s']):.3f}s"
+        )
+    else:
+        print("    winner=none")
+
+
 # ---------------------------------------------------------------------------
 # Multi-job sweep runner
 # ---------------------------------------------------------------------------
@@ -820,7 +947,7 @@ def _revalidate_top_candidates(
     force_deadline: Optional[bool],
     verbose: bool,
     fallback_rows: Optional[List[Dict[str, Any]]] = None,
-) -> None:
+) -> Dict[str, int]:
     """Rerun the top candidate rows serially to reduce parallel timing noise."""
     candidates = _select_serial_revalidation_candidates(
         rows,
@@ -828,7 +955,7 @@ def _revalidate_top_candidates(
         fallback_rows=fallback_rows,
     )
     if not candidates:
-        return
+        return {"selected_count": 0, "borrowed_count": 0}
 
     borrowed_count = sum(
         1
@@ -891,6 +1018,7 @@ def _revalidate_top_candidates(
             print(f"  [{index}/{len(candidates)}] ci={ci_ms}ms h={horizon} — revalidated")
         except Exception as exc:
             print(f"  [{index}/{len(candidates)}] ci={ci_ms}ms h={horizon} — failed: {exc}")
+    return {"selected_count": len(candidates), "borrowed_count": borrowed_count}
 
 
 def _progress_line(
@@ -1085,12 +1213,16 @@ def sweep_control_intervals(
 
     sweep_abort_state = sweep_root / ".best_conv_s.txt"
 
-    print(
-        f"Sweep: {pendulum_folder_name(n_links)} — "
-        f"{len(control_intervals)} intervals × {len(horizons)} horizons × {pass_count} mode"
-        f"{'' if pass_count == 1 else 's'} = {total_jobs} jobs"
+    _print_sweep_setup_summary(
+        n_links=n_links,
+        control_intervals=control_intervals,
+        horizons=horizons,
+        workers=workers,
+        pass_count=pass_count,
+        total_jobs=total_jobs,
+        progress_style=progress_style,
+        skip_deadline_pass=skip_deadline_pass,
     )
-    print(f"Workers: {workers}")
 
     feasible_root = get_mode_sweep_output_directory(n_links, "feasible", sweep_root=sweep_root)
     nonfeasible_root = get_mode_sweep_output_directory(n_links, "nonfeasible", sweep_root=sweep_root)
@@ -1257,7 +1389,7 @@ def _analyze_single_csv(
         fallback_rows = load_sweep_summary_csv(fallback_summary_csv)
         if fallback_rows:
             _enrich_sweep_rows(fallback_rows, n_links)
-    _revalidate_top_candidates(
+    revalidation_stats = _revalidate_top_candidates(
         rows,
         n_links,
         output_dir,
@@ -1265,6 +1397,8 @@ def _analyze_single_csv(
         verbose=verbose,
         fallback_rows=fallback_rows,
     )
+    if revalidation_stats is None:
+        revalidation_stats = {"selected_count": 0, "borrowed_count": 0}
     scoring_metadata = compute_control_interval_score(rows)
     if mode_label:
         scoring_metadata["mode_label"] = mode_label
@@ -1317,6 +1451,14 @@ def _analyze_single_csv(
         )
     else:
         print(f"No scoreable row found{label}.")
+
+    if mode_label:
+        _print_sweep_analysis_summary(
+            mode_label=mode_label,
+            rows=rows,
+            scoring_metadata=scoring_metadata,
+            revalidation_stats=revalidation_stats,
+        )
 
     return scoring_metadata
 
@@ -1563,6 +1705,7 @@ def run_profile_all_modes(
         mode=mode_internal_name("nonfeasible"),
         csv_path=str(nonfeasible_csv) if nonfeasible_csv.is_file() else "",
     )
+    _print_run_mode_summary("nonfeasible", nonfeasible_row)
 
     # --- Real Time Feasible run ---
     timing = unconstrained_result.get("timing_metrics", {})
@@ -1615,6 +1758,7 @@ def run_profile_all_modes(
         mode=mode_internal_name("feasible"),
         csv_path=str(feasible_csv) if feasible_csv.is_file() else "",
     )
+    _print_run_mode_summary("feasible", feasible_row)
 
     if is_real_time_safe:
         promoted_row = dict(nonfeasible_row)
@@ -1667,12 +1811,7 @@ def run_profile_all_modes(
             f"\n  Non Real Time Feasible run is also real-time safe "
             f"(max={max_ms:.2f}ms < CI={ci_ms:.2f}ms, 0 missed deadlines)."
         )
-        if isinstance(recommended_row, dict):
-            print(
-                "  Comparing feasible candidates with sweep scoring: "
-                f"winner={recommended_source}, score={float(recommended_row['score']):.3f}, "
-                f"conv={float(recommended_row['convergence_time_s']):.3f}s"
-            )
+        _print_feasible_candidate_ranking(feasible_candidate, promoted_candidate, recommended_source)
 
         if recommended_source == "nonfeasible":
             copied = _replace_directory_artifacts(nonfeasible_dir, feasible_dir)
