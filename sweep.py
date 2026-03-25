@@ -1625,7 +1625,23 @@ def run_profile_all_modes(
         scored_rows[0]["candidate_source"] = "feasible"
         comparison = compute_control_interval_score(scored_rows)
         recommended_row = comparison.get("recommended_row")
-        recommended_source = str(recommended_row.get("candidate_source", "feasible")) if isinstance(recommended_row, dict) else "feasible"
+        feasible_candidate = scored_rows[0]
+        promoted_candidate = scored_rows[1]
+        feasible_is_scoreable = int(float(feasible_candidate.get("strict_feasible", 0) or 0)) == 1
+        promoted_is_scoreable = int(float(promoted_candidate.get("strict_feasible", 0) or 0)) == 1
+
+        if promoted_is_scoreable and not feasible_is_scoreable:
+            recommended_row = promoted_candidate
+            recommended_source = "nonfeasible"
+        elif feasible_is_scoreable and not promoted_is_scoreable:
+            recommended_row = feasible_candidate
+            recommended_source = "feasible"
+        else:
+            recommended_source = (
+                str(recommended_row.get("candidate_source", "feasible"))
+                if isinstance(recommended_row, dict)
+                else "feasible"
+            )
 
         print(
             f"\n  Non Real Time Feasible run is also real-time safe "
