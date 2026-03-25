@@ -1,57 +1,53 @@
 # MPC Cost Function
 
-## Overview
+The controller uses a nonlinear least-squares objective with stage and terminal residuals. The same objective structure is reused across link counts; only the per-link weights change.
 
-The controller uses a nonlinear least-squares cost with:
-
-- stage terms applied at every prediction step
-- heavier terminal terms applied at the end of the horizon
-
-The result is an energy-based swing-up objective that naturally transitions into an upright-balance objective without an explicit mode switch.
-
-## Cost Terms
+## Objective Shape
 
 | Term | Stage weight | Terminal weight | Purpose |
 | --- | --- | --- | --- |
-| Energy error | `w_energy_stage` | `w_energy_terminal` | Pump the system toward the upright energy level |
-| Upright angle error | `w_upright_stage` | `w_upright_terminal` | Pull links toward vertical |
-| Angular velocity | `w_angular_velocity_stage` | `w_angular_velocity_terminal` | Dampen oscillation |
-| Cart position | `w_cart_position_stage` | `w_cart_position_terminal` | Keep the cart near center |
-| Cart velocity | `w_cart_velocity_stage` | `w_cart_velocity_terminal` | Dampen cart motion |
-| Force input | `input_regularization` | — | Penalize actuator effort |
+| Energy error | `w_energy_stage` | `w_energy_terminal` | drive the chain toward upright total energy |
+| Upright angle error | `w_upright_stage` | `w_upright_terminal` | pull links toward vertical |
+| Angular velocity | `w_angular_velocity_stage` | `w_angular_velocity_terminal` | damp oscillation |
+| Cart position | `w_cart_position_stage` | `w_cart_position_terminal` | keep the cart near center |
+| Cart velocity | `w_cart_velocity_stage` | `w_cart_velocity_terminal` | damp cart motion |
+| Force input | `input_regularization` | — | penalize actuator effort |
 
 ## Why The Energy Term Matters
 
-The controller does not track a hand-authored swing-up trajectory.
-
-Instead it penalizes:
+The controller does not track a hand-authored swing-up trajectory. Instead it penalizes:
 
 ```text
 total_mechanical_energy - upright_energy
 ```
 
-That gives the optimizer a continuous objective:
+That gives one continuous objective:
 
 - when the chain is hanging, inject energy
 - when it approaches upright, stop pumping and stabilize
 
-This is the core reason the same controller structure works from 1 to 7 links.
+This is one of the main reasons the same controller structure scales across link counts without an explicit mode switch.
 
 ## Why `NONLINEAR_LS`
 
-acados is configured with `NONLINEAR_LS` and `GAUSS_NEWTON`, so the cost is expressed as squared residuals rather than as one arbitrary scalar expression.
+acados is configured with `NONLINEAR_LS` and `GAUSS_NEWTON`, so the objective is expressed as squared residuals rather than one arbitrary scalar expression.
 
-That keeps the Hessian approximation positive semidefinite and is much more stable than an exact second-order Hessian for this class of problem.
+That keeps the Hessian approximation well-behaved and is materially more stable for this problem class than a more aggressive exact second-order setup.
 
-## Weight Scaling
+## Weight Tuning
 
-The per-link defaults live in [template_model.py](../template_model.py). The general pattern is:
+The weight values live in [`template_model.py`](../template_model.py) and are tuned by the maintained pipeline:
 
-- heavier / longer chains get stronger energy terms
-- terminal upright weights are much larger than stage upright weights
-- higher-link systems need enough terminal pull to arrive near balance by the end of the horizon
+- timing is searched by `make sweep-N`
+- weights are tuned by `make cmaes-N` or inside `make full-N`
+
+The general pattern is:
+
+- heavier and longer chains need stronger terminal pull
+- higher-link systems rely more on the terminal terms to arrive near balance by the end of the horizon
+- the weight schedule is an important part of the `1..8` scaling story
 
 ## Source
 
-- Cost construction: [template_model.py](../template_model.py)
-- Per-link default weights: [template_model.py](../template_model.py)
+- Cost construction and defaults: [`template_model.py`](../template_model.py)
+- Full tuning flow: [docs/full_pipeline.md](full_pipeline.md)

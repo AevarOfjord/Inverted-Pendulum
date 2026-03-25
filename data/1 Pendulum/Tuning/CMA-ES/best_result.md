@@ -12,22 +12,22 @@
 
 ## Tuned Weights
 
-- `input_regularization = 0.00074605083`
-- `w_energy_stage = 1.0940719`
-- `w_upright_stage = 0.26639796`
-- `w_angular_velocity_stage = 0.0032994384`
-- `w_cart_position_stage = 4.4235898`
-- `w_cart_velocity_stage = 0.5580481`
-- `w_energy_terminal = 6.9800151`
-- `w_upright_terminal = 475.6892`
-- `w_angular_velocity_terminal = 14.889064`
-- `w_cart_position_terminal = 58.733671`
-- `w_cart_velocity_terminal = 12.08066`
+- `input_regularization = 0.00053396571`
+- `w_energy_stage = 1.0887525`
+- `w_upright_stage = 0.17102637`
+- `w_angular_velocity_stage = 0.0012503409`
+- `w_cart_position_stage = 0.98064435`
+- `w_cart_velocity_stage = 0.49865049`
+- `w_energy_terminal = 7.9107372`
+- `w_upright_terminal = 475.75025`
+- `w_angular_velocity_terminal = 9.6147885`
+- `w_cart_position_terminal = 46.728811`
+- `w_cart_velocity_terminal = 15.424906`
 
 ## Variant Outcomes
 
-- `variant_1`: score=0.140000, converged=1, hold=10.080s, track=0.587m, failures=none
-- `variant_2`: score=0.140000, converged=1, hold=10.080s, track=0.602m, failures=none
-- `variant_3`: score=0.130000, converged=1, hold=10.080s, track=0.571m, failures=none
-- `variant_4`: score=0.140000, converged=1, hold=10.080s, track=0.603m, failures=none
-- `variant_5`: score=0.130000, converged=1, hold=10.080s, track=0.570m, failures=none
+- `variant_1`: score=0.140000, converged=1, hold=10.080s, track=0.608m, failures=none
+- `variant_2`: score=0.140000, converged=1, hold=10.080s, track=0.640m, failures=none
+- `variant_3`: score=0.130000, converged=1, hold=10.080s, track=0.588m, failures=none
+- `variant_4`: score=0.140000, converged=1, hold=10.080s, track=0.641m, failures=none
+- `variant_5`: score=0.130000, converged=1, hold=10.080s, track=0.587m, failures=none

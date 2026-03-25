@@ -8,31 +8,45 @@ TERA_RENDERER_VERSION := 0.0.34
 UNAME_S := $(shell uname -s)
 BUILD_JOBS ?= 4
 LINK_COUNTS := 1 2 3 4 5 6 7 8
-TEST_CONTROL_INTERVAL_START_MS := 10
-TEST_CONTROL_INTERVAL_STOP_MS := 100
-TEST_CONTROL_INTERVAL_STEP_MS := 10
-TEST_HORIZON_START := 5
-TEST_HORIZON_STOP := 75
-TEST_HORIZON_STEP := 5
-TEST_INTERVAL_COUNT := $(shell expr \( $(TEST_CONTROL_INTERVAL_STOP_MS) - $(TEST_CONTROL_INTERVAL_START_MS) \) / $(TEST_CONTROL_INTERVAL_STEP_MS) + 1)
-TEST_HORIZON_COUNT := $(shell expr \( $(TEST_HORIZON_STOP) - $(TEST_HORIZON_START) \) / $(TEST_HORIZON_STEP) + 1)
-TEST_SWEEP_TOTAL_PER_LINK := $(shell expr $(TEST_INTERVAL_COUNT) \* $(TEST_HORIZON_COUNT) \* 2)
-TEST_SWEEP_TOTAL_ALL := $(shell expr $(TEST_SWEEP_TOTAL_PER_LINK) \* $(words $(LINK_COUNTS)))
-TEST_PARALLEL_WORKERS := 8
+SWEEP_CONTROL_INTERVAL_START_MS := 10
+SWEEP_CONTROL_INTERVAL_STOP_MS := 100
+SWEEP_CONTROL_INTERVAL_STEP_MS := 10
+SWEEP_HORIZON_START := 5
+SWEEP_HORIZON_STOP := 75
+SWEEP_HORIZON_STEP := 5
+SWEEP_INTERVAL_COUNT := $(shell expr \( $(SWEEP_CONTROL_INTERVAL_STOP_MS) - $(SWEEP_CONTROL_INTERVAL_START_MS) \) / $(SWEEP_CONTROL_INTERVAL_STEP_MS) + 1)
+SWEEP_HORIZON_COUNT := $(shell expr \( $(SWEEP_HORIZON_STOP) - $(SWEEP_HORIZON_START) \) / $(SWEEP_HORIZON_STEP) + 1)
+SWEEP_TOTAL_PER_LINK := $(shell expr $(SWEEP_INTERVAL_COUNT) \* $(SWEEP_HORIZON_COUNT) \* 2)
+SWEEP_TOTAL_ALL := $(shell expr $(SWEEP_TOTAL_PER_LINK) \* $(words $(LINK_COUNTS)))
+TEST_CONTROL_INTERVAL_START_MS := $(SWEEP_CONTROL_INTERVAL_START_MS)
+TEST_CONTROL_INTERVAL_STOP_MS := $(SWEEP_CONTROL_INTERVAL_STOP_MS)
+TEST_CONTROL_INTERVAL_STEP_MS := $(SWEEP_CONTROL_INTERVAL_STEP_MS)
+TEST_HORIZON_START := $(SWEEP_HORIZON_START)
+TEST_HORIZON_STOP := $(SWEEP_HORIZON_STOP)
+TEST_HORIZON_STEP := $(SWEEP_HORIZON_STEP)
+TEST_INTERVAL_COUNT := $(SWEEP_INTERVAL_COUNT)
+TEST_HORIZON_COUNT := $(SWEEP_HORIZON_COUNT)
+TEST_SWEEP_TOTAL_PER_LINK := $(SWEEP_TOTAL_PER_LINK)
+TEST_SWEEP_TOTAL_ALL := $(SWEEP_TOTAL_ALL)
+SWEEP_WORKERS ?= 8
+TEST_PARALLEL_WORKERS := $(SWEEP_WORKERS)
 CMAES_GENERATIONS ?= 12
 CMAES_POPSIZE ?= 12
 CMAES_WORKERS ?= 8
 CMAES_MAX_EVALS ?=
 CMAES_MODE ?= auto
-TEST_SWEEP_ARGS = \
+SWEEP_GRID_ARGS = \
+	--control-interval-start-ms $(SWEEP_CONTROL_INTERVAL_START_MS) \
+	--control-interval-stop-ms $(SWEEP_CONTROL_INTERVAL_STOP_MS) \
+	--control-interval-step-ms $(SWEEP_CONTROL_INTERVAL_STEP_MS) \
+	--sweep-start $(SWEEP_HORIZON_START) \
+	--sweep-stop $(SWEEP_HORIZON_STOP) \
+	--sweep-step $(SWEEP_HORIZON_STEP)
+SWEEP_EXECUTION_ARGS = \
 	--sweep-control-intervals \
-	--control-interval-start-ms $(TEST_CONTROL_INTERVAL_START_MS) \
-	--control-interval-stop-ms $(TEST_CONTROL_INTERVAL_STOP_MS) \
-	--control-interval-step-ms $(TEST_CONTROL_INTERVAL_STEP_MS) \
-	--sweep-start $(TEST_HORIZON_START) \
-	--sweep-stop $(TEST_HORIZON_STOP) \
-	--sweep-step $(TEST_HORIZON_STEP) \
-	--parallel-sweep $(TEST_PARALLEL_WORKERS)
+	$(SWEEP_GRID_ARGS) \
+	--parallel-sweep $(SWEEP_WORKERS)
+TEST_SWEEP_ARGS = $(SWEEP_EXECUTION_ARGS)
 PROGRESS_TOTAL ?=
 PROGRESS_OFFSET ?= 0
 PROGRESS_ARGS = $(if $(strip $(PROGRESS_TOTAL)),--progress-total $(PROGRESS_TOTAL),) --progress-offset $(PROGRESS_OFFSET)
@@ -185,8 +199,9 @@ update-docs:
 	$(VENV_PYTHON) scripts/update_readme.py
 
 restore:
-	@printf "\033[1;36m>> Restore current solver settings and weights for all link counts\033[0m\n"
+	@printf "\033[1;36m>> Restore default profile settings for all link counts\033[0m\n"
 	@for n in $(LINK_COUNTS); do \
+		printf "Restoring defaults for %s-link...\n" "$$n"; \
 		$(PYTHON) main.py --links $$n --restore-solver-defaults; \
 	done
 
@@ -202,13 +217,14 @@ run-$(1):
 	@$(PYTHON) main.py --links $(1) --run-all-modes
 
 run-native-$(1):
+	@if [ ! -f $(CPP_RUNTIME_BIN) ]; then printf "Runtime missing. Run 'make build-native' or 'make build-native-fresh' first.\n"; exit 1; fi
 	@$(CPP_RUNTIME_BIN) --links $(1)
 	@$(PYTHON) main.py --postprocess-only --links $(1)
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-run-target,$(n))))
 
 run-all: $(foreach n,$(LINK_COUNTS),run-$(n))
-	@:
+	@printf "\033[1;36m>> Completed run-all\033[0m\n"
 
 # ── Sweep ─────────────────────────────────────────────────────────────────────
 # sweep-N  Parallel grid search + serial revalidation of top 10 per mode
@@ -223,8 +239,12 @@ sweep-$(1):
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-sweep-target,$(n))))
 
-sweep-all: $(foreach n,$(LINK_COUNTS),sweep-$(n))
-	@:
+sweep-all:
+	@printf "\033[1;36m>> Sweep all: running sweep-1 through sweep-8\033[0m\n"
+	@for n in $(LINK_COUNTS); do \
+		$(MAKE) sweep-$$n; \
+	done
+	@printf "\033[1;36m>> Completed sweep-all\033[0m\n"
 
 # ── CMA-ES ────────────────────────────────────────────────────────────────────
 # cmaes-N  Tune weights using timing from current profiles.json
@@ -233,50 +253,64 @@ sweep-all: $(foreach n,$(LINK_COUNTS),sweep-$(n))
 define make-cmaes-target
 cmaes-$(1):
 	@printf "\033[1;36m>> CMA-ES $(1)-link: tune weights at current profile timing\033[0m\n"
+	@printf "   settings: generations=$(CMAES_GENERATIONS) popsize=$(CMAES_POPSIZE) workers=$(CMAES_WORKERS) mode=$(CMAES_MODE)\n"
 	@$(PYTHON) main.py --links $(1) $(CMAES_COMMON_ARGS) $(CMAES_TUNE_ARGS) --cmaes-timing-source current_defaults
-	@printf "\033[1;36m>> CMA-ES $(1)-link: apply best result to profiles.json\033[0m\n"
+	@printf "\033[1;36m>> CMA-ES $(1)-link: write best result into profiles.json\033[0m\n"
 	@$(PYTHON) main.py --links $(1) --update-defaults-from-cmaes
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-cmaes-target,$(n))))
 
-cmaes-all: $(foreach n,$(LINK_COUNTS),cmaes-$(n))
-	@:
+cmaes-all:
+	@printf "\033[1;36m>> CMA-ES all: running cmaes-1 through cmaes-8\033[0m\n"
+	@for n in $(LINK_COUNTS); do \
+		$(MAKE) cmaes-$$n; \
+	done
+	@printf "\033[1;36m>> Completed cmaes-all\033[0m\n"
 
 # ── Full pipeline ─────────────────────────────────────────────────────────────
-# full-N  purge → pre-sweep → update → cmaes → post-sweep → showdown finalize → results → update-docs
+# full-N  purge → pre-sweep → cmaes → post-sweep → showdown finalize → results → update
 #         Pass 1 and pass 2 sweeps are preserved under PreSweep/PostSweep, then a
 #         pass-aware showdown selects the final full-pipeline winner.
 # ─────────────────────────────────────────────────────────────────────────────
 
 define make-full-target
 full-$(1):
-	@printf "\033[1;36m>> Full $(1)-link: purge existing data\033[0m\n"
-	@$(MAKE) purge-$(1)
-	@printf "\033[1;36m>> Full $(1)-link: snapshot profile for pre-sweep\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PreSweep" --snapshot-current-profile
-	@printf "\033[1;36m>> Full $(1)-link pass 1/2: pre-sweep\033[0m\n"
-	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PreSweep" --progress-style full
-	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PreSweep" --analyze-sweep-results --compact-analysis --skip-sweep-artifacts
-	@printf "\033[1;36m>> Full $(1)-link: update defaults from sweep pass 1\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PreSweep" --update-defaults-from-sweep
-	@printf "\033[1;36m>> Full $(1)-link: CMA-ES\033[0m\n"
-	@$(MAKE) cmaes-$(1) CMAES_TUNE_ARGS=--cmaes-skip-result-artifacts
-	@printf "\033[1;36m>> Full $(1)-link: snapshot profile for post-sweep\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PostSweep" --snapshot-current-profile
-	@printf "\033[1;36m>> Full $(1)-link pass 2/2: post-sweep with tuned weights\033[0m\n"
-	@$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PostSweep" --progress-style full
-	@$(PYTHON) main.py --links $(1) --output-dir "$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)/Tuning/Sweep/PostSweep" --analyze-sweep-results --compact-analysis --skip-sweep-artifacts
-	@printf "\033[1;36m>> Full $(1)-link: showdown finalization\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --finalize-full-pipeline-showdown
-	@printf "\033[1;36m>> Full $(1)-link: regenerate results\033[0m\n"
-	@$(MAKE) results-$(1)
-	@printf "\033[1;36m>> Full $(1)-link: update docs\033[0m\n"
-	@$(MAKE) update-$(1)
+	@DATA_DIR="$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)"; \
+	PRE_SWEEP_DIR="$$$$DATA_DIR/Tuning/Sweep/PreSweep"; \
+	POST_SWEEP_DIR="$$$$DATA_DIR/Tuning/Sweep/PostSweep"; \
+	printf "\033[1;36m>> Full $(1)-link: purge -> pre-sweep -> cmaes -> post-sweep -> showdown -> results -> update\033[0m\n"; \
+	printf "\033[1;36m>> Full $(1)-link: purge existing data\033[0m\n"; \
+	$(MAKE) purge-$(1); \
+	printf "\033[1;36m>> Full $(1)-link: snapshot current profile into PreSweep\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) --output-dir "$$$$PRE_SWEEP_DIR" --snapshot-current-profile; \
+	printf "\033[1;36m>> Full $(1)-link pass 1/2: pre-sweep\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) $(PROGRESS_ARGS) --output-dir "$$$$PRE_SWEEP_DIR" --progress-style full; \
+	$(PYTHON) main.py --links $(1) --output-dir "$$$$PRE_SWEEP_DIR" --analyze-sweep-results --compact-analysis --skip-sweep-artifacts; \
+	printf "\033[1;36m>> Full $(1)-link: update defaults from pre-sweep winner\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) --output-dir "$$$$PRE_SWEEP_DIR" --update-defaults-from-sweep; \
+	printf "\033[1;36m>> Full $(1)-link: CMA-ES\033[0m\n"; \
+	$(MAKE) cmaes-$(1) CMAES_TUNE_ARGS=--cmaes-skip-result-artifacts; \
+	printf "\033[1;36m>> Full $(1)-link: snapshot tuned profile into PostSweep\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) --output-dir "$$$$POST_SWEEP_DIR" --snapshot-current-profile; \
+	printf "\033[1;36m>> Full $(1)-link pass 2/2: post-sweep with tuned weights\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$$$$POST_SWEEP_DIR" --progress-style full; \
+	$(PYTHON) main.py --links $(1) --output-dir "$$$$POST_SWEEP_DIR" --analyze-sweep-results --compact-analysis --skip-sweep-artifacts; \
+	printf "\033[1;36m>> Full $(1)-link: showdown finalization\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) --finalize-full-pipeline-showdown; \
+	printf "\033[1;36m>> Full $(1)-link: regenerate results\033[0m\n"; \
+	$(MAKE) results-$(1); \
+	printf "\033[1;36m>> Full $(1)-link: update docs and cross-system plots\033[0m\n"; \
+	$(MAKE) update; \
+	printf "\033[1;36m>> Completed full-$(1)\033[0m\n"
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-full-target,$(n))))
 
-full-all: $(foreach n,$(LINK_COUNTS),full-$(n))
-	@:
+full-all:
+	@printf "\033[1;36m>> Full all: running full-1 through full-8\033[0m\n"
+	@for n in $(LINK_COUNTS); do \
+		$(MAKE) full-$$n; \
+	done
+	@printf "\033[1;36m>> Completed full-all\033[0m\n"
 
 # ── Results ───────────────────────────────────────────────────────────────────
 # results-N  Re-render plots, GIFs, metrics from existing run data (no new sim)
@@ -291,8 +325,12 @@ results-$(1):
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-results-target,$(n))))
 
-results-all: $(foreach n,$(LINK_COUNTS),results-$(n))
-	@:
+results-all:
+	@printf "\033[1;36m>> Results all: running results-1 through results-8\033[0m\n"
+	@for n in $(LINK_COUNTS); do \
+		$(MAKE) results-$$n; \
+	done
+	@printf "\033[1;36m>> Completed results-all\033[0m\n"
 
 # ── Update ────────────────────────────────────────────────────────────────────
 # update-N  Regenerate docs and cross-system plots (no sim, no artifact render)
@@ -300,14 +338,14 @@ results-all: $(foreach n,$(LINK_COUNTS),results-$(n))
 
 define make-update-target
 update-$(1):
-	@printf "\033[1;36m>> Update $(1)-link: docs and cross-system plots\033[0m\n"
-	@$(MAKE) update-docs
-	@$(PYTHON) main.py --cross-system-plots
+	@printf "\033[1;36m>> Update $(1)-link alias: running global docs and cross-system plot refresh\033[0m\n"
+	@$(MAKE) update
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-update-target,$(n))))
 
-update-all: $(foreach n,$(LINK_COUNTS),update-$(n))
-	@:
+update-all:
+	@printf "\033[1;36m>> Update all alias: running one global docs and cross-system plot refresh\033[0m\n"
+	@$(MAKE) update
 
 # ── Restore ───────────────────────────────────────────────────────────────────
 # restore-N  Reset solver/weight overrides in profiles.json to code defaults
@@ -315,15 +353,17 @@ update-all: $(foreach n,$(LINK_COUNTS),update-$(n))
 
 define make-restore-target
 restore-$(1):
-	@printf "\033[1;36m>> Restore $(1)-link solver defaults\033[0m\n"
+	@printf "\033[1;36m>> Restore $(1)-link default profile settings\033[0m\n"
 	@$(PYTHON) main.py --links $(1) --restore-solver-defaults
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-restore-target,$(n))))
 
 restore-all:
+	@printf "\033[1;36m>> Restore all: running restore-1 through restore-8\033[0m\n"
 	@for n in $(LINK_COUNTS); do \
 		$(MAKE) restore-$$n; \
 	done
+	@printf "\033[1;36m>> Completed restore-all\033[0m\n"
 
 # ── Purge ─────────────────────────────────────────────────────────────────────
 
@@ -340,8 +380,12 @@ purge-$(1):
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-purge-target,$(n))))
 
-purge-all: $(foreach n,$(LINK_COUNTS),purge-$(n))
-	@:
+purge-all:
+	@printf "\033[1;36m>> Purge all: running purge-1 through purge-8\033[0m\n"
+	@for n in $(LINK_COUNTS); do \
+		$(MAKE) purge-$$n; \
+	done
+	@printf "\033[1;36m>> Completed purge-all\033[0m\n"
 
 # ── Compare ───────────────────────────────────────────────────────────────────
 # compare-N  Sweep current (tuned) settings vs restored defaults, rank top-5
@@ -351,28 +395,45 @@ purge-all: $(foreach n,$(LINK_COUNTS),purge-$(n))
 
 define make-compare-target
 compare-$(1):
-	@printf "\033[1;36m>> Compare $(1)-link: snapshot current settings\033[0m\n"
-	@cp configs/profiles.json /tmp/profiles_compare_$(1).json
 	@set -e; \
 	DATA_DIR="$(if $(filter 1,$(1)),data/1 Pendulum,data/$(1) Pendulums)"; \
+	COMPARE_DIR="$$$$DATA_DIR/Compare"; \
+	UPDATED_DIR="$$$$COMPARE_DIR/Updated"; \
+	RESTORE_DIR="$$$$COMPARE_DIR/Restore"; \
+	PROFILE_SNAPSHOT="$$$$(mktemp /tmp/profiles_compare_$(1).XXXXXX.json)"; \
+	cleanup() { \
+		status="$$$$1"; \
+		printf "\033[1;36m>> Compare $(1)-link: restore original settings\033[0m\n"; \
+		cp "$$$$PROFILE_SNAPSHOT" configs/profiles.json; \
+		rm -f "$$$$PROFILE_SNAPSHOT"; \
+		$(PYTHON) main.py --links $(1) --prepare-runtime; \
+		if [ "$$$$status" -eq 0 ]; then \
+			printf "\033[1;36m>> Completed compare-$(1)\033[0m\n"; \
+		fi; \
+	}; \
+	trap 'status="$$$$?"; cleanup "$$$$status"' EXIT; \
+	printf "\033[1;36m>> Compare $(1)-link: snapshot current settings\033[0m\n"; \
+	cp configs/profiles.json "$$$$PROFILE_SNAPSHOT"; \
+	printf "\033[1;36m>> Compare $(1)-link: current profile vs restored defaults\033[0m\n"; \
 	printf "\033[1;36m>> Compare $(1)-link: sweep with current (tuned) settings\033[0m\n"; \
-	$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$$DATA_DIR/Compare/Updated"; \
-	$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis --skip-sweep-artifacts --output-dir "$$DATA_DIR/Compare/Updated"; \
-	printf "\033[1;36m>> Compare $(1)-link: restore solver defaults\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$$$$UPDATED_DIR"; \
+	$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis --skip-sweep-artifacts --output-dir "$$$$UPDATED_DIR"; \
+	printf "\033[1;36m>> Compare $(1)-link: restore default profile settings\033[0m\n"; \
 	$(PYTHON) main.py --links $(1) --restore-solver-defaults; \
 	printf "\033[1;36m>> Compare $(1)-link: sweep with restored defaults\033[0m\n"; \
-	$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$$DATA_DIR/Compare/Restore"; \
-	$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis --skip-sweep-artifacts --output-dir "$$DATA_DIR/Compare/Restore"; \
+	$(PYTHON) main.py --links $(1) $(TEST_SWEEP_ARGS) --output-dir "$$$$RESTORE_DIR"; \
+	$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis --skip-sweep-artifacts --output-dir "$$$$RESTORE_DIR"; \
 	printf "\033[1;36m>> Compare $(1)-link: generate comparison report\033[0m\n"; \
-	$(PYTHON) main.py --links $(1) --compare-sweep-results --compare-dir "$$DATA_DIR/Compare"
-	@printf "\033[1;36m>> Compare $(1)-link: restore original settings\033[0m\n"
-	@cp /tmp/profiles_compare_$(1).json configs/profiles.json
-	@$(PYTHON) main.py --links $(1) --prepare-runtime
+	$(PYTHON) main.py --links $(1) --compare-sweep-results --compare-dir "$$$$COMPARE_DIR"
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-compare-target,$(n))))
 
-compare-all: $(foreach n,$(LINK_COUNTS),compare-$(n))
-	@:
+compare-all:
+	@printf "\033[1;36m>> Compare all: running compare-1 through compare-8\033[0m\n"
+	@for n in $(LINK_COUNTS); do \
+		$(MAKE) compare-$$n; \
+	done
+	@printf "\033[1;36m>> Completed compare-all\033[0m\n"
 
 # ── Benchmark ────────────────────────────────────────────────────────────────
 
@@ -380,7 +441,7 @@ LINKS ?= 1
 
 benchmark-native:
 	@printf "\033[1;36m>> Running C++ benchmark for $(LINKS) link(s)\033[0m\n"
-	@if [ ! -f $(CPP_RUNTIME_BIN) ]; then echo "Runtime missing. Run 'make build-native' first."; exit 1; fi
+	@if [ ! -f $(CPP_RUNTIME_BIN) ]; then echo "Runtime missing. Run 'make build-native' or 'make build-native-fresh' first."; exit 1; fi
 	$(CPP_RUNTIME_BIN) --links $(LINKS) --steps 20 --warmup 3 --quiet --no-csv --json-timing
 
 postprocess-native:
@@ -388,16 +449,19 @@ postprocess-native:
 	$(PYTHON) main.py --postprocess-only --links $(LINKS)
 
 cross-plots:
+	@printf "\033[1;36m>> Regenerating cross-system comparison plots\033[0m\n"
 	$(PYTHON) main.py --cross-system-plots
 
 # ── Utility ──────────────────────────────────────────────────────────────────
 
 clean:
+	@printf "\033[1;36m>> Cleaning build artifacts and generated solver code\033[0m\n"
 	rm -rf acados/build cpp_runtime/build c_generated_code* *.so *.dylib *.dll *.o
 	rm -rf __pycache__ .pytest_cache
 	rm -f acados/CMakeCache.txt
 
 distclean: clean
+	@printf "\033[1;36m>> Deep cleaning virtualenv, acados, and data\033[0m\n"
 	rm -rf .venv acados data
 
 help:
@@ -407,7 +471,8 @@ help:
 	@printf "  build-acados-openmp        Build acados with OpenMP\n"
 	@printf "  build-acados-no-openmp     Build acados without OpenMP\n"
 	@printf "  prepare-runtime-all        Generate C++ solver code for all link counts\n"
-	@printf "  build-native               Build C++ runtime (runs prepare-runtime-all first)\n"
+	@printf "  build-native               Build C++ runtime from existing generated runtime assets\n"
+	@printf "  build-native-fresh         Regenerate all runtime assets, then build C++ runtime\n"
 	@printf "  clean                      Remove build artifacts and generated solver code\n"
 	@printf "  distclean                  Deep clean: remove venv, acados, and all data\n"
 	@printf "\n"
@@ -426,9 +491,10 @@ help:
 	@printf "                             Tune weights at timing from current profiles.json, apply result\n"
 	@printf "  cmaes-all                  CMA-ES for all link counts\n"
 	@printf "                             CMAES_WORKERS=$(CMAES_WORKERS)  CMAES_GENERATIONS=$(CMAES_GENERATIONS)  CMAES_POPSIZE=$(CMAES_POPSIZE)\n"
+	@printf "                             CMAES_MODE=$(CMAES_MODE)  (for example: auto)\n"
 	@printf "\n"
 	@printf "Full pipeline:\n"
-	@printf "  full-N  (full-1 .. full-8) sweep → cmaes → sweep → results → update\n"
+	@printf "  full-N  (full-1 .. full-8) purge -> pre-sweep -> cmaes -> post-sweep -> showdown -> results -> update\n"
 	@printf "  full-all                   Full pipeline for all link counts\n"
 	@printf "\n"
 	@printf "Results:\n"
@@ -439,7 +505,7 @@ help:
 	@printf "Update:\n"
 	@printf "  update-N  (update-1 .. update-8)\n"
 	@printf "                             Regenerate docs and cross-system plots\n"
-	@printf "  update-all                 Update docs for all link counts\n"
+	@printf "  update-all                 Run one global docs and cross-system plot refresh\n"
 	@printf "\n"
 	@printf "Restore:\n"
 	@printf "  restore-N  (restore-1 .. restore-8)\n"

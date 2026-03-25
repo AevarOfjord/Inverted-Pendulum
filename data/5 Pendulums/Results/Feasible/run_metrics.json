@@ -1,0 +1,57 @@
+{
+  "control_interval_s": 0.06,
+  "control_metrics": {
+    "control_effort_l1": 464.2154122830739,
+    "max_force_utilization": 0.6161239539363489,
+    "peak_force_N": 49.28991631490791,
+    "rms_force_N": 7.257353611063411
+  },
+  "convergence_metrics": {
+    "balance_angle_threshold_rad": 0.05,
+    "balance_cart_position_threshold_m": 0.1,
+    "balance_entry_count": 1,
+    "balance_exit_count": 0,
+    "balance_fraction": 1.0,
+    "balance_rate_threshold_rad_s": 0.25,
+    "converged": 1,
+    "convergence_time_s": 2.4,
+    "final_hold_duration_s": 10.08,
+    "first_balance_time_s": 2.4
+  },
+  "final_metrics": {
+    "max_angular_rate_rad_s": 2.904762202431157e-06,
+    "max_cart_position_m": 8.369672616647476e-05,
+    "max_wrapped_angle_rad": 4.169767430119968e-06,
+    "mean_cart_position_m": 6.144500102634408e-05
+  },
+  "horizon": 25,
+  "horizon_time_s": 1.5,
+  "n_links": 5,
+  "retry_metrics": {
+    "retry_count": 0,
+    "retry_rate": 0.0
+  },
+  "system_label": "Quintuple Inverted Pendulum on a Cart",
+  "timing_metrics": {
+    "avg_ms": 14.850403362318836,
+    "deadline_margin_min_ms": 6.68849999999982,
+    "deadline_ms": 60.0,
+    "deadline_overrun_rate": 0.0,
+    "deadline_overrun_total_ms": 0.0,
+    "max_deadline_ratio": 0.888525000000003,
+    "max_ms": 53.31150000000018,
+    "median_ms": 10.832875000000186,
+    "missed_deadlines": 0,
+    "p95_deadline_ratio": 0.6038389583333325,
+    "p95_ms": 36.23033749999995,
+    "p99_ms": 47.91789002000005,
+    "real_time_safe": true,
+    "samples": 207,
+    "solve_time_std_ms": 9.456812699568468
+  },
+  "trajectory_metrics": {
+    "max_cart_excursion_m": 1.2250785859074615,
+    "max_cart_utilization": 0.8167190572716411,
+    "rms_cart_position_m": 0.2622305783144761
+  }
+}
