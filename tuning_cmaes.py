@@ -50,19 +50,26 @@ from visualization.sweep_plots import (
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 
-OBJECTIVE_VERSION = "cmaes_fast_feasible_balance_v1"
+OBJECTIVE_VERSION = "cmaes_fast_feasible_balance_v2"
 DEFAULT_CMAES_SEED = 7
 DEFAULT_CMAES_GENERATIONS = 12
-DEFAULT_CMAES_POPSIZE = 8
+DEFAULT_CMAES_POPSIZE = 12
 DEFAULT_CMAES_SIGMA = 0.35
 
 TUNABLE_WEIGHT_SPECS: Dict[str, Tuple[float, float]] = {
-    "input_regularization": (1.0e-5, 1.0),
-    "w_energy_stage": (1.0, 100.0),
-    "w_upright_stage": (0.1, 20.0),
-    "w_angular_velocity_stage": (1.0e-3, 5.0),
-    "w_cart_position_stage": (1.0e-3, 10.0),
-    "w_cart_velocity_stage": (1.0e-3, 5.0),
+    # Stage weights
+    "input_regularization":        (1.0e-5, 1.0),
+    "w_energy_stage":              (1.0, 100.0),
+    "w_upright_stage":             (0.1, 20.0),
+    "w_angular_velocity_stage":    (1.0e-3, 5.0),
+    "w_cart_position_stage":       (1.0e-3, 10.0),
+    "w_cart_velocity_stage":       (1.0e-3, 5.0),
+    # Terminal weights
+    "w_energy_terminal":           (1.0, 200.0),
+    "w_upright_terminal":          (5.0, 500.0),
+    "w_angular_velocity_terminal": (0.1, 30.0),
+    "w_cart_position_terminal":    (0.5, 100.0),
+    "w_cart_velocity_terminal":    (0.1, 30.0),
 }
 TUNABLE_WEIGHT_NAMES: Tuple[str, ...] = tuple(TUNABLE_WEIGHT_SPECS.keys())
 
@@ -466,7 +473,8 @@ def _single_variant_objective(
             deadline_penalty += _DEADLINE_RATIO_PENALTY * (max_deadline_ratio - 1.0)
 
     baseline_time = convergence_time_s if np.isfinite(convergence_time_s) else (params.max_swingup_time_s + params.balance_hold_time_s)
-    objective_score = float(baseline_time + penalty + deadline_penalty)
+    normalized_time = baseline_time / max(params.max_swingup_time_s, 1.0)
+    objective_score = float(normalized_time + penalty + deadline_penalty)
     feasible = (not failure_reasons) and np.isfinite(objective_score)
 
     return objective_score, {
@@ -534,7 +542,7 @@ def evaluate_weight_candidate(
     feasible_count = int(sum(int(item["feasible"]) for item in variant_results))
     convergence_times = [item["convergence_time_s"] for item in variant_results if np.isfinite(item["convergence_time_s"])]
     return {
-        "objective_score": float(aggregate_score),
+        "objective_score": float(aggregate_score / len(variant_results)),
         "feasible_count": feasible_count,
         "variant_count": len(variant_results),
         "mean_convergence_time_s": float(np.mean(convergence_times)) if convergence_times else float("nan"),
