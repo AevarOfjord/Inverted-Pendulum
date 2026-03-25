@@ -49,12 +49,7 @@ The solver then converts this second-order system into the first-order state der
 
 ## Physical Structure
 
-The default profiles use tapered links:
-
-- lower links are longer and heavier
-- upper links are shorter and lighter
-
-That gives a more realistic chain than equal-length, equal-mass rods and affects both the energy landscape and the MPC weighting requirements.
+The default profiles use uniform links: all links share the same length (0.25 m) and mass (0.25 kg). The cart has a mass of 1.0 kg and travels on a ±1.5 m track (3 m total).
 
 ## Numerical Treatment
 

@@ -17,18 +17,31 @@ def pendulum_folder_name(n_links: int) -> str:
 
 
 def normalize_mode_label(mode: str) -> str:
-    """Normalize public/internal mode labels onto the logical mode names."""
+    """Normalize public/internal mode labels onto the logical mode names.
+
+    Canonical forms: "feasible" and "nonfeasible".
+    Aliases accepted: "real_time"/"deadline_enforced" → "feasible";
+                      "unconstrained"/"unbounded"     → "nonfeasible".
+    """
     normalized = str(mode or "").strip().lower()
-    if normalized in {"deadline_enforced", "feasible"}:
+    if normalized in {"feasible", "real_time", "deadline_enforced"}:
         return "feasible"
-    if normalized in {"unbounded", "nonfeasible"}:
+    if normalized in {"nonfeasible", "unconstrained", "unbounded"}:
         return "nonfeasible"
-    raise ValueError(f"Unsupported mode '{mode}'. Expected feasible/nonfeasible or deadline_enforced/unbounded.")
+    raise ValueError(
+        f"Unsupported mode '{mode}'. "
+        "Expected feasible/nonfeasible (or aliases: real_time/unconstrained/deadline_enforced/unbounded)."
+    )
 
 
 def mode_results_folder_name(mode: str) -> str:
-    """Return the title-case directory label for a mode."""
+    """Return the directory name for a mode (kept short for filesystem paths)."""
     return "Feasible" if normalize_mode_label(mode) == "feasible" else "Nonfeasible"
+
+
+def mode_display_name(mode: str) -> str:
+    """Return the human-readable display name for a mode."""
+    return "Real Time Feasible" if normalize_mode_label(mode) == "feasible" else "Non Real Time Feasible"
 
 
 def mode_internal_name(mode: str) -> str:

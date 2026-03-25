@@ -44,10 +44,10 @@ DEADLINE_SAFETY_MARGIN_S: float = 0.002  # 2 ms
 # Visualization-only track half-length — used to draw the physical track in
 # animations and plots.  This is NOT the OCP cart-position constraint; each
 # link count has its own `cart_position_limit` in template_model.py that the
-# solver enforces (0.8 m for 1-link, scaling up per link count).  Scoring uses
+# solver enforces (1.5 m for all link counts = 3 m total track).  Scoring uses
 # the per-run `cart_position_limit` (falling back to this constant for legacy
 # CSVs that pre-date the per-link field).
-TRACK_HALF_LENGTH_M: float = 1.0
+TRACK_HALF_LENGTH_M: float = 1.5
 
 # ── Sweep runtime constants ──────────────────────────────────────────────────
 # These govern the sweep orchestration logic in sweep.py.  Centralised here so

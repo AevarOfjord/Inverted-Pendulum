@@ -7,9 +7,10 @@ These rows are the current recommended winners from the live sweep CSVs. For 1-3
 <!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 60 ms | 15 | 0.90 | 3.960 | 0.861 | 1.020 | 27.411 | 0.800 | 55.4 | 0.086 |
-| 2 | 70 ms | 10 | 0.70 | 1.820 | 0.672 | 0.916 | 15.198 | 0.532 | 50.3 | 0.027 |
-| 3 | 50 ms | 25 | 1.25 | 2.350 | 1.040 | 1.381 | 30.550 | 1.047 | 50.0 | 0.000 |
+| 1 | 40 ms | 10 | 0.40 | 1.280 | 0.225 | 0.349 | 0.962 | 0.563 | 80.0 | 0.030 |
+| 2 | 70 ms | 10 | 0.70 | 1.820 | 0.284 | 0.349 | 0.582 | 0.532 | 50.3 | 0.000 |
+| 3 | 40 ms | 25 | 1.00 | 1.800 | 0.640 | 0.901 | 1.144 | 1.169 | 60.6 | 0.000 |
+| 4 | 90 ms | 10 | 0.90 | 1.890 | 3.474 | 9.009 | 29.841 | 0.884 | 80.0 | 0.140 |
 <!-- WINNERS_TABLE_FEASIBLE_END -->
 
 ## Current Winners: Best Quality
@@ -19,11 +20,11 @@ This table uses `control_interval_sweep_summary_nonfeasible.csv` for 4-7 links, 
 <!-- WINNERS_TABLE_QUALITY_START -->
 | Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 60 ms | 15 | 0.90 | 3.960 | 0.317 | 0.446 | 5.976 | 0.800 | 55.4 | 0.037 |
-| 2 | 70 ms | 10 | 0.70 | 1.820 | 0.602 | 0.970 | 5.369 | 0.532 | 50.3 | 0.000 |
-| 3 | 40 ms | 25 | 1.00 | 1.800 | 1.946 | 2.302 | 64.744 | 1.169 | 60.6 | 0.082 |
-| 4 | 50 ms | 20 | 1.00 | 1.800 | 10.274 | 34.840 | 108.579 | 0.779 | 60.1 | 0.033 |
-| 5 | 70 ms | 25 | 1.75 | 2.870 | 47.231 | 98.060 | 151.947 | 0.976 | 61.6 | 0.127 |
+| 1 | 40 ms | 10 | 0.40 | 1.280 | 0.238 | 0.357 | 0.499 | 0.563 | 80.0 | 0.068 |
+| 2 | 70 ms | 10 | 0.70 | 1.820 | 0.391 | 0.478 | 0.593 | 0.532 | 50.3 | 0.000 |
+| 3 | 40 ms | 25 | 1.00 | 1.800 | 1.152 | 1.448 | 6.758 | 1.169 | 60.6 | 0.060 |
+| 4 | 50 ms | 20 | 1.00 | 1.800 | 5.827 | 18.440 | 35.825 | 0.779 | 60.1 | 0.027 |
+| 5 | 70 ms | 25 | 1.75 | 2.870 | 45.757 | 96.962 | 161.423 | 0.976 | 61.6 | 0.131 |
 <!-- WINNERS_TABLE_QUALITY_END -->
 
 ## What The Modes Mean
@@ -46,16 +47,16 @@ This is the current shape of the search space. Links 1-3 contribute one 150-row 
 <!-- COVERAGE_TABLE_START -->
 | Links | Mode | Successful | Real-time safe | Converged | Feasible |
 | ---: | --- | ---: | ---: | ---: | ---: |
-| 1 | deadline_enforced | 28 | 11 | 24 | 8 |
-| 1 | unbounded | 32 | 14 | 28 | 28 |
-| 2 | deadline_enforced | 34 | 12 | 34 | 12 |
-| 2 | unbounded | 35 | 17 | 35 | 35 |
-| 3 | deadline_enforced | 10 | 2 | 7 | 1 |
-| 3 | unbounded | 13 | 2 | 12 | 12 |
-| 4 | deadline_enforced | 33 | 0 | 0 | 0 |
-| 4 | unbounded | 22 | 0 | 21 | 21 |
-| 5 | deadline_enforced | 40 | 1 | 0 | 0 |
-| 5 | unbounded | 18 | 0 | 15 | 12 |
+| 1 | Real Time Feasible | 64 | 45 | 64 | 45 |
+| 1 | Non Real Time Feasible | 66 | 55 | 66 | 66 |
+| 2 | Real Time Feasible | 36 | 27 | 36 | 27 |
+| 2 | Non Real Time Feasible | 39 | 29 | 39 | 39 |
+| 3 | Real Time Feasible | 11 | 10 | 11 | 10 |
+| 3 | Non Real Time Feasible | 11 | 8 | 11 | 11 |
+| 4 | Real Time Feasible | 10 | 10 | 7 | 6 |
+| 4 | Non Real Time Feasible | 29 | 5 | 27 | 25 |
+| 5 | Real Time Feasible | 52 | 1 | 0 | 0 |
+| 5 | Non Real Time Feasible | 18 | 0 | 17 | 14 |
 <!-- COVERAGE_TABLE_END -->
 
 ## Practical Takeaways

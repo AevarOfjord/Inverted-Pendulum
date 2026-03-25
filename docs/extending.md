@@ -2,7 +2,7 @@
 
 ## Adding A New Link Count
 
-The current project supports 1 to 7 links. Adding an 8th link means updating the model, solver profile, CLI validation, and Make targets so the new case participates in the same sweep and run pipeline as the existing ones.
+The current project supports 1 to 8 links. Adding further link counts means updating the model, solver profile, CLI validation, and Make targets so the new case participates in the same sweep and run pipeline as the existing ones.
 
 ## 1. Add The Physical Profile In `template_model.py`
 
@@ -28,12 +28,10 @@ Keep the profile internally consistent:
 
 ## 2. Extend The Solver Profile In `template_mpc.py`
 
-`_solver_profile()` currently supports 1 to 7 links only.
+`_solver_profile()` supports 1 to 8 links.
 
 - 1 to 3 links use `SQP_RTI`
-- 4 to 7 links use full `SQP` with link-count-dependent `nlp_solver_max_iter`, `tol`, and `qp_solver_iter_max`
-
-If you add 8 links, decide whether it should stay on the 4 to 7 style SQP branch or whether it needs an even more conservative profile.
+- 4 to 8 links use full `SQP` with link-count-dependent `nlp_solver_max_iter`, `tol`, and `qp_solver_iter_max`
 
 The current full-SQP scaling is:
 
@@ -43,8 +41,9 @@ The current full-SQP scaling is:
 | 5 | 6 | `5e-4` | 500 |
 | 6 | 8 | `1e-3` | 600 |
 | 7 | 8 | `1e-3` | 600 |
+| 8 | 8 | `1e-3` | 600 |
 
-An 8-link case will probably need to start at least this conservatively.
+For link counts beyond 8, start at least as conservatively as the 7–8 link profile.
 
 ## 3. Extend CLI Validation In `main.py`
 
@@ -71,13 +70,15 @@ That automatically expands:
 - `updateN`
 - `fullN`
 
-Also update `TEST_SWEEP_TOTAL_ALL`, which is currently hardcoded around the number of supported link counts.
+Also update `TEST_SWEEP_TOTAL_ALL` in the Makefile, which is hardcoded around the number of supported link counts.
 
 ## 5. Keep The Track Limit Consistent
 
+All current link counts use a ±1.5 m track (3 m total).
+
 The sweep filter uses `TRACK_HALF_LENGTH_M` from [constants.py](../constants.py).
 
-The OCP constraint uses `cart_position_limit` from the per-link profile in [template_model.py](../template_model.py).
+The OCP hard constraint uses `cart_position_limit` from the per-link profile in [template_model.py](../template_model.py).
 
 If you change the physical track assumptions, update both so:
 
@@ -121,19 +122,19 @@ edit `compute_control_interval_score()` and its helpers in that file.
 
 ## 8. Recommended Bring-Up Sequence
 
-For a new link count:
+For a new link count (example: 9 links):
 
 ```bash
-make test8
-make results8
-make update8
-make run8
+make test9
+make results9
+make update9
+make run9
 ```
 
 During early bring-up it is often safer to:
 
 1. use a reduced sweep range
-2. inspect `data/tests/8 Pendulums/control_interval_sweep_summary.csv`
+2. inspect `data/9 Pendulums/Tuning/Sweep/control_interval_sweep_summary.csv`
 3. confirm whether any row is `strict`
 4. only then accept the recommended winner as a default
 

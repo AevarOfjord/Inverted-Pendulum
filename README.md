@@ -3,23 +3,23 @@
 Nonlinear Model Predictive Control (NMPC) for swing-up and balance of 1 to 8 linked inverted pendulums on a cart. Built with CasADi for symbolic Lagrangian dynamics, acados for real-time NMPC solvers, and a native C++ runtime for the closed-loop control path.
 
 <p align="center">
-  <img src="data/7%20Pendulums/nonfeasible/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
+  <img src="data/6%20Pendulums/Results/Nonfeasible/sextuple_inverted_pendulum.gif" alt="6-link inverted pendulum swing-up" width="700">
 </p>
 
 ## Gallery
 
 <table>
 <tr>
-<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/feasible/single_inverted_pendulum.gif" alt="1-link swing-up" width="200"></td>
-<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/feasible/double_inverted_pendulum.gif" alt="2-link swing-up" width="200"></td>
-<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/feasible/triple_inverted_pendulum.gif" alt="3-link swing-up" width="200"></td>
-<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/feasible/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="200"></td>
+<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/Results/Feasible/single_inverted_pendulum.gif" alt="1-link swing-up" width="200"></td>
+<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/Results/Feasible/double_inverted_pendulum.gif" alt="2-link swing-up" width="200"></td>
+<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/Results/Feasible/triple_inverted_pendulum.gif" alt="3-link swing-up" width="200"></td>
+<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/Results/Feasible/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="200"></td>
 </tr>
 <tr>
-<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/nonfeasible/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="200"></td>
-<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/nonfeasible/sextuple_inverted_pendulum.gif" alt="6-link swing-up" width="200"></td>
-<td align="center"><strong>7 Links</strong><br><img src="data/7%20Pendulums/nonfeasible/septuple_inverted_pendulum.gif" alt="7-link swing-up" width="200"></td>
-<td align="center"><strong>3D View</strong><br><img src="data/3%20Pendulums/feasible/triple_inverted_pendulum_3d.gif" alt="3-link 3D perspective" width="200"></td>
+<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/Results/Feasible/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="200"></td>
+<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/Results/Nonfeasible/sextuple_inverted_pendulum.gif" alt="6-link swing-up" width="200"></td>
+<td align="center"><strong>3D View</strong><br><img src="data/3%20Pendulums/Results/Feasible/triple_inverted_pendulum_3d.gif" alt="3-link 3D perspective" width="200"></td>
+<td align="center"><strong>Feasible vs Non-RT</strong><br><img src="data/4%20Pendulums/Results/control_interval_comparison.gif" alt="4-link real-time comparison" width="200"></td>
 </tr>
 </table>
 
@@ -82,7 +82,7 @@ Full nonlinear Lagrangian mechanics for an N-link pendulum on a cart. The equati
 | 7 | 0.25 | 0.25 |
 | 8 | 0.25 | 0.25 |
 
-Each system uses links 1 through N. For example, the 3-link pendulum has a total chain length of 0.75 m and total link mass of 0.75 kg. Track half-lengths scale with link count (±0.8 m for 1-link up to ±2.0 m for 7-link). The 8-link system uses a simulation-only track of ±20 m and a force limit of 200 N.
+Each system uses links 1 through N. For example, the 3-link pendulum has a total chain length of 0.75 m and total link mass of 0.75 kg. All link counts use a ±1.5 m track (3 m total).
 
 ### Control
 
@@ -102,8 +102,10 @@ Each link count is tuned via an automated 2D sweep over the same **150 interval/
 
 For **1-3 links**, that grid is run once because they are already real-time capable. For **4-8 links**, each grid cell is run twice:
 
-- **Deadline-enforced mode**: solve budget is capped by the control interval, meant to reflect hardware deployment
-- **Unbounded mode**: solve budget is not capped, meant to show best achievable control quality
+- **Real Time Feasible**: solve budget is capped by the control interval, reflecting hardware deployment constraints
+- **Non Real Time Feasible**: solve budget is unconstrained, showing best achievable control quality
+
+If the Non Real Time Feasible run already satisfies the real-time deadline (zero missed deadlines, max solve time below the control interval), its artifacts are promoted to the Real Time Feasible result — no duplicate simulation needed.
 
 That means 1-3 links still sweep **150 jobs**, while 4-8 links sweep **300 jobs**.
 
@@ -111,33 +113,34 @@ Winners are ranked by hard feasibility gates (successful run, convergence, at le
 
 ## Results
 
-### Sweep Winners: Real-Time Feasible
+### Sweep Winners: Real Time Feasible
 
-Links 1–7 converge from a hanging start to sustained upright balance:
+Links 1–5 converge from a hanging start to sustained upright balance within the real-time deadline:
 
 <!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 60 ms | 15 | 0.90 | 3.960 | 0.861 | 1.020 | 27.411 | 0.800 | 55.4 | 0.086 |
-| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.672 | 0.916 | 15.198 | 0.532 | 50.3 | 0.027 |
-| 3 | SQP_RTI | 50 ms | 25 | 1.25 | 2.350 | 1.040 | 1.381 | 30.550 | 1.047 | 50.0 | 0.000 |
+| 1 | SQP_RTI | 40 ms | 10 | 0.40 | 1.280 | 0.225 | 0.349 | 0.962 | 0.563 | 80.0 | 0.030 |
+| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.284 | 0.349 | 0.582 | 0.532 | 50.3 | 0.000 |
+| 3 | SQP_RTI | 40 ms | 25 | 1.00 | 1.800 | 0.640 | 0.901 | 1.144 | 1.169 | 60.6 | 0.000 |
+| 4 | SQP | 90 ms | 10 | 0.90 | 1.890 | 3.474 | 9.009 | 29.841 | 0.884 | 80.0 | 0.140 |
 <!-- WINNERS_TABLE_FEASIBLE_END -->
 
-### Sweep Winners: Best Quality
+### Sweep Winners: Non Real Time Feasible
 
-These winners ignore the real-time deadline for 4-8 links and show the best control-quality configuration when the solver is allowed to run to convergence.
+These winners run the solver unconstrained and show the best control quality when the deadline is not enforced. For 6-7 links this is the only category with results, since those systems cannot meet the real-time deadline.
 
 <!-- WINNERS_TABLE_QUALITY_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 60 ms | 15 | 0.90 | 3.960 | 0.317 | 0.446 | 5.976 | 0.800 | 55.4 | 0.037 |
-| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.602 | 0.970 | 5.369 | 0.532 | 50.3 | 0.000 |
-| 3 | SQP_RTI | 40 ms | 25 | 1.00 | 1.800 | 1.946 | 2.302 | 64.744 | 1.169 | 60.6 | 0.082 |
-| 4 | SQP | 50 ms | 20 | 1.00 | 1.800 | 10.274 | 34.840 | 108.579 | 0.779 | 60.1 | 0.033 |
-| 5 | SQP | 70 ms | 25 | 1.75 | 2.870 | 47.231 | 98.060 | 151.947 | 0.976 | 61.6 | 0.127 |
+| 1 | SQP_RTI | 40 ms | 10 | 0.40 | 1.280 | 0.238 | 0.357 | 0.499 | 0.563 | 80.0 | 0.068 |
+| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.391 | 0.478 | 0.593 | 0.532 | 50.3 | 0.000 |
+| 3 | SQP_RTI | 40 ms | 25 | 1.00 | 1.800 | 1.152 | 1.448 | 6.758 | 1.169 | 60.6 | 0.060 |
+| 4 | SQP | 50 ms | 20 | 1.00 | 1.800 | 5.827 | 18.440 | 35.825 | 0.779 | 60.1 | 0.027 |
+| 5 | SQP | 70 ms | 25 | 1.75 | 2.870 | 45.757 | 96.962 | 161.423 | 0.976 | 61.6 | 0.131 |
 <!-- WINNERS_TABLE_QUALITY_END -->
 
-**Real-time budget**: deployable rows must have zero missed deadlines, which is equivalent to keeping every solve under the control interval. P95 Solve remains a diagnostic summary, not the feasibility gate.
+**Real-time budget**: the key metric for hardware deployment is the solve/CI ratio — solver time as a fraction of the control interval. A ratio below 1.0 on every step means zero missed deadlines. P95 and Max solve times are diagnostic context; the hard gate is zero missed deadlines across the full run.
 
 ### Cross-System Comparison
 
@@ -171,8 +174,8 @@ These winners ignore the real-time deadline for 4-8 links and show the best cont
 
 ## Limitations
 
-- **6-7 link systems are not real-time feasible.** Solver times for 6-7 links routinely exceed the control interval (P95 of ~1.1-1.3 s against a 60 ms budget). These configurations demonstrate scalability of the approach, not deployable controllers. 1-5 link systems meet all real-time deadlines.
-- **8-link system is beyond current solver capacity.** Even with generous track limits (±20 m), 200 N force, and an extended per-step budget, the 8-link SQP solver cannot generate useful swing-up trajectories within the simulation. It is included in the codebase as an aspirational upper bound, not a working result.
+- **6-7 link systems are not real-time feasible.** Solver times for 6-7 links routinely exceed the control interval. These configurations demonstrate scalability of the approach and produce visually stable swing-up results, but are not deployable controllers under the deadline constraint.
+- **8-link system is beyond current solver capacity.** Even with a 200 N force limit and an extended per-step budget, the 8-link SQP solver does not generate useful swing-up trajectories within the simulation. It is included in the codebase as an aspirational upper bound.
 - **Simulation only.** No hardware interface is implemented. The C++ runtime is structured for hardware deployment but has not been validated on physical hardware.
 - **acados dependency.** The build requires compiling acados from source as a git submodule. This takes a few minutes and requires CMake + a C compiler.
 
@@ -197,13 +200,13 @@ configs/profiles.json    Per-link-count tuned solver parameters
 | --- | --- |
 | `install` | Create `.venv`, install Python deps, build acados |
 | `build-native` | Generate runtime assets + build C++ runtime |
-| `run1` ... `run7` | Run the sweep winner for N links |
-| `run-native1` ... `run-native7` | Run via the C++ runtime |
-| `test1` ... `test7` | Run the parameter sweep (`150` jobs for 1-3, `300` jobs for 4-7) |
-| `results1` ... `results7` | Re-score and regenerate reports from existing CSVs |
-| `update1` ... `update7` | Update `configs/profiles.json` if the winner changed |
-| `full1` ... `full7` | Sweep + score + update + rebuild + run |
-| `test-all` / `results-all` / `update-all` | Batch versions |
+| `run1` ... `run8` | Run both Real Time Feasible and Non Real Time Feasible results for N links |
+| `run-native1` ... `run-native8` | Run via the C++ runtime |
+| `test1` ... `test8` | Run the parameter sweep (`150` jobs for 1-3, `300` jobs for 4-8) |
+| `results1` ... `results8` | Re-score and regenerate reports from existing CSVs |
+| `update1` ... `update8` | Update `configs/profiles.json` if the winner changed |
+| `full1` ... `full8` | Sweep + score + update + rebuild + run |
+| `test-all` / `results-all` / `update-all` / `full-all` | Batch versions across all link counts |
 
 ## Tech Stack
 

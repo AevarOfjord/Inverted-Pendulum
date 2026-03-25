@@ -41,6 +41,7 @@ from sweep import (  # noqa: E402
     analyze_control_interval_sweep,
     run_best_from_sweep,
     run_best_from_sweep_all_modes,
+    run_profile_all_modes,
     sweep_control_intervals,
 )
 from defaults_updater import restore_solver_defaults, update_defaults_from_cmaes, update_defaults_from_sweep  # noqa: E402
@@ -176,6 +177,16 @@ def parse_args() -> argparse.Namespace:
         help="When used with --run-best-from-sweep, skip instead of failing if no viable winner exists.",
     )
     parser.add_argument(
+        "--run-all-modes",
+        action="store_true",
+        help="Run the current profiles.json configuration in both deadline-enforced and unbounded modes.",
+    )
+    parser.add_argument(
+        "--regenerate-results",
+        action="store_true",
+        help="Re-render plots, GIFs, and metrics from existing time_series.csv files in Results/ subdirectories.",
+    )
+    parser.add_argument(
         "--sweep-start",
         type=int,
         default=int(sweep_cfg.get("horizon_start", 5)),
@@ -242,6 +253,11 @@ def parse_args() -> argparse.Namespace:
         help="Reduce per-artifact chatter during --analyze-sweep-results.",
     )
     parser.add_argument(
+        "--skip-sweep-artifacts",
+        action="store_true",
+        help="When analyzing a sweep, update scored CSVs only and skip plots/GIFs.",
+    )
+    parser.add_argument(
         "--quiet-run-steps",
         action="store_true",
         help="Suppress per-step logs during --run-best-from-sweep or a normal run.",
@@ -300,10 +316,21 @@ def parse_args() -> argparse.Namespace:
         help="Deterministic seed for CMA-ES (default: %(default)s).",
     )
     parser.add_argument(
+        "--cmaes-restarts",
+        type=int,
+        default=1,
+        help="Number of independent CMA-ES runs from different seeds; best result is kept (default: %(default)s).",
+    )
+    parser.add_argument(
         "--cmaes-result-dir",
         type=Path,
         default=None,
         help="Optional directory containing a saved CMA-ES best_result.json to apply.",
+    )
+    parser.add_argument(
+        "--cmaes-skip-result-artifacts",
+        action="store_true",
+        help="During CMA-ES postprocessing, skip plots/GIFs and final rendered runs.",
     )
 
     return parser.parse_args()
@@ -352,7 +379,36 @@ if __name__ == "__main__":
             popsize=arguments.cmaes_popsize,
             workers=arguments.parallel_cmaes,
             output_directory=arguments.output_dir,
+            n_restarts=arguments.cmaes_restarts,
+            render_artifacts=not arguments.cmaes_skip_result_artifacts,
         )
+    elif arguments.run_all_modes:
+        run_profile_all_modes(
+            arguments.links,
+            print_steps=not arguments.quiet_run_steps,
+        )
+    elif arguments.regenerate_results:
+        from utils import pendulum_results_mode_directory
+        for label in ("feasible", "nonfeasible"):
+            results_dir = pendulum_results_mode_directory(arguments.links, label)
+            csv_path = results_dir / "time_series.csv"
+            if csv_path.exists():
+                print(f"\nRegenerating results for {label}: {results_dir}")
+                postprocess_saved_csv(
+                    arguments.links,
+                    csv_path=csv_path,
+                    output_directory=results_dir,
+                )
+            else:
+                print(f"Skipping {label}: no time_series.csv in {results_dir}")
+        from visualization.cross_system import plot_cross_system_comparison, plot_scaling_analysis
+        data_dir = Path("data")
+        comparison_path = plot_cross_system_comparison(data_dir)
+        if comparison_path:
+            print(f"Cross-system comparison saved to {comparison_path}")
+        scaling_path = plot_scaling_analysis(data_dir)
+        if scaling_path:
+            print(f"Scaling analysis saved to {scaling_path}")
     elif arguments.run_best_from_sweep:
         if arguments.output_dir is not None:
             # Explicit output directory: run the single best (default mode selection)
@@ -389,6 +445,7 @@ if __name__ == "__main__":
             n_links=arguments.links,
             output_directory=arguments.output_dir,
             verbose=not arguments.compact_analysis,
+            render_artifacts=not arguments.skip_sweep_artifacts,
         )
     elif arguments.sweep_control_intervals:
         sweep_control_intervals(

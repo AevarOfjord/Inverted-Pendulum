@@ -13,6 +13,7 @@ import concurrent.futures
 import math
 import os
 import random
+import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -29,6 +30,7 @@ from simulation import (
     build_runtime_parameters,
     execute_closed_loop,
     get_output_directory,
+    postprocess_saved_csv,
 )
 from template_mpc import template_mpc
 from constants import (
@@ -41,6 +43,7 @@ from constants import (
 )
 from utils import (
     mode_csv_suffix,
+    mode_display_name,
     mode_internal_name,
     mode_results_folder_name,
     normalize_mode_label,
@@ -60,6 +63,7 @@ from visualization.sweep_plots import (
     plot_top3_metrics_vs_horizon,
     plot_top3_summary,
     save_comparison_gif,
+    save_placeholder_artifact,
     save_top_control_interval_gif,
 )
 
@@ -476,6 +480,26 @@ def _build_result_summary_row(
         "exclusion_reason": "",
         "ranking_mode": "",
     }
+
+
+def _replace_directory_artifacts(source_dir: Path, destination_dir: Path) -> int:
+    """Replace destination contents with a copy of the source directory artifacts."""
+    destination_dir.mkdir(parents=True, exist_ok=True)
+    for existing in destination_dir.iterdir():
+        if existing.is_dir():
+            shutil.rmtree(existing)
+        else:
+            existing.unlink()
+
+    copied = 0
+    for src in source_dir.iterdir():
+        dest = destination_dir / src.name
+        if src.is_dir():
+            shutil.copytree(src, dest)
+        else:
+            shutil.copy2(src, dest)
+        copied += 1
+    return copied
 
 
 # ---------------------------------------------------------------------------
@@ -955,13 +979,13 @@ def sweep_control_intervals(
         if feasible_csv.exists():
             feasible_csv.unlink()
         print(
-            "\n── Deadline-enforced pass ──\n"
+            "\n── Real Time Feasible pass ──\n"
             "Skipped due to predicted infeasibility for 7+ pendulums.\n"
             f"To enable it again, run with `{ENABLE_DEADLINE_PASS_5PLUS_ENV}=1 make full{n_links}` "
             f"or `{ENABLE_DEADLINE_PASS_5PLUS_ENV}=1 make test{n_links}`."
         )
     else:
-        print(f"\n── Deadline-enforced pass ──")
+        print(f"\n── Real Time Feasible pass ──")
         feasible_rows = _run_sweep_pass(
             [(n_links, ci, h, feasible_root) for _n, ci, h, _root in jobs],
             workers, sweep_abort_state, displayed_total, progress_offset,
@@ -971,9 +995,9 @@ def sweep_control_intervals(
         feasible_csv = save_sweep_summary_csv(
             feasible_rows, feasible_root, filename="control_interval_sweep_summary.csv",
         )
-        print(f"Deadline-enforced sweep saved to {feasible_csv}")
+        print(f"Real Time Feasible sweep saved to {feasible_csv}")
 
-    print(f"\n── Unbounded pass ──")
+    print(f"\n── Non Real Time Feasible pass ──")
     nonfeasible_rows = _run_sweep_pass(
         [(n_links, ci, h, nonfeasible_root) for _n, ci, h, _root in jobs],
         workers,
@@ -988,7 +1012,7 @@ def sweep_control_intervals(
     nonfeasible_csv = save_sweep_summary_csv(
         nonfeasible_rows, nonfeasible_root, filename="control_interval_sweep_summary.csv",
     )
-    print(f"Unbounded sweep saved to {nonfeasible_csv}")
+    print(f"Non Real Time Feasible sweep saved to {nonfeasible_csv}")
 
     print(f"Dual-mode sweep complete for {pendulum_folder_name(n_links)}.")
     return sweep_root
@@ -1084,6 +1108,7 @@ def _analyze_single_csv(
     mode_label: str = "",
     force_deadline: Optional[bool] = None,
     verbose: bool = True,
+    render_artifacts: bool = True,
 ) -> Optional[Dict[str, Any]]:
     """Score one sweep CSV and generate its reports, plots, and GIF.
 
@@ -1113,36 +1138,39 @@ def _analyze_single_csv(
         scoring_metadata["mode_label"] = mode_label
     save_sweep_summary_csv(rows, output_dir)
 
-    report_path = save_control_interval_sweep_summary_markdown(rows, output_dir, n_links, scoring_metadata)
-    if verbose:
-        print(f"Report written to {report_path}")
+    if render_artifacts:
+        report_path = save_control_interval_sweep_summary_markdown(rows, output_dir, n_links, scoring_metadata)
+        if verbose:
+            print(f"Report written to {report_path}")
 
-    metrics_plot = plot_top3_metrics_vs_horizon(rows, output_dir, n_links, scoring_metadata)
-    if verbose:
-        print(f"Metrics plot saved to {metrics_plot}")
+        metrics_plot = plot_top3_metrics_vs_horizon(rows, output_dir, n_links, scoring_metadata)
+        if verbose:
+            print(f"Metrics plot saved to {metrics_plot}")
 
-    summary_plot = plot_top3_summary(rows, output_dir, n_links, scoring_metadata)
-    if verbose:
-        print(f"Summary plot saved to {summary_plot}")
+        summary_plot = plot_top3_summary(rows, output_dir, n_links, scoring_metadata)
+        if verbose:
+            print(f"Summary plot saved to {summary_plot}")
 
-    landscape_plot = plot_control_interval_sweep_landscape(rows, output_dir, n_links, scoring_metadata)
-    if verbose:
-        print(f"Landscape plot saved to {landscape_plot}")
+        landscape_plot = plot_control_interval_sweep_landscape(rows, output_dir, n_links, scoring_metadata)
+        if verbose:
+            print(f"Landscape plot saved to {landscape_plot}")
 
-    tradeoff_plot = plot_control_interval_sweep_tradeoffs(rows, output_dir, n_links, scoring_metadata)
-    if verbose:
-        print(f"Tradeoff plot saved to {tradeoff_plot}")
+        tradeoff_plot = plot_control_interval_sweep_tradeoffs(rows, output_dir, n_links, scoring_metadata)
+        if verbose:
+            print(f"Tradeoff plot saved to {tradeoff_plot}")
 
-    _ensure_top_row_csvs(rows, n_links, output_dir, force_deadline=force_deadline, verbose=verbose)
-    save_sweep_summary_csv(rows, output_dir)  # persist updated csv_path values in subdirectory copy
-    # Also write csv_path values back to the source CSV so subsequent make resultsN
-    # runs see the paths and skip re-running the top-row simulations.
-    save_sweep_summary_csv(rows, summary_csv.parent, filename=summary_csv.name)
-    gif_path = save_top_control_interval_gif(rows, output_dir, n_links, scoring_metadata)
-    if verbose:
-        print(f"Animation saved to {gif_path}")
+        _ensure_top_row_csvs(rows, n_links, output_dir, force_deadline=force_deadline, verbose=verbose)
+        save_sweep_summary_csv(rows, output_dir)  # persist updated csv_path values in subdirectory copy
+        # Also write csv_path values back to the source CSV so subsequent make resultsN
+        # runs see the paths and skip re-running the top-row simulations.
+        save_sweep_summary_csv(rows, summary_csv.parent, filename=summary_csv.name)
+        gif_path = save_top_control_interval_gif(rows, output_dir, n_links, scoring_metadata)
+        if verbose:
+            print(f"Animation saved to {gif_path}")
+        else:
+            print(f"Saved sweep artifacts under {output_dir}")
     else:
-        print(f"Saved sweep artifacts under {output_dir}")
+        print(f"Saved analyzed sweep summary under {output_dir}")
 
     recommended = scoring_metadata.get("recommended_row")
     label = f" ({mode_label})" if mode_label else ""
@@ -1165,6 +1193,7 @@ def analyze_control_interval_sweep(
     n_links: int,
     output_directory: Optional[Path] = None,
     verbose: bool = True,
+    render_artifacts: bool = True,
 ) -> Optional[Dict[str, Any]]:
     """Re-read the sweep CSV(s), apply scoring, and regenerate all reports and plots.
 
@@ -1191,6 +1220,7 @@ def analyze_control_interval_sweep(
             mode_label="deadline_enforced",
             force_deadline=True,
             verbose=verbose,
+            render_artifacts=render_artifacts,
         )
 
     if nonfeasible_csv.exists():
@@ -1203,9 +1233,10 @@ def analyze_control_interval_sweep(
             mode_label="unbounded",
             force_deadline=False,
             verbose=verbose,
+            render_artifacts=render_artifacts,
         )
 
-    if feasible_meta is not None or nonfeasible_meta is not None:
+    if render_artifacts and (feasible_meta is not None or nonfeasible_meta is not None):
         try:
             results_dir = pendulum_results_directory(n_links)
             results_dir.mkdir(parents=True, exist_ok=True)
@@ -1343,13 +1374,11 @@ def run_best_from_sweep_all_modes(
 ) -> None:
     """Run sweep winners for all applicable modes and save to mode subdirectories.
 
-    Runs deadline_enforced and unbounded winners in separate Results/ subdirectories.
+    Runs real_time and unconstrained winners in separate Results/ subdirectories.
     """
-    _mode_labels = {"deadline_enforced": "feasible", "unbounded": "nonfeasible"}
-    for mode in ("deadline_enforced", "unbounded"):
-        label = _mode_labels[mode]
+    for mode in ("feasible", "nonfeasible"):
         print(f"\n{'─' * 60}")
-        print(f"  Best-run: {label}")
+        print(f"  Best-run: {mode_display_name(mode)}")
         print(f"{'─' * 60}")
         run_best_from_sweep(
             n_links,
@@ -1357,4 +1386,165 @@ def run_best_from_sweep_all_modes(
             print_steps=print_steps,
             allow_missing_winner=True,
             strict_mode=True,
+        )
+
+
+def run_profile_all_modes(
+    n_links: int,
+    print_steps: bool = True,
+) -> None:
+    """Run the current profiles.json configuration and save to mode subdirectories.
+
+    Runs both unconstrained and deadline-enforced variants. When the unconstrained
+    run also satisfies the deadline, both runs are ranked with the sweep scoring
+    formula and the better run is mirrored into the Real Time Feasible directory.
+    """
+    params = build_runtime_parameters(n_links)
+    ci_ms = params.t_step * 1000.0
+
+    # --- Non Real Time Feasible run (unconstrained) ---
+    nonfeasible_dir = pendulum_results_mode_directory(n_links, "nonfeasible")
+    nonfeasible_dir.mkdir(parents=True, exist_ok=True)
+    print(f"\n{'─' * 60}")
+    print(f"  Run: {mode_display_name('nonfeasible')}")
+    print(f"{'─' * 60}")
+    print(
+        f"Running with current profile: dt={params.t_step:.3f}s, H={params.n_horizon}, "
+        "deadline=unconstrained"
+    )
+    unconstrained_result = execute_closed_loop(
+        params=params,
+        output_directory=nonfeasible_dir,
+        save_visuals=True,
+        save_animation=True,
+        print_steps=print_steps,
+        print_summary=True,
+        force_deadline=False,
+    )
+    nonfeasible_csv = nonfeasible_dir / "time_series.csv"
+    nonfeasible_row = _build_result_summary_row(
+        control_interval_ms=int(round(ci_ms)),
+        horizon=params.n_horizon,
+        params=params,
+        result=unconstrained_result,
+        mode=mode_internal_name("nonfeasible"),
+        csv_path=str(nonfeasible_csv) if nonfeasible_csv.is_file() else "",
+    )
+
+    # --- Real Time Feasible run ---
+    timing = unconstrained_result.get("timing_metrics", {})
+    missed = int(timing.get("missed_deadlines", 1))
+    max_ms = float(timing.get("max_ms", float("inf")))
+    is_real_time_safe = (missed == 0 and max_ms < ci_ms)
+
+    feasible_dir = pendulum_results_mode_directory(n_links, "feasible")
+    feasible_dir.mkdir(parents=True, exist_ok=True)
+    print(f"\n{'─' * 60}")
+    print(f"  Run: {mode_display_name('feasible')}")
+    print(f"{'─' * 60}")
+    print(
+        f"Running with current profile: dt={params.t_step:.3f}s, H={params.n_horizon}, "
+        "deadline=enforced"
+    )
+    feasible_result = execute_closed_loop(
+        params=params,
+        output_directory=feasible_dir,
+        save_visuals=False,
+        save_animation=False,
+        print_steps=print_steps,
+        print_summary=True,
+        force_deadline=True,
+    )
+    feasible_timing = feasible_result.get("timing_metrics", {})
+    feasible_missed = int(feasible_timing.get("missed_deadlines", 1))
+    if feasible_missed > 0:
+        print(
+            f"\n  Real Time Feasible run missed {feasible_missed} deadline(s). "
+            "Saving placeholder — no artifacts generated."
+        )
+        save_placeholder_artifact(
+            "No real time feasible solution found.",
+            feasible_dir / "no_real_time_feasible_solution.png",
+        )
+    else:
+        postprocess_saved_csv(
+            n_links=n_links,
+            output_directory=feasible_dir,
+            save_animation=True,
+        )
+
+    feasible_csv = feasible_dir / "time_series.csv"
+    feasible_row = _build_result_summary_row(
+        control_interval_ms=int(round(ci_ms)),
+        horizon=params.n_horizon,
+        params=params,
+        result=feasible_result,
+        mode=mode_internal_name("feasible"),
+        csv_path=str(feasible_csv) if feasible_csv.is_file() else "",
+    )
+
+    if is_real_time_safe:
+        promoted_row = dict(nonfeasible_row)
+        promoted_row["mode"] = mode_internal_name("feasible")
+        promoted_row["candidate_source"] = "nonfeasible"
+
+        scored_rows = [dict(feasible_row), promoted_row]
+        scored_rows[0]["candidate_source"] = "feasible"
+        comparison = compute_control_interval_score(scored_rows)
+        recommended_row = comparison.get("recommended_row")
+        recommended_source = str(recommended_row.get("candidate_source", "feasible")) if isinstance(recommended_row, dict) else "feasible"
+
+        print(
+            f"\n  Non Real Time Feasible run is also real-time safe "
+            f"(max={max_ms:.2f}ms < CI={ci_ms:.2f}ms, 0 missed deadlines)."
+        )
+        if isinstance(recommended_row, dict):
+            print(
+                "  Comparing feasible candidates with sweep scoring: "
+                f"winner={recommended_source}, score={float(recommended_row['score']):.3f}, "
+                f"conv={float(recommended_row['convergence_time_s']):.3f}s"
+            )
+
+        if recommended_source == "nonfeasible":
+            copied = _replace_directory_artifacts(nonfeasible_dir, feasible_dir)
+            print(
+                f"  Using {mode_display_name('nonfeasible')} artifacts as "
+                f"{mode_display_name('feasible')}."
+            )
+            print(f"  Copied {copied} artifact(s) to {feasible_dir}")
+
+    # --- Comparison GIF ---
+    results_dir = pendulum_results_directory(n_links)
+    results_dir.mkdir(parents=True, exist_ok=True)
+    feasible_csv = feasible_dir / "time_series.csv"
+    nonfeasible_csv = nonfeasible_dir / "time_series.csv"
+    _feasible_meta = (
+        {
+            "recommended_row": {
+                "horizon": params.n_horizon,
+                "control_interval_s": params.t_step,
+                "csv_path": str(feasible_csv),
+            }
+        }
+        if feasible_csv.is_file()
+        else None
+    )
+    _nonfeasible_meta = (
+        {
+            "recommended_row": {
+                "horizon": params.n_horizon,
+                "control_interval_s": params.t_step,
+                "csv_path": str(nonfeasible_csv),
+            }
+        }
+        if nonfeasible_csv.is_file()
+        else None
+    )
+    if _feasible_meta is not None or _nonfeasible_meta is not None:
+        print(f"\n  Saving comparison GIF → {results_dir / 'control_interval_comparison.gif'}")
+        save_comparison_gif(
+            feasible_meta=_feasible_meta,
+            nonfeasible_meta=_nonfeasible_meta,
+            output_dir=results_dir,
+            n_links=n_links,
         )

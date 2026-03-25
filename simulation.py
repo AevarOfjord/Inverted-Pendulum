@@ -767,7 +767,7 @@ def execute_closed_loop(
             )
 
         cart_pos = float(x_current.reshape(-1)[0])
-        if sweep_early_abort_grace_s is not None and abs(cart_pos) > params.cart_position_limit:
+        if abs(cart_pos) > params.cart_position_limit:
             early_abort_reason = (
                 f"early_abort_cart_limit: cart_pos={cart_pos:.3f}m "
                 f"exceeded limit={params.cart_position_limit:.3f}m"
