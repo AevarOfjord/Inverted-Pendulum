@@ -127,3 +127,131 @@ def test_run_profile_all_modes_keeps_feasible_when_it_scores_better(monkeypatch,
 
     assert nonfeasible_origin == "nonfeasible"
     assert feasible_origin == "feasible"
+
+
+def test_run_profile_all_modes_promotes_nonfeasible_when_feasible_is_not_scoreable(monkeypatch, tmp_path):
+    _install_run_profile_test_environment(
+        monkeypatch,
+        tmp_path,
+        nonfeasible_conv=1.0,
+        feasible_conv=1.4,
+    )
+
+    original_compute = sweep.compute_control_interval_score
+
+    def fake_compute_control_interval_score(rows):
+        metadata = original_compute(rows)
+        if len(rows) == 2:
+            metadata["recommended_row"] = None
+        return metadata
+
+    def fake_execute_closed_loop(*, output_directory, force_deadline, save_visuals, **_kwargs):
+        output_directory.mkdir(parents=True, exist_ok=True)
+        (output_directory / "time_series.csv").write_text("t,x\n0,0\n", encoding="utf-8")
+        if force_deadline:
+            if save_visuals:
+                (output_directory / "origin.txt").write_text("feasible\n", encoding="utf-8")
+            return {
+                "convergence_metrics": {
+                    "converged": 1,
+                    "convergence_time_s": 1.4,
+                    "first_balance_time_s": 1.2,
+                    "balance_fraction": 1.0,
+                    "balance_entry_count": 1,
+                    "balance_exit_count": 0,
+                    "final_hold_duration_s": 10.0,
+                },
+                "trajectory_metrics": {
+                    "max_cart_excursion_m": 0.2,
+                    "rms_cart_position_m": 0.05,
+                    "max_cart_utilization": 0.2,
+                },
+                "timing_metrics": {
+                    "avg_ms": 30.0,
+                    "median_ms": 28.0,
+                    "solve_time_std_ms": 0.2,
+                    "p95_ms": 45.0,
+                    "p99_ms": 46.0,
+                    "max_ms": 47.0,
+                    "deadline_ms": 40.0,
+                    "deadline_margin_min_ms": -7.0,
+                    "p95_deadline_ratio": 1.125,
+                    "max_deadline_ratio": 1.175,
+                    "missed_deadlines": 4,
+                    "deadline_overrun_rate": 0.1,
+                    "deadline_overrun_total_ms": 20.0,
+                    "real_time_safe": 0,
+                },
+                "final_metrics": {
+                    "max_wrapped_angle_rad": 0.01,
+                    "max_angular_rate_rad_s": 0.02,
+                },
+                "control_metrics": {
+                    "peak_force_N": 2.0,
+                    "rms_force_N": 0.5,
+                    "control_effort_l1": 8.0,
+                    "max_force_utilization": 0.1,
+                },
+                "retry_metrics": {"retry_rate": 0.0},
+                "total_retries": 0,
+                "early_abort_reason": None,
+            }
+
+        if save_visuals:
+            (output_directory / "origin.txt").write_text("nonfeasible\n", encoding="utf-8")
+        return {
+            "convergence_metrics": {
+                "converged": 1,
+                "convergence_time_s": 1.0,
+                "first_balance_time_s": 0.8,
+                "balance_fraction": 1.0,
+                "balance_entry_count": 1,
+                "balance_exit_count": 0,
+                "final_hold_duration_s": 10.0,
+            },
+            "trajectory_metrics": {
+                "max_cart_excursion_m": 0.2,
+                "rms_cart_position_m": 0.05,
+                "max_cart_utilization": 0.2,
+            },
+            "timing_metrics": {
+                "avg_ms": 6.0,
+                "median_ms": 5.8,
+                "solve_time_std_ms": 0.2,
+                "p95_ms": 8.0,
+                "p99_ms": 8.3,
+                "max_ms": 8.5,
+                "deadline_ms": 40.0,
+                "deadline_margin_min_ms": 31.5,
+                "p95_deadline_ratio": 0.2,
+                "max_deadline_ratio": 0.2125,
+                "missed_deadlines": 0,
+                "deadline_overrun_rate": 0.0,
+                "deadline_overrun_total_ms": 0.0,
+                "real_time_safe": 1,
+            },
+            "final_metrics": {
+                "max_wrapped_angle_rad": 0.01,
+                "max_angular_rate_rad_s": 0.02,
+            },
+            "control_metrics": {
+                "peak_force_N": 2.0,
+                "rms_force_N": 0.5,
+                "control_effort_l1": 8.0,
+                "max_force_utilization": 0.1,
+            },
+            "retry_metrics": {"retry_rate": 0.0},
+            "total_retries": 0,
+            "early_abort_reason": None,
+        }
+
+    monkeypatch.setattr(sweep, "compute_control_interval_score", fake_compute_control_interval_score)
+    monkeypatch.setattr(sweep, "execute_closed_loop", fake_execute_closed_loop)
+
+    sweep.run_profile_all_modes(1, print_steps=False)
+
+    feasible_origin = (tmp_path / "Feasible" / "origin.txt").read_text(encoding="utf-8").strip()
+    nonfeasible_origin = (tmp_path / "Nonfeasible" / "origin.txt").read_text(encoding="utf-8").strip()
+
+    assert nonfeasible_origin == "nonfeasible"
+    assert feasible_origin == "nonfeasible"
