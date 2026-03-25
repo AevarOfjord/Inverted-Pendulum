@@ -5,8 +5,6 @@ from typing import Any, Dict, Mapping, Optional
 
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.collections import LineCollection
-from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
 
@@ -22,6 +20,8 @@ from visualization.theme import color, link_color
 
 SWING_UP_THRESHOLD_RAD = float(np.deg2rad(30.0))
 TIP_TRAIL_FRAMES = 40
+TRAIL_ALPHA = 0.28
+TRAIL_LINEWIDTH = 2.4
 DISPLAY_TRACK_LIMIT_M = TRACK_HALF_LENGTH_M
 
 
@@ -135,6 +135,7 @@ def _precompute_panel_series(
 
     return {
         "link_points": link_points,
+        "link_end_positions": link_points[:, 1:, :],
         "tip_positions": link_points[:, -1, :],
         "cart_positions": cart_positions,
         "tip_error_deg": np.rad2deg(max_abs_wrapped_theta),
@@ -159,11 +160,25 @@ def _compute_bounds(states: np.ndarray, params: SimulationParams) -> tuple[float
     return x_limit, y_bounds
 
 
-def _smooth_trail_points(points: np.ndarray, samples_per_segment: int = 6) -> np.ndarray:
+def _densify_linear_points(points: np.ndarray, samples_per_segment: int) -> np.ndarray:
+    """Return a denser polyline without adding visible point markers."""
+    trail = np.asarray(points, dtype=float)
+    if trail.shape[0] < 2:
+        return trail
+
+    densified: list[np.ndarray] = [trail[0]]
+    for start, end in zip(trail[:-1], trail[1:]):
+        for step in range(1, samples_per_segment + 1):
+            t = step / float(samples_per_segment)
+            densified.append((1.0 - t) * start + t * end)
+    return np.asarray(densified, dtype=float)
+
+
+def _smooth_trail_points(points: np.ndarray, samples_per_segment: int = 12) -> np.ndarray:
     """Return a densified Catmull-Rom trail for smoother ghost paths."""
     trail = np.asarray(points, dtype=float)
     if trail.shape[0] < 4:
-        return trail
+        return _densify_linear_points(trail, samples_per_segment)
 
     padded = np.vstack([trail[0], trail, trail[-1]])
     smoothed: list[np.ndarray] = [trail[0]]
@@ -281,8 +296,20 @@ def create_pendulum_panel(
     wheel_offset_x = 0.35 * cart_width
     wheel_y = -cart_height / 2.0 - wheel_radius
 
-    trail = LineCollection([], linewidths=np.linspace(0.9, 3.0, TIP_TRAIL_FRAMES - 1), zorder=2, capstyle="round")
-    motion_axis.add_collection(trail)
+    trails = []
+    for index in range(params.n_links):
+        trail = Line2D(
+            [],
+            [],
+            linewidth=TRAIL_LINEWIDTH,
+            color=link_color(index),
+            alpha=TRAIL_ALPHA,
+            solid_capstyle="round",
+            solid_joinstyle="round",
+            zorder=2,
+        )
+        motion_axis.add_line(trail)
+        trails.append(trail)
 
     cart = FancyBboxPatch(
         (-cart_width / 2.0, -cart_height / 2.0),
@@ -409,7 +436,7 @@ def create_pendulum_panel(
         left_wheel,
         right_wheel,
         pivot_dot,
-        trail,
+        *trails,
         solver_bar_bg,
         solver_bar_fill,
         phase_badge,
@@ -435,6 +462,7 @@ def create_pendulum_panel(
         "solve_time_series": solve_time_series,
         "summary_metrics": summary,
         "link_points": precomputed["link_points"],
+        "link_end_positions": precomputed["link_end_positions"],
         "tip_positions": precomputed["tip_positions"],
         "cart_positions": precomputed["cart_positions"],
         "tip_error_deg": precomputed["tip_error_deg"],
@@ -448,7 +476,8 @@ def create_pendulum_panel(
         "right_wheel": right_wheel,
         "link_lines": link_lines,
         "pivot_dot": pivot_dot,
-        "trail": trail,
+        "trails": trails,
+        "trail": trails[-1] if trails else None,
         "cart_width": cart_width,
         "cart_height": cart_height,
         "wheel_offset_x": wheel_offset_x,
@@ -495,17 +524,14 @@ def update_pendulum_panel(
         line.set_data(points[index : index + 2, 0], points[index : index + 2, 1])
 
     start_index = max(0, state_index - TIP_TRAIL_FRAMES + 1)
-    trail_points = panel["tip_positions"][start_index : state_index + 1]
-    if trail_points.shape[0] > 1:
-        smoothed_trail = _smooth_trail_points(trail_points)
-        segments = np.stack([smoothed_trail[:-1], smoothed_trail[1:]], axis=1)
-        base_color = str(panel["phase_colors"][state_index])
-        alphas = np.linspace(0.08, 0.65, segments.shape[0])
-        colors = [to_rgba(base_color, alpha=float(alpha)) for alpha in alphas]
-        panel["trail"].set_segments(segments)
-        panel["trail"].set_color(colors)
-    else:
-        panel["trail"].set_segments([])
+    end_point_history = panel["link_end_positions"][start_index : state_index + 1]
+    for index, trail in enumerate(panel["trails"]):
+        trail_points = end_point_history[:, index, :]
+        if trail_points.shape[0] > 1:
+            smoothed_trail = _smooth_trail_points(trail_points)
+            trail.set_data(smoothed_trail[:, 0], smoothed_trail[:, 1])
+        else:
+            trail.set_data([], [])
 
     current_time = float(panel["time_values"][state_index]) if sim_time is None else float(sim_time)
     current_force = float(panel["input_series"][state_index]) if force is None else float(force)

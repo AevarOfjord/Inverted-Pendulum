@@ -255,3 +255,30 @@ def test_run_profile_all_modes_promotes_nonfeasible_when_feasible_is_not_scoreab
 
     assert nonfeasible_origin == "nonfeasible"
     assert feasible_origin == "nonfeasible"
+
+
+def test_run_profile_all_modes_ranks_both_scoreable_rows_even_without_recommended_row(monkeypatch, tmp_path):
+    _install_run_profile_test_environment(
+        monkeypatch,
+        tmp_path,
+        nonfeasible_conv=1.0,
+        feasible_conv=1.4,
+    )
+
+    original_compute = sweep.compute_control_interval_score
+
+    def fake_compute_control_interval_score(rows):
+        metadata = original_compute(rows)
+        if len(rows) == 2:
+            metadata["recommended_row"] = None
+        return metadata
+
+    monkeypatch.setattr(sweep, "compute_control_interval_score", fake_compute_control_interval_score)
+
+    sweep.run_profile_all_modes(1, print_steps=False)
+
+    feasible_origin = (tmp_path / "Feasible" / "origin.txt").read_text(encoding="utf-8").strip()
+    nonfeasible_origin = (tmp_path / "Nonfeasible" / "origin.txt").read_text(encoding="utf-8").strip()
+
+    assert nonfeasible_origin == "nonfeasible"
+    assert feasible_origin == "nonfeasible"

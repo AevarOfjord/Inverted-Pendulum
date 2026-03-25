@@ -1630,7 +1630,27 @@ def run_profile_all_modes(
         feasible_is_scoreable = int(float(feasible_candidate.get("strict_feasible", 0) or 0)) == 1
         promoted_is_scoreable = int(float(promoted_candidate.get("strict_feasible", 0) or 0)) == 1
 
-        if promoted_is_scoreable and not feasible_is_scoreable:
+        scoreable_rows = [
+            row
+            for row in scored_rows
+            if int(float(row.get("strict_feasible", 0) or 0)) == 1
+            and math.isfinite(float(row.get("score", float("nan"))))
+        ]
+        if scoreable_rows:
+            recommended_row = min(
+                scoreable_rows,
+                key=lambda row: (
+                    float(row["score"]),
+                    float(row["convergence_time_s"]),
+                    -float(row.get("balance_fraction", 0.0) or 0.0),
+                    int(row["control_interval_ms"]),
+                    int(row["horizon"]),
+                ),
+            )
+
+        if len(scoreable_rows) == 1:
+            recommended_source = str(scoreable_rows[0].get("candidate_source", "feasible"))
+        elif promoted_is_scoreable and not feasible_is_scoreable:
             recommended_row = promoted_candidate
             recommended_source = "nonfeasible"
         elif feasible_is_scoreable and not promoted_is_scoreable:
