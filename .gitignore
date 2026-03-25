@@ -41,3 +41,7 @@ cpp_runtime/build/
 # IDE
 .vscode/
 .idea/
+
+# CMA-ES generated data
+data/*/Tuning/CMA-ES/_solver_cache/
+data/*/Tuning/CMA-ES/Generation/
