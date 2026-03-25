@@ -10,7 +10,6 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib import animation
 from matplotlib.colors import ListedColormap
-from matplotlib.patches import Circle, FancyBboxPatch
 from PIL import Image
 
 from constants import (
@@ -18,11 +17,14 @@ from constants import (
     FIG_SIZE_SWEEP_LANDSCAPE,
     FIG_SIZE_SWEEP_TRADEOFFS,
     FIG_SIZE_TOP10_GIF,
+    GIF_DPI,
+    GIF_FPS,
     PLOT_DPI,
 )
 from params_schema import SimulationParams
 from scoring import get_no_scored_rows_message, get_plot_title_suffix, get_top_rows
 from utils import pendulum_folder_name as _pendulum_label
+from visualization.animation import create_pendulum_panel, panel_artists, update_pendulum_panel
 from visualization.theme import (
     HEADER_LAYOUTS,
     add_figure_header,
@@ -30,8 +32,9 @@ from visualization.theme import (
     color,
     format_milliseconds,
     format_seconds,
-    link_color,
     reserve_header_space,
+    save_animation,
+    save_figure,
     status_color,
     style_axis,
 )
@@ -228,7 +231,7 @@ def plot_control_interval_sweep_landscape(
     cbar.ax.set_yticklabels(category_labels)
 
     reserve_header_space(figure, layout="default")
-    figure.savefig(plot_path, dpi=PLOT_DPI)
+    save_figure(figure, plot_path, dpi=PLOT_DPI)
     plt.close(figure)
     return plot_path
 
@@ -300,7 +303,7 @@ def plot_control_interval_sweep_tradeoffs(
     axis.set_ylabel("P95 solve time [ms]")
     axis.legend(loc="upper right", ncol=2)
     reserve_header_space(figure, layout="compact")
-    figure.savefig(plot_path, dpi=PLOT_DPI)
+    save_figure(figure, plot_path, dpi=PLOT_DPI)
     plt.close(figure)
     return plot_path
 
@@ -432,7 +435,7 @@ def plot_top3_metrics_vs_horizon(
         axis.tick_params(labelleft=False)
 
     reserve_header_space(figure, layout="default")
-    figure.savefig(plot_path, dpi=PLOT_DPI)
+    save_figure(figure, plot_path, dpi=PLOT_DPI)
     plt.close(figure)
     return plot_path
 
@@ -556,120 +559,9 @@ def plot_top3_summary(
     delta_axis.legend(loc="lower right")
 
     reserve_header_space(figure, layout="default")
-    figure.savefig(plot_path, dpi=PLOT_DPI)
+    save_figure(figure, plot_path, dpi=PLOT_DPI)
     plt.close(figure)
     return plot_path
-
-
-def _create_pendulum_animation_panel(
-    axis: plt.Axes,
-    params: SimulationParams,
-    title: str,
-    x_limit: float,
-    y_bounds: tuple[float, float],
-) -> Dict[str, Any]:
-    """Create one subplot panel for a cart-pendulum animation."""
-    axis.set_xlim(-x_limit, x_limit)
-    axis.set_ylim(*y_bounds)
-    axis.set_aspect("equal")
-    axis.set_facecolor(color("panel"))
-    axis.set_title(title, fontsize=11, loc="left", color=color("text"))
-    axis.set_xticks([])
-    axis.set_yticks([])
-    for side in axis.spines.values():
-        side.set_visible(False)
-
-    # Track line and limit markers — match individual run GIF style
-    axis.plot([-x_limit, x_limit], [0.0, 0.0], color=color("line"), linewidth=2.0)
-    track_limit = params.cart_position_limit
-    if track_limit < x_limit:
-        axis.axvline(-track_limit, color=color("warning"), linestyle="--", linewidth=1.8, alpha=0.75)
-        axis.axvline( track_limit, color=color("warning"), linestyle="--", linewidth=1.8, alpha=0.75)
-        label_y = y_bounds[1] * 0.06
-        axis.text(-track_limit, label_y, f"\u2212{track_limit:.1f} m",
-                  ha="center", fontsize=8.5, color=color("warning"), va="bottom", fontweight="semibold")
-        axis.text( track_limit, label_y, f"+{track_limit:.1f} m",
-                  ha="center", fontsize=8.5, color=color("warning"), va="bottom", fontweight="semibold")
-
-    cart_width = params.cart_width
-    cart_height = params.cart_height
-    wheel_radius = params.wheel_radius
-    wheel_offset_x = 0.35 * cart_width
-    wheel_y = -cart_height / 2.0 - wheel_radius
-
-    cart = FancyBboxPatch(
-        (-cart_width / 2.0, -cart_height / 2.0), cart_width, cart_height,
-        boxstyle=f"round,pad=0.02,rounding_size={cart_height * 0.35}",
-        facecolor=color("blue"), edgecolor="none", linewidth=0.0, alpha=0.95,
-    )
-    left_wheel = Circle((0.0, wheel_y), wheel_radius, facecolor=color("text"), edgecolor="none", alpha=0.88)
-    right_wheel = Circle((0.0, wheel_y), wheel_radius, facecolor=color("text"), edgecolor="none", alpha=0.88)
-    n_links = params.n_links
-    link_lines = []
-    for i in range(n_links):
-        line, = axis.plot([], [], "-o", linewidth=3.4, markersize=6.0, color=link_color(i))
-        link_lines.append(line)
-    pivot_dot, = axis.plot([], [], "o", markersize=6.0, color=link_color(0), zorder=5)
-
-    info_box = {"boxstyle": "round,pad=0.25", "facecolor": color("panel"), "edgecolor": "none", "alpha": 0.92}
-    time_text  = axis.text(0.03, 0.95, "", transform=axis.transAxes, va="top",
-                           fontsize=13, color=color("text"), bbox=info_box)
-    force_text = axis.text(0.03, 0.86, "", transform=axis.transAxes, va="top", color=color("muted"))
-    pos_text   = axis.text(0.03, 0.79, "", transform=axis.transAxes, va="top", color=color("muted"))
-
-    axis.add_patch(cart)
-    axis.add_patch(left_wheel)
-    axis.add_patch(right_wheel)
-
-    return {
-        "cart": cart,
-        "left_wheel": left_wheel,
-        "right_wheel": right_wheel,
-        "link_lines": link_lines,
-        "pivot_dot": pivot_dot,
-        "time_text": time_text,
-        "force_text": force_text,
-        "pos_text": pos_text,
-        "cart_width": cart_width,
-        "cart_height": cart_height,
-        "wheel_offset_x": wheel_offset_x,
-        "wheel_y": wheel_y,
-        "n_links": n_links,
-    }
-
-
-def _update_pendulum_animation_panel(
-    panel: Dict[str, Any],
-    state: np.ndarray,
-    sim_time: float,
-    params: SimulationParams,
-    force: float = float("nan"),
-) -> None:
-    """Update one subplot panel for a cart-pendulum animation."""
-    from template_model import compute_link_points, unpack_state
-
-    pos, theta, _, _ = unpack_state(state, params=params)
-    points = compute_link_points(pos, theta, params)
-
-    panel["cart"].set_bounds(
-        pos - panel["cart_width"] / 2.0,
-        -panel["cart_height"] / 2.0,
-        panel["cart_width"],
-        panel["cart_height"],
-    )
-    panel["left_wheel"].center = (pos - panel["wheel_offset_x"], panel["wheel_y"])
-    panel["right_wheel"].center = (pos + panel["wheel_offset_x"], panel["wheel_y"])
-    panel["pivot_dot"].set_data([points[0, 0]], [points[0, 1]])
-    n_links = panel["n_links"]
-    for i in range(n_links):
-        panel["link_lines"][i].set_data(points[i:i+2, 0], points[i:i+2, 1])
-    panel["time_text"].set_text(f"t {sim_time:5.2f} s")
-    if np.isfinite(force):
-        panel["force_text"].set_text(f"control  {force:+6.2f} N")
-        panel["pos_text"].set_text(f"cart      {pos:+6.2f} m")
-    else:
-        panel["force_text"].set_text(f"cart      {pos:+6.2f} m")
-        panel["pos_text"].set_text("")
 
 
 def save_top_control_interval_gif(
@@ -702,14 +594,21 @@ def save_top_control_interval_gif(
         csv_path = Path(csv_path_str)
         if not csv_path.is_file():
             continue
-        states, inputs, time_grid, _, _, _ = load_time_series_csv(csv_path, params)
-        clip_data.append({"row": row, "params": params, "states": states, "inputs": inputs, "time_grid": time_grid})
+        states, inputs, time_grid, solve_times, _, _ = load_time_series_csv(csv_path, params)
+        clip_data.append({
+            "row": row,
+            "params": params,
+            "states": states,
+            "inputs": inputs,
+            "time_grid": time_grid,
+            "solve_times": solve_times,
+        })
         max_sim_time = max(max_sim_time, float(time_grid[-1]))
 
     if not clip_data:
         return save_placeholder_artifact("No saved time-series CSVs available for top sweep rows.", gif_path)
 
-    fps = 20
+    fps = GIF_FPS
     total_frames = max(1, int(np.ceil(max_sim_time * fps)) + 1)
     common_times = np.linspace(0.0, max_sim_time, total_frames)
 
@@ -757,12 +656,17 @@ def save_top_control_interval_gif(
     for index, axis in enumerate(row_axes):
         row = clip_data[index]["row"]
         params = clip_data[index]["params"]
-        title = f"#{index + 1} {_candidate_label(row)} | {_row_mode(row)} | score={_float(row.get('score')):.2f}"
+        title = f"#{index + 1}  {_row_mode(row)}  |  score {_float(row.get('score')):.2f}"
         panels.append(
-            _create_pendulum_animation_panel(
+            create_pendulum_panel(
                 axis,
                 params,
                 title,
+                clip_data[index]["states"],
+                time_grid=clip_data[index]["time_grid"],
+                inputs=clip_data[index]["inputs"],
+                solve_times=clip_data[index]["solve_times"],
+                summary_metrics=row,
                 x_limit=global_x_limit,
                 y_bounds=(global_y_min, global_y_max),
             )
@@ -779,13 +683,9 @@ def save_top_control_interval_gif(
 
     def initialize() -> List[Any]:
         artists: List[Any] = []
-        for panel, clip in zip(panels, clip_data):
-            _update_pendulum_animation_panel(panel, clip["states"][0], 0.0, clip["params"])
-            artists.extend(
-                [panel["cart"], panel["left_wheel"], panel["right_wheel"]]
-                + panel["link_lines"]
-                + [panel["time_text"], panel["force_text"], panel["pos_text"]]
-            )
+        for panel in panels:
+            update_pendulum_panel(panel, 0)
+            artists.extend(panel_artists(panel))
         return artists
 
     def update(frame_index: int) -> List[Any]:
@@ -795,22 +695,21 @@ def save_top_control_interval_gif(
             time_grid = clip["time_grid"]
             state_index = int(np.searchsorted(time_grid, current_time, side="right") - 1)
             state_index = max(0, min(state_index, clip["states"].shape[0] - 1))
-            state_time = float(time_grid[state_index])
-            force_index = max(0, state_index - 1)
-            force = float(clip["inputs"][force_index]) if clip["inputs"].size > 0 else float("nan")
-            _update_pendulum_animation_panel(panel, clip["states"][state_index], state_time, clip["params"], force=force)
-            artists.extend(
-                [panel["cart"], panel["left_wheel"], panel["right_wheel"]]
-                + panel["link_lines"]
-                + [panel["time_text"], panel["force_text"], panel["pos_text"]]
+            update_pendulum_panel(
+                panel,
+                state_index,
+                sim_time=float(time_grid[state_index]),
+                force=float(clip["inputs"][state_index]) if state_index < clip["inputs"].size else None,
+                solve_time_s=float(clip["solve_times"][state_index]) if state_index < clip["solve_times"].size else None,
             )
+            artists.extend(panel_artists(panel))
         return artists
 
     anim = animation.FuncAnimation(
         figure, update, init_func=initialize,
         frames=total_frames, interval=1000.0 / fps, blit=False, repeat=False,
     )
-    anim.save(str(gif_path), writer=animation.PillowWriter(fps=fps))
+    save_animation(anim, gif_path, fps=fps, dpi=GIF_DPI)
     plt.close(figure)
     return gif_path
 
@@ -841,9 +740,15 @@ def save_comparison_gif(
         csv_path = Path(str(row.get("csv_path", "")).strip())
         if not csv_path.is_file():
             continue
-        states, inputs, time_grid, _, _, _ = load_time_series_csv(csv_path, params)
-        clips.append({"row": row, "params": params, "states": states,
-                      "inputs": inputs, "time_grid": time_grid})
+        states, inputs, time_grid, solve_times, _, _ = load_time_series_csv(csv_path, params)
+        clips.append({
+            "row": row,
+            "params": params,
+            "states": states,
+            "inputs": inputs,
+            "time_grid": time_grid,
+            "solve_times": solve_times,
+        })
         panel_labels.append(label)
 
     if not clips:
@@ -861,7 +766,7 @@ def save_comparison_gif(
         global_y_min = min(global_y_min, -tl - 0.28)
         global_y_max = max(global_y_max, tl + 0.18)
 
-    fps = 20
+    fps = GIF_FPS
     max_time = max(float(c["time_grid"][-1]) for c in clips)
     total_frames = max(1, int(np.ceil(max_time * fps)) + 1)
     common_times = np.linspace(0.0, max_time, total_frames)
@@ -890,14 +795,16 @@ def save_comparison_gif(
     panels: List[Dict[str, Any]] = []
     for axis, clip, label in zip(axes_list, clips, panel_labels):
         row = clip["row"]
-        conv_s = _float(row.get("convergence_time_s"))
-        p95_ms = _float(row.get("p95_solve_ms"))
-        title = (
-            f"{label}  \u2014  {_candidate_label(row)}\n"
-            f"conv {conv_s:.2f} s  |  p95 {p95_ms:.1f} ms"
-        )
-        panels.append(_create_pendulum_animation_panel(
-            axis, clip["params"], title,
+        title = f"{label}  |  {_candidate_label(row)}"
+        panels.append(create_pendulum_panel(
+            axis,
+            clip["params"],
+            title,
+            clip["states"],
+            time_grid=clip["time_grid"],
+            inputs=clip["inputs"],
+            solve_times=clip["solve_times"],
+            summary_metrics=row,
             x_limit=global_x_limit,
             y_bounds=(global_y_min, global_y_max),
         ))
@@ -911,13 +818,9 @@ def save_comparison_gif(
 
     def initialize() -> List[Any]:
         artists: List[Any] = []
-        for panel, clip in zip(panels, clips):
-            _update_pendulum_animation_panel(panel, clip["states"][0], 0.0, clip["params"])
-            artists.extend(
-                [panel["cart"], panel["left_wheel"], panel["right_wheel"]]
-                + panel["link_lines"]
-                + [panel["time_text"], panel["force_text"], panel["pos_text"]]
-            )
+        for panel in panels:
+            update_pendulum_panel(panel, 0)
+            artists.extend(panel_artists(panel))
         return artists
 
     def update(frame_index: int) -> List[Any]:
@@ -926,22 +829,20 @@ def save_comparison_gif(
         for panel, clip in zip(panels, clips):
             idx = int(np.searchsorted(clip["time_grid"], t, side="right") - 1)
             idx = max(0, min(idx, clip["states"].shape[0] - 1))
-            force_index = max(0, idx - 1)
-            force = float(clip["inputs"][force_index]) if clip["inputs"].size > 0 else float("nan")
-            _update_pendulum_animation_panel(
-                panel, clip["states"][idx], float(clip["time_grid"][idx]), clip["params"], force=force
+            update_pendulum_panel(
+                panel,
+                idx,
+                sim_time=float(clip["time_grid"][idx]),
+                force=float(clip["inputs"][idx]) if idx < clip["inputs"].size else None,
+                solve_time_s=float(clip["solve_times"][idx]) if idx < clip["solve_times"].size else None,
             )
-            artists.extend(
-                [panel["cart"], panel["left_wheel"], panel["right_wheel"]]
-                + panel["link_lines"]
-                + [panel["time_text"], panel["force_text"], panel["pos_text"]]
-            )
+            artists.extend(panel_artists(panel))
         return artists
 
     anim = animation.FuncAnimation(
         figure, update, init_func=initialize,
         frames=total_frames, interval=1000.0 / fps, blit=False, repeat=False,
     )
-    anim.save(str(gif_path), writer=animation.PillowWriter(fps=fps))
+    save_animation(anim, gif_path, fps=fps, dpi=GIF_DPI)
     plt.close(figure)
     return gif_path

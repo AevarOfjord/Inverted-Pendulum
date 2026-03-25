@@ -63,11 +63,6 @@ TUNABLE_WEIGHT_SPECS: Dict[str, Tuple[float, float]] = {
     "w_angular_velocity_stage": (1.0e-3, 5.0),
     "w_cart_position_stage": (1.0e-3, 10.0),
     "w_cart_velocity_stage": (1.0e-3, 5.0),
-    "w_energy_terminal": (1.0, 100.0),
-    "w_upright_terminal": (1.0, 100.0),
-    "w_angular_velocity_terminal": (1.0e-2, 10.0),
-    "w_cart_position_terminal": (1.0e-2, 20.0),
-    "w_cart_velocity_terminal": (1.0e-2, 10.0),
 }
 TUNABLE_WEIGHT_NAMES: Tuple[str, ...] = tuple(TUNABLE_WEIGHT_SPECS.keys())
 
@@ -728,9 +723,8 @@ def run_cmaes_weight_tuning(
     workers: int = 1,
     output_directory: Optional[Path] = None,
     progress: bool = True,
-    finalize: bool = True,
 ) -> Dict[str, Any]:
-    """Tune the selected cost-weight set with CMA-ES using a frozen sweep timing pair."""
+    """Tune the selected stage-weight subset with CMA-ES using a frozen sweep timing pair."""
     if generations <= 0:
         raise ValueError("CMA-ES generations must be positive.")
     if popsize <= 0:
@@ -898,36 +892,34 @@ def run_cmaes_weight_tuning(
     _plot_trial_history(study_output_directory, trial_rows)
 
     tuned_mode_results: Dict[str, Any] = {}
+    for mode in ("feasible", "nonfeasible"):
+        tuned_mode_results[mode] = _rerun_original_top_ten_with_tuned_weights(
+            n_links,
+            mode,
+            best_trial["weight_overrides"],
+            verbose=progress,
+        )
+
     final_result_runs: Dict[str, Any] = {}
+    for mode in ("feasible", "nonfeasible"):
+        final_meta = _run_final_mode_winner(
+            n_links,
+            mode,
+            best_trial["weight_overrides"],
+            tuned_mode_results[mode],
+            verbose=progress,
+        )
+        if final_meta is not None:
+            final_result_runs[mode] = final_meta
+
     comparison_path = None
-
-    if finalize:
-        for mode in ("feasible", "nonfeasible"):
-            tuned_mode_results[mode] = _rerun_original_top_ten_with_tuned_weights(
-                n_links,
-                mode,
-                best_trial["weight_overrides"],
-                verbose=progress,
-            )
-
-        for mode in ("feasible", "nonfeasible"):
-            final_meta = _run_final_mode_winner(
-                n_links,
-                mode,
-                best_trial["weight_overrides"],
-                tuned_mode_results[mode],
-                verbose=progress,
-            )
-            if final_meta is not None:
-                final_result_runs[mode] = final_meta
-
-        if final_result_runs:
-            comparison_path = save_comparison_gif(
-                final_result_runs.get("feasible", {}),
-                final_result_runs.get("nonfeasible", {}),
-                pendulum_results_directory(n_links),
-                n_links,
-            )
+    if final_result_runs:
+        comparison_path = save_comparison_gif(
+            final_result_runs.get("feasible", {}),
+            final_result_runs.get("nonfeasible", {}),
+            pendulum_results_directory(n_links),
+            n_links,
+        )
 
     result_payload = {
         "n_links": n_links,
@@ -937,7 +929,6 @@ def run_cmaes_weight_tuning(
         "timing_source": frozen["timing_source"],
         "objective_version": OBJECTIVE_VERSION,
         "frozen_timing": study_config["frozen_timing"],
-        "finalized": bool(finalize),
         "best_trial": {
             **best_trial,
             "encoded_vector_log10": best_vector.tolist(),
