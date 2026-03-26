@@ -1,42 +1,45 @@
 # N-Link Inverted Pendulum on a Cart
 
-Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inverted pendulums on a cart. The stack combines CasADi-based symbolic dynamics, acados-generated nonlinear MPC solvers, a native C++ runtime for closed-loop execution, and an automated sweep plus CMA-ES tuning pipeline.
+Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inverted pendulums on a cart. The repo combines CasADi-based symbolic dynamics, acados-generated nonlinear MPC solvers, Python-side orchestration and reporting, and a native C++ runtime that reuses the same generated solver artifacts.
 
 <p align="center">
-  <img src="data/6%20Pendulums/Results/Nonfeasible/sextuple_inverted_pendulum.gif" alt="6-link inverted pendulum swing-up" width="700">
+  <img src="data/7%20Pendulums/Results/Nonfeasible/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
 </p>
 
-## What This Repo Covers
+## At A Glance
 
-- symbolic N-link cart-pendulum dynamics built once and reused across link counts
-- real-time-oriented NMPC runs under a fixed control-interval deadline
-- quality-oriented NMPC runs with the deadline removed
-- grid sweeps over control interval and horizon, followed by serial revalidation
-- CMA-ES tuning of stage and terminal weights at the selected timing
-- a native C++ runtime that reuses the same generated acados artifacts as the Python path
+- one symbolic cart-pendulum stack reused across `1..8` link counts
+- dual-mode evaluation: `Real Time Feasible` versus `Non Real Time Feasible`
+- timing sweeps over control interval and horizon, followed by serial revalidation
+- CMA-ES tuning of stage and terminal weights at the selected timing pair
+- a native C++ runtime for timing-sensitive execution on the same generated acados assets
+- canonical per-link outputs under `data/<N> Pendulum(s)/Results/` plus cross-system artifacts in `data/`
 
-## Launch Status
+## Current Status
 
-- **1 to 3 links**: comfortably real-time safe in simulation and the strongest candidates for future hardware deployment.
-- **4 to 5 links**: some tuned profiles can be real-time safe in simulation, but they still need careful transient analysis and should be described as promising rather than proven hardware controllers.
-- **6 to 7 links**: useful quality-only results exist, but current winners are not real-time safe under the enforced deadline.
-- **8 links**: the code path exists, but it should be treated as an aspirational upper bound rather than a solved control problem.
+- **1 to 3 links**: strongest real-time-safe-in-simulation results and the best starting point for new runs.
+- **4 to 5 links**: real-time-feasible winners exist, but solver margins are tighter and claims should stay conservative.
+- **6 to 7 links**: published result folders exist, but the public winners are quality-only rather than deadline-safe.
+- **8 links**: published result folders exist, but there is no converged public winner; treat it as a research upper bound, not a solved controller.
+- **Hardware validation**: not claimed here. Real-time safe in simulation is not the same as real-time deployable.
 
 ## Terminology
 
-- **Real Time Feasible**: the solver must finish inside the control interval with zero missed deadlines.
-- **Non Real Time Feasible**: the solver is allowed to run unconstrained, so the result shows best achievable control quality rather than deployability.
-- **Real-time deployable**: stronger than real-time safe in simulation. It implies real hardware validation, which this repo does **not** claim yet.
+- **Real Time Feasible**: the solver deadline is enforced and zero missed deadlines are allowed.
+- **Non Real Time Feasible**: the deadline is removed, so the result reflects control quality rather than deployability.
+- **Real-time deployable**: validated on the target hardware and runtime stack. This repo does **not** claim that yet.
 
-## Quick Start
+## Setup
 
 ### Prerequisites
 
 - Python 3.9+
 - CMake 3.16+
-- C/C++ compiler
+- `make`
+- `curl`
 - Git with submodule support
-- on macOS: `brew install libomp`
+- C/C++ compiler (`cc`, `clang`, or `gcc`)
+- macOS: `brew install libomp` for the OpenMP-enabled acados build. Without `libomp`, `make install` falls back to a non-OpenMP acados build.
 
 ### Installation
 
@@ -46,37 +49,71 @@ cd Inverted-Pendulum
 
 make install
 source .venv/bin/activate
-make build-native
+make build-native   # optional, needed for run-native-N and benchmark-native
 ```
 
-### Main Workflows
+`make install` creates `.venv`, installs the Python dependencies, initializes the `acados` submodule if needed, installs `acados_template`, downloads `acados/bin/t_renderer`, and builds acados.
+
+For the maintained command surfaces:
 
 ```bash
-make run-3         # prepare runtime and run both modes for 3 links
-make run-native-3  # run the compiled C++ runtime, then postprocess
-make sweep-3       # raw sweep + scoring + serial revalidation + reports
-make full-3        # purge -> pre-sweep -> cmaes -> post-sweep -> showdown -> results -> update
-make compare-3     # compare current tuned profile against restored defaults
+make help
+./.venv/bin/python main.py --help
 ```
+
+## Main Workflows
+
+`N` ranges from `1` to `8`. Use `make help` as the canonical command list.
+
+| Command | Purpose |
+| --- | --- |
+| `make run-N` | regenerate runtime assets from the current profile and run both result modes |
+| `make run-native-N` | execute the compiled C++ runtime, then regenerate Python-side result artifacts |
+| `make sweep-N` | run the timing grid and analyze it with serial revalidation of top candidates |
+| `make cmaes-N` | tune weights at the current profile timing and write the best result into `configs/profiles.json` |
+| `make full-N` | run the maintained end-to-end pipeline: purge -> pre-sweep -> cmaes -> post-sweep -> showdown -> results -> update |
+| `make results-N` | re-render plots, GIFs, metrics, and cross-system artifacts from existing result CSVs |
+| `make compare-N` | compare the current tuned profile against restored defaults, then restore the original profile |
+| `make update` | refresh README/docs winner tables and regenerate cross-system plots |
+| `make restore-N` | reset the selected link profile to the current code defaults |
+
+For custom automation, the lower-level CLI lives behind `./.venv/bin/python main.py ...`, with the maintained flags exposed by `main.py --help`.
+
+## Key Interfaces
+
+| Path or command | Purpose |
+| --- | --- |
+| `Makefile` / `make help` | maintained high-level workflow entrypoints |
+| `./.venv/bin/python main.py --help` | lower-level CLI for custom runs, sweeps, and reporting |
+| `configs/profiles.json` | live per-link timing, weight, and solver settings |
+| `configs/default.toml` | fallback sweep grid defaults and related CLI defaults |
+| `data/<N> Pendulum(s)/Results/` | canonical published outputs for each link count |
+| `data/cross_system_comparison.png` | cross-system comparison plot built from current published outputs |
+| `data/scaling_analysis.png` | scaling plot built from current published outputs |
+| `data/all_pendulums_showcase.gif` | combined showcase animation across link counts |
 
 ## Gallery
 
+This gallery shows the published `1..7` run animations plus the combined showcase/comparison GIF from the root `data/` directory. Published `Results/` folders still exist for all `1..8` link counts.
+
 <table>
 <tr>
-<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/Results/Feasible/single_inverted_pendulum.gif" alt="1-link swing-up" width="200"></td>
-<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/Results/Feasible/double_inverted_pendulum.gif" alt="2-link swing-up" width="200"></td>
-<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/Results/Feasible/triple_inverted_pendulum.gif" alt="3-link swing-up" width="200"></td>
-<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/Results/Feasible/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="200"></td>
+<td align="center"><strong>1 Link</strong><br><img src="data/1%20Pendulum/Results/Feasible/single_inverted_pendulum.gif" alt="1-link swing-up" width="220"></td>
+<td align="center"><strong>2 Links</strong><br><img src="data/2%20Pendulums/Results/Feasible/double_inverted_pendulum.gif" alt="2-link swing-up" width="220"></td>
+<td align="center"><strong>3 Links</strong><br><img src="data/3%20Pendulums/Results/Feasible/triple_inverted_pendulum.gif" alt="3-link swing-up" width="220"></td>
+<td align="center"><strong>4 Links</strong><br><img src="data/4%20Pendulums/Results/Feasible/quadruple_inverted_pendulum.gif" alt="4-link swing-up" width="220"></td>
 </tr>
 <tr>
-<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/Results/Feasible/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="200"></td>
-<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/Results/Nonfeasible/sextuple_inverted_pendulum.gif" alt="6-link swing-up" width="200"></td>
-<td align="center"><strong>3D View</strong><br><img src="data/3%20Pendulums/Results/Feasible/triple_inverted_pendulum_3d.gif" alt="3-link 3D perspective" width="200"></td>
-<td align="center"><strong>Mode Comparison</strong><br><img src="data/4%20Pendulums/Results/control_interval_comparison.gif" alt="4-link real-time comparison" width="200"></td>
+<td align="center"><strong>5 Links</strong><br><img src="data/5%20Pendulums/Results/Feasible/quintuple_inverted_pendulum.gif" alt="5-link swing-up" width="220"></td>
+<td align="center"><strong>6 Links</strong><br><img src="data/6%20Pendulums/Results/Nonfeasible/sextuple_inverted_pendulum.gif" alt="6-link quality-only result" width="220"></td>
+<td align="center"><strong>7 Links</strong><br><img src="data/7%20Pendulums/Results/Nonfeasible/septuple_inverted_pendulum.gif" alt="7-link quality-only result" width="220"></td>
+<td align="center"><strong>Comparison / Showcase</strong><br><img src="data/all_pendulums_showcase.gif" alt="All pendulum systems showcase and comparison" width="220"></td>
 </tr>
 </table>
 
 ## Current Winners
+
+The tables below are auto-generated from the current analyzed sweep CSVs. Real-time-feasible winners currently exist for `1..5`, and non-real-time winners currently exist for `1..7`.
 
 ### Real Time Feasible
 
@@ -108,54 +145,22 @@ These rows show the best quality result from the unconstrained sweep mode. They 
 | 7 | SQP | 30 ms | 40 | 1.20 | 2.340 | 26.516 | 57.367 | 151.809 | 1.245 | 80.0 | 0.000 |
 <!-- WINNERS_TABLE_QUALITY_END -->
 
-## Core Architecture
+## Where Next
 
-```text
-main.py                  CLI entry point
-simulation.py            Closed-loop runs and result publication
-sweep.py                 Sweep execution, scoring, revalidation, showdown logic
-template_model.py        Symbolic N-link dynamics and per-link defaults
-template_mpc.py          acados OCP construction and solver cache/signature
-template_simulator.py    1 kHz plant simulator
-scoring.py               Feasibility gating and ranking
-cpp_runtime/             Native runtime using generated acados artifacts
-configs/profiles.json    Current per-link tuned profiles
-```
+- [Launch overview](docs/launch_overview.md) for the high-level launch-facing summary
+- [Architecture](ARCHITECTURE.md) for module responsibilities and artifact ownership
+- [Full pipeline guide](docs/full_pipeline.md) for `make full-N`
+- [Sweep methodology](docs/sweep_methodology.md) for the timing-grid workflow and ranking logic
+- [Current sweep results](docs/sweep_results.md) for the maintained status page
+- [Hardware deployment notes](docs/hardware_deployment.md) for conservative wording around deployability
+- [Solver design](docs/solver_design.md) for the `SQP_RTI` versus `SQP` split
+- [MPC cost function](docs/cost_function.md) for the stage and terminal objective design
+- [Extending the controller](docs/extending.md) for adding new link counts
+- [Contributing](CONTRIBUTING.md) for local checks, maintained-doc expectations, and workflow guidance
 
-The plant simulator runs at a fixed **1 kHz physics rate** and the MPC holds the commanded force between control updates. That lets the repo compare different control intervals while keeping the underlying physics resolution fixed.
+## Contributing
 
-## Make Targets
-
-| Target | Description |
-| --- | --- |
-| `make install` | create `.venv`, install Python deps, install `t_renderer`, and build acados |
-| `make build-native` | build the C++ runtime from existing generated runtime assets |
-| `make build-native-fresh` | regenerate all runtime assets and then build the C++ runtime |
-| `make run-N` | prepare runtime from the current profile and run both modes |
-| `make run-native-N` | execute the compiled runtime and then regenerate Python-side artifacts |
-| `make sweep-N` | run the timing sweep, analyze it, and serially revalidate top candidates |
-| `make cmaes-N` | tune weights at the current timing and write the best result into `profiles.json` |
-| `make full-N` | run the full tuning pipeline for one link count |
-| `make results-N` | re-render plots, GIFs, and sweep analysis from existing outputs |
-| `make compare-N` | compare current tuned settings against restored defaults, then restore the original profile |
-| `make update` | refresh docs tables and cross-system plots |
-| `make restore-N` | reset one profile entry to code defaults |
-
-Run `make help` for the maintained command list.
-
-## Docs
-
-- [Launch overview](docs/launch_overview.md)
-- [Architecture](ARCHITECTURE.md)
-- [Full pipeline guide](docs/full_pipeline.md)
-- [Sweep methodology](docs/sweep_methodology.md)
-- [Current sweep results](docs/sweep_results.md)
-- [Hardware deployment notes](docs/hardware_deployment.md)
-- [Solver design](docs/solver_design.md)
-- [Pendulum model derivation](docs/pendulum_model.md)
-- [Cost function design](docs/cost_function.md)
-- [Extending to more links](docs/extending.md)
-- [Contributing](CONTRIBUTING.md)
+This is primarily a personal engineering and research project, but focused issues and pull requests are welcome. If you touch workflows, command names, or output layout, update the maintained docs alongside the code, starting with `README.md`, `ARCHITECTURE.md`, and the workflow docs in `docs/`.
 
 ## License
 
