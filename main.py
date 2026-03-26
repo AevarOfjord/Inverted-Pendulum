@@ -297,6 +297,11 @@ def parse_args() -> argparse.Namespace:
         help="When analyzing a sweep, update scored CSVs only and skip plots/GIFs.",
     )
     parser.add_argument(
+        "--skip-sweep-revalidation",
+        action="store_true",
+        help="When analyzing a sweep, reuse the current analyzed rows and skip serial top-candidate reruns.",
+    )
+    parser.add_argument(
         "--quiet-run-steps",
         action="store_true",
         help="Suppress per-step logs during --run-best-from-sweep or a normal run.",
@@ -305,6 +310,11 @@ def parse_args() -> argparse.Namespace:
         "--cross-system-plots",
         action="store_true",
         help="Generate cross-system comparison and scaling analysis plots from existing run data.",
+    )
+    parser.add_argument(
+        "--showcase-gif",
+        action="store_true",
+        help="Generate the all-pendulums showcase GIF from existing run data.",
     )
     parser.add_argument(
         "--tune-cmaes",
@@ -432,22 +442,27 @@ if __name__ == "__main__":
             results_dir = pendulum_results_mode_directory(arguments.links, label)
             csv_path = results_dir / "time_series.csv"
             if csv_path.exists():
-                print(f"\nRegenerating results for {label}: {results_dir}")
+                print(f"  [{label}] rendering artifacts...")
                 postprocess_saved_csv(
                     arguments.links,
                     csv_path=csv_path,
                     output_directory=results_dir,
+                    print_summary=False,
+                    quiet=True,
                 )
+                print(f"  [{label}] done")
             else:
-                print(f"Skipping {label}: no time_series.csv in {results_dir}")
+                print(f"  [{label}] skipped (no time_series.csv)")
         from visualization.cross_system import plot_cross_system_comparison, plot_scaling_analysis
+        from visualization.sweep_plots import save_all_pendulums_grid_gif
         data_dir = Path("data")
+        print("  [cross-system] rendering comparison plots...")
         comparison_path = plot_cross_system_comparison(data_dir)
-        if comparison_path:
-            print(f"Cross-system comparison saved to {comparison_path}")
         scaling_path = plot_scaling_analysis(data_dir)
-        if scaling_path:
-            print(f"Scaling analysis saved to {scaling_path}")
+        print("  [cross-system] done")
+        print("  [showcase] rendering all-pendulums GIF...")
+        showcase_path = save_all_pendulums_grid_gif(arguments.links, data_dir)
+        print("  [showcase] done")
     elif arguments.run_best_from_sweep:
         if arguments.output_dir is not None:
             # Explicit output directory: run the single best (default mode selection)
@@ -515,6 +530,7 @@ if __name__ == "__main__":
             output_directory=arguments.output_dir,
             verbose=not arguments.compact_analysis,
             render_artifacts=not arguments.skip_sweep_artifacts,
+            revalidate=not arguments.skip_sweep_revalidation,
         )
     elif arguments.sweep_control_intervals:
         sweep_control_intervals(
@@ -548,6 +564,15 @@ if __name__ == "__main__":
             print("Cross-system plots saved to data/")
         else:
             print("No cross-system plots were generated.")
+    elif arguments.showcase_gif:
+        from visualization.sweep_plots import save_all_pendulums_grid_gif
+
+        data_dir = Path("data")
+        showcase_path = save_all_pendulums_grid_gif(arguments.links, data_dir)
+        if showcase_path:
+            print(f"Showcase GIF saved to {showcase_path}")
+        else:
+            print("No showcase GIF generated.")
     elif arguments.compare_sweep_results:
         if arguments.compare_dir is None:
             raise ValueError("--compare-sweep-results requires --compare-dir.")
