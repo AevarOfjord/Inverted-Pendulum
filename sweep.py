@@ -10,6 +10,7 @@ This module owns:
 from __future__ import annotations
 
 import concurrent.futures
+import json
 import math
 import os
 import random
@@ -119,6 +120,49 @@ def get_full_pipeline_sweep_pass_directory(n_links: int, pass_name: str) -> Path
 def get_full_pipeline_showdown_directory(n_links: int) -> Path:
     """Return the directory where full-* showdown reruns are rendered."""
     return get_sweep_output_directory(n_links) / FULL_PIPELINE_SHOWDOWN_DIRNAME
+
+
+def _build_comparison_gif_meta(
+    mode_dir: Path,
+    csv_path: Path,
+    params: SimulationParams,
+) -> Optional[Dict[str, Any]]:
+    """Build the comparison-GIF metadata block from canonical result artifacts."""
+    if not csv_path.is_file():
+        return None
+
+    recommended_row: Dict[str, Any] = {
+        "horizon": params.n_horizon,
+        "control_interval_s": params.t_step,
+        "csv_path": str(csv_path),
+    }
+
+    run_metrics_path = mode_dir / "run_metrics.json"
+    if run_metrics_path.is_file():
+        try:
+            with run_metrics_path.open("r", encoding="utf-8") as handle:
+                payload = json.load(handle)
+        except (OSError, json.JSONDecodeError):
+            payload = {}
+
+        timing_metrics = payload.get("timing_metrics") or {}
+        convergence_metrics = payload.get("convergence_metrics") or {}
+        trajectory_metrics = payload.get("trajectory_metrics") or {}
+        control_metrics = payload.get("control_metrics") or {}
+
+        recommended_row.update(
+            {
+                "avg_ms": timing_metrics.get("avg_ms"),
+                "p95_ms": timing_metrics.get("p95_ms"),
+                "max_ms": timing_metrics.get("max_ms"),
+                "missed_deadlines": timing_metrics.get("missed_deadlines"),
+                "convergence_time_s": convergence_metrics.get("convergence_time_s"),
+                "max_cart_excursion_m": trajectory_metrics.get("max_cart_excursion_m"),
+                "peak_force_N": control_metrics.get("peak_force_N"),
+            }
+        )
+
+    return {"recommended_row": recommended_row}
 
 
 def format_control_interval_directory_name(control_interval_ms: int, horizon: int) -> str:
@@ -1366,6 +1410,7 @@ def _analyze_single_csv(
     force_deadline: Optional[bool] = None,
     verbose: bool = True,
     render_artifacts: bool = True,
+    revalidate: bool = True,
     fallback_summary_csv: Optional[Path] = None,
 ) -> Optional[Dict[str, Any]]:
     """Score one sweep CSV and generate its reports, plots, and GIF.
@@ -1389,16 +1434,21 @@ def _analyze_single_csv(
         fallback_rows = load_sweep_summary_csv(fallback_summary_csv)
         if fallback_rows:
             _enrich_sweep_rows(fallback_rows, n_links)
-    revalidation_stats = _revalidate_top_candidates(
-        rows,
-        n_links,
-        output_dir,
-        force_deadline=force_deadline,
-        verbose=verbose,
-        fallback_rows=fallback_rows,
-    )
-    if revalidation_stats is None:
+    if revalidate:
+        revalidation_stats = _revalidate_top_candidates(
+            rows,
+            n_links,
+            output_dir,
+            force_deadline=force_deadline,
+            verbose=verbose,
+            fallback_rows=fallback_rows,
+        )
+        if revalidation_stats is None:
+            revalidation_stats = {"selected_count": 0, "borrowed_count": 0}
+    else:
         revalidation_stats = {"selected_count": 0, "borrowed_count": 0}
+        if verbose:
+            print("Skipping serial revalidation; using current analyzed sweep rows.")
     scoring_metadata = compute_control_interval_score(rows)
     if mode_label:
         scoring_metadata["mode_label"] = mode_label
@@ -1468,6 +1518,7 @@ def analyze_control_interval_sweep(
     output_directory: Optional[Path] = None,
     verbose: bool = True,
     render_artifacts: bool = True,
+    revalidate: bool = True,
 ) -> Optional[Dict[str, Any]]:
     """Re-read the sweep CSV(s), apply scoring, and regenerate all reports and plots.
 
@@ -1495,6 +1546,7 @@ def analyze_control_interval_sweep(
             force_deadline=True,
             verbose=verbose,
             render_artifacts=render_artifacts,
+            revalidate=revalidate,
             fallback_summary_csv=nonfeasible_csv if nonfeasible_csv.exists() else None,
         )
 
@@ -1509,6 +1561,7 @@ def analyze_control_interval_sweep(
             force_deadline=False,
             verbose=verbose,
             render_artifacts=render_artifacts,
+            revalidate=revalidate,
         )
 
     if render_artifacts and (feasible_meta is not None or nonfeasible_meta is not None):
@@ -1826,28 +1879,8 @@ def run_profile_all_modes(
     results_dir.mkdir(parents=True, exist_ok=True)
     feasible_csv = feasible_dir / "time_series.csv"
     nonfeasible_csv = nonfeasible_dir / "time_series.csv"
-    _feasible_meta = (
-        {
-            "recommended_row": {
-                "horizon": params.n_horizon,
-                "control_interval_s": params.t_step,
-                "csv_path": str(feasible_csv),
-            }
-        }
-        if feasible_csv.is_file()
-        else None
-    )
-    _nonfeasible_meta = (
-        {
-            "recommended_row": {
-                "horizon": params.n_horizon,
-                "control_interval_s": params.t_step,
-                "csv_path": str(nonfeasible_csv),
-            }
-        }
-        if nonfeasible_csv.is_file()
-        else None
-    )
+    _feasible_meta = _build_comparison_gif_meta(feasible_dir, feasible_csv, params)
+    _nonfeasible_meta = _build_comparison_gif_meta(nonfeasible_dir, nonfeasible_csv, params)
     if _feasible_meta is not None or _nonfeasible_meta is not None:
         print(f"\n  Saving comparison GIF → {results_dir / 'control_interval_comparison.gif'}")
         save_comparison_gif(

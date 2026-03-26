@@ -312,7 +312,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "n_horizon": 25,
             "t_step": 0.07,
             "max_swingup_time_s": 7.0,
-            "force_limit": 200.0,
+            "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 13.0,
             "angular_velocity_limit": 40.0,
