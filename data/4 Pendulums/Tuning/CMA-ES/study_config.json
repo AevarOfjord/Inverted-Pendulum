@@ -1,12 +1,12 @@
 {
-  "created_at_utc": "2026-03-25T05:54:31.218470+00:00",
+  "created_at_utc": "2026-03-25T22:19:12.658872+00:00",
   "frozen_timing": {
-    "n_horizon": 15,
-    "t_step_s": 0.06,
+    "n_horizon": 20,
+    "t_step_s": 0.05,
     "winner_row": {
-      "control_interval_ms": 60,
-      "control_interval_s": 0.06,
-      "horizon": 15,
+      "control_interval_ms": 50,
+      "control_interval_s": 0.05,
+      "horizon": 20,
       "mode": "current_defaults"
     }
   },

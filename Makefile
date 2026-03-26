@@ -74,7 +74,7 @@ CMAKE_CACHE_RESET = \
 	build-native build-native-fresh prepare-runtime-all \
 	run-all sweep-all cmaes-all full-all results-all update-all restore-all \
 	purge-all compare-all update-docs benchmark-native postprocess-native cross-plots \
-	clean distclean help \
+	clean distclean help cross-and-showcase \
 	$(foreach n,$(LINK_COUNTS),run-$(n) sweep-$(n) cmaes-$(n) full-$(n) results-$(n) update-$(n) restore-$(n) purge-$(n) compare-$(n) run-native-$(n))
 
 # ── Setup ────────────────────────────────────────────────────────────────────
@@ -297,8 +297,8 @@ full-$(1):
 	$(PYTHON) main.py --links $(1) --output-dir "$$$$POST_SWEEP_DIR" --analyze-sweep-results --compact-analysis --skip-sweep-artifacts; \
 	printf "\033[1;36m>> Full $(1)-link: showdown finalization\033[0m\n"; \
 	$(PYTHON) main.py --links $(1) --finalize-full-pipeline-showdown; \
-	printf "\033[1;36m>> Full $(1)-link: regenerate results\033[0m\n"; \
-	$(MAKE) results-$(1); \
+	printf "\033[1;36m>> Full $(1)-link: finalize canonical sweep artifacts\033[0m\n"; \
+	$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis --skip-sweep-revalidation; \
 	printf "\033[1;36m>> Full $(1)-link: update docs and cross-system plots\033[0m\n"; \
 	$(MAKE) update; \
 	printf "\033[1;36m>> Completed full-$(1)\033[0m\n"
@@ -320,8 +320,6 @@ define make-results-target
 results-$(1):
 	@printf "\033[1;36m>> Results $(1)-link: re-render artifacts from existing run data\033[0m\n"
 	@$(PYTHON) main.py --links $(1) --regenerate-results
-	@printf "\033[1;36m>> Results $(1)-link: re-analyze sweep CSVs\033[0m\n"
-	@$(PYTHON) main.py --links $(1) --analyze-sweep-results --compact-analysis
 endef
 $(foreach n,$(LINK_COUNTS),$(eval $(call make-results-target,$(n))))
 
@@ -451,6 +449,12 @@ postprocess-native:
 cross-plots:
 	@printf "\033[1;36m>> Regenerating cross-system comparison plots\033[0m\n"
 	$(PYTHON) main.py --cross-system-plots
+
+cross-and-showcase:
+	@printf "\033[1;36m>> Regenerating cross-system plots and all-pendulums showcase GIF\033[0m\n"
+	@$(PYTHON) main.py --cross-system-plots
+	@$(PYTHON) main.py --links $(or $(LINKS),8) --showcase-gif
+	@printf "\033[1;36m>> Done\033[0m\n"
 
 # ── Utility ──────────────────────────────────────────────────────────────────
 

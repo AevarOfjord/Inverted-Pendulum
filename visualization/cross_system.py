@@ -27,7 +27,11 @@ logger = logging.getLogger(__name__)
 
 
 def _load_all_metrics(data_dir: Path, max_links: int = 8) -> List[Dict[str, Any]]:
-    """Load canonical final run_metrics.json for each link count that has data."""
+    """Load canonical final run_metrics.json for each link count that has data.
+
+    Only includes link counts where the run converged (converged == 1).
+    Link counts with no convergence data are silently excluded.
+    """
     results = []
     for n in range(1, max_links + 1):
         pendulum_dir = data_dir / pendulum_folder_name(n)
@@ -36,14 +40,22 @@ def _load_all_metrics(data_dir: Path, max_links: int = 8) -> List[Dict[str, Any]
             pendulum_dir / "Results" / mode_results_folder_name("nonfeasible") / "run_metrics.json",
             pendulum_dir / "run_metrics.json",
         ]
-        metrics_path = next((path for path in candidate_paths if path.exists()), None)
-        if metrics_path is None:
-            continue
-        if metrics_path.exists():
-            with open(metrics_path) as f:
+        chosen = None
+        for path in candidate_paths:
+            if not path.exists():
+                continue
+            with open(path) as f:
                 d = json.load(f)
-                d["n_links"] = n
-                results.append(d)
+            if int(d.get("convergence_metrics", {}).get("converged", 0)):
+                chosen = d
+                # Mark whether this came from the feasible (RTF) results directory
+                chosen["_rtf"] = path.parent.name.lower() == "feasible"
+                break
+            logger.debug("Skipping %s for %d-link: run did not converge.", path.parent.name, n)
+        if chosen is None:
+            continue
+        chosen["n_links"] = n
+        results.append(chosen)
     return results
 
 
@@ -196,25 +208,25 @@ def plot_cross_system_comparison(
     ax_solver = fig.add_subplot(gs[1, 1:])
     ax_solver.axis("off")
 
-    _nlp_iter  = {4: 4, 5: 5, 6: 6, 7: 7, 8: 15}
-    _qp_iter   = {4: 400, 5: 500, 6: 600, 7: 700, 8: 1000}
-    _cond_N    = {4: 8, 5: 8, 6: 10, 7: 10, 8: 8}
-
-    col_labels = ["Links", "Solver", "NLP iter", "QP iter", "cond_N", "Globalization"]
+    col_labels = ["Links", "Solver", "Real-Time Feasible", "State Dim", "P95 Solve [ms]", "Max Solve [ms]", "Globalization"]
     table_rows = []
     row_colors = []
-    for nl, lc in zip(n_links_list, colors):
-        if nl <= 3:
-            row = [f"{nl}L", "SQP_RTI", "1", "200", "10", "FIXED_STEP"]
-        else:
-            row = [
-                f"{nl}L",
-                "SQP",
-                str(_nlp_iter.get(nl, 15)),
-                str(_qp_iter.get(nl, 1000)),
-                str(_cond_N.get(nl, 8)),
-                "MERIT_BT",
-            ]
+    for m, nl, lc in zip(metrics, n_links_list, colors):
+        rtf = m.get("_rtf", False)
+        state_dim = 2 + 2 * nl
+        p95_ms = m["timing_metrics"]["p95_ms"]
+        max_ms = m["timing_metrics"]["max_ms"]
+        solver = "SQP_RTI" if nl <= 3 else "SQP"
+        glob = "FIXED_STEP" if nl <= 3 else "MERIT_BT"
+        row = [
+            f"{nl}L",
+            solver,
+            "Yes" if rtf else "No",
+            str(state_dim),
+            f"{p95_ms:.1f}",
+            f"{max_ms:.1f}",
+            glob,
+        ]
         table_rows.append(row)
         row_colors.append([lc] + [color("panel")] * (len(col_labels) - 1))
 
@@ -228,6 +240,7 @@ def plot_cross_system_comparison(
     tbl.auto_set_font_size(False)
     tbl.set_fontsize(9)
     tbl.scale(1, 1.55)
+    rtf_col = col_labels.index("Real-Time Feasible")
     for (row, col), cell in tbl.get_celld().items():
         cell.set_edgecolor(color("grid"))
         cell.set_linewidth(0.5)
@@ -237,8 +250,16 @@ def plot_cross_system_comparison(
         elif col == 0:
             lc = row_colors[row - 1][0]
             cell.set_facecolor(lc)
-            cell.set_alpha(0.35)
-            cell.set_text_props(fontweight=600, color=color("text"))
+            cell.set_alpha(0.85)
+            cell.set_text_props(fontweight=700, color="white")
+        elif col == rtf_col:
+            cell.set_facecolor(color("panel"))
+            is_rtf = table_rows[row - 1][rtf_col] == "Yes"
+            cell.set_text_props(
+                color=color("green") if is_rtf else color("critical"),
+                fontweight=700,
+                fontsize=11,
+            )
         else:
             cell.set_facecolor(color("panel"))
             cell.set_text_props(color=color("text"))

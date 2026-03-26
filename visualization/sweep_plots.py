@@ -20,6 +20,7 @@ from constants import (
     GIF_DPI,
     GIF_FPS,
     PLOT_DPI,
+    TRACK_HALF_LENGTH_M,
 )
 from params_schema import SimulationParams
 from scoring import get_no_scored_rows_message, get_plot_title_suffix, get_top_rows
@@ -714,13 +715,171 @@ def save_top_control_interval_gif(
     return gif_path
 
 
+def save_all_pendulums_grid_gif(n_links: int, data_dir: Path) -> Optional[Path]:
+    """Render a 4×2 grid GIF showing all pendulum configurations 1..8.
+
+    Uses the Real Time Feasible run if available, otherwise Non Real Time Feasible.
+    Slots for link counts beyond n_links are left empty.
+    Saves to data_dir / 'all_pendulums_showcase.gif'.
+    """
+    from io_csv import load_time_series_csv
+    from simulation import build_runtime_parameters
+    from utils import pendulum_results_mode_directory
+
+    gif_path = data_dir / "all_pendulums_showcase.gif"
+    GRID_ROWS, GRID_COLS = 4, 2
+    MAX_SLOTS = GRID_ROWS * GRID_COLS  # 8
+    PANEL_W_IN, PANEL_H_IN = 8.0, 4.5
+
+    def _run_converged(results_dir: Path) -> bool:
+        metrics_path = results_dir / "run_metrics.json"
+        if not metrics_path.is_file():
+            return False
+        try:
+            import json
+            with open(metrics_path) as f:
+                d = json.load(f)
+            return bool(int(d.get("convergence_metrics", {}).get("converged", 0)))
+        except Exception:
+            return False
+
+    # Build clip data for each slot (None = empty)
+    # Prefer feasible if it converged; fall back to nonfeasible otherwise.
+    clips: List[Optional[Dict[str, Any]]] = []
+    for slot in range(MAX_SLOTS):
+        link_count = slot + 1
+        clip = None
+        if link_count <= n_links:
+            for mode_display, mode_key in [("Real Time Feasible", "feasible"), ("Non Real Time Feasible", "nonfeasible")]:
+                results_dir = pendulum_results_mode_directory(link_count, mode_key)
+                csv_path = results_dir / "time_series.csv"
+                if csv_path.is_file() and _run_converged(results_dir):
+                    try:
+                        params = build_runtime_parameters(link_count)
+                        states, inputs, time_grid, solve_times, _, _ = load_time_series_csv(csv_path, params)
+                        clip = {
+                            "link_count": link_count,
+                            "mode_label": mode_display,
+                            "params": params,
+                            "states": states,
+                            "inputs": inputs,
+                            "time_grid": time_grid,
+                            "solve_times": solve_times,
+                        }
+                    except Exception:
+                        pass
+                    if clip is not None:
+                        break
+        clips.append(clip)
+
+    if all(c is None for c in clips):
+        return save_placeholder_artifact("No results found.", gif_path)
+
+    max_time = max(float(c["time_grid"][-1]) for c in clips if c is not None)
+    fps = GIF_FPS
+    total_frames = max(1, int(np.ceil(max_time * fps)) + 1)
+    common_times = np.linspace(0.0, max_time, total_frames)
+
+    apply_theme()
+
+    header_inches = HEADER_LAYOUTS["default"].content_top_in + 0.35
+    bottom_margin_in = 0.20
+    row_gap_in = 0.05
+    fig_w = PANEL_W_IN * GRID_COLS
+    fig_h = header_inches + PANEL_H_IN * GRID_ROWS + row_gap_in * (GRID_ROWS - 1) + bottom_margin_in
+    figure = plt.figure(figsize=(fig_w, fig_h))
+
+    top_frac = header_inches / fig_h
+    bot_frac = bottom_margin_in / fig_h
+    side_margin = 0.01
+    col_gap = 0.005
+    row_gap_frac = row_gap_in / fig_h
+    panel_width = (1.0 - 2.0 * side_margin - col_gap * (GRID_COLS - 1)) / GRID_COLS
+    panel_height = (1.0 - top_frac - bot_frac - row_gap_frac * (GRID_ROWS - 1)) / GRID_ROWS
+
+    axes_list: List[Any] = []
+    for row in range(GRID_ROWS):
+        for col in range(GRID_COLS):
+            left = side_margin + col * (panel_width + col_gap)
+            bottom_pos = bot_frac + (GRID_ROWS - 1 - row) * (panel_height + row_gap_frac)
+            axes_list.append(figure.add_axes((left, bottom_pos, panel_width, panel_height)))
+
+    panels: List[Optional[Dict[str, Any]]] = []
+    for axis, clip in zip(axes_list, clips):
+        if clip is None:
+            axis.set_visible(False)
+            panels.append(None)
+            continue
+        n = clip["link_count"]
+        link_word = "Link" if n == 1 else "Links"
+        title = f"{clip['mode_label']}  |  {n} {link_word}"
+        summary_metrics = {
+            "max_cart_excursion_m": float(np.max(np.abs(clip["states"][:, 0]))),
+            "peak_force_N": float(np.max(np.abs(clip["inputs"]))),
+        }
+        panel = create_pendulum_panel(
+            axis,
+            clip["params"],
+            title,
+            clip["states"],
+            time_grid=clip["time_grid"],
+            inputs=clip["inputs"],
+            solve_times=clip["solve_times"],
+            summary_metrics=summary_metrics,
+        )
+        panels.append(panel)
+
+    highest = max((c["link_count"] for c in clips if c is not None), default=n_links)
+    add_figure_header(
+        figure,
+        "All Pendulum Configurations",
+        f"1\u2013{highest} links \u2014 Real Time Feasible where achievable, Non Real Time Feasible otherwise.",
+        layout="default",
+    )
+
+    def initialize() -> List[Any]:
+        artists: List[Any] = []
+        for panel in panels:
+            if panel is None:
+                continue
+            update_pendulum_panel(panel, 0)
+            artists.extend(panel_artists(panel))
+        return artists
+
+    def update(frame_index: int) -> List[Any]:
+        artists: List[Any] = []
+        t = float(common_times[frame_index])
+        for panel, clip in zip(panels, clips):
+            if panel is None or clip is None:
+                continue
+            idx = int(np.searchsorted(clip["time_grid"], t, side="right") - 1)
+            idx = max(0, min(idx, clip["states"].shape[0] - 1))
+            update_pendulum_panel(
+                panel,
+                idx,
+                sim_time=float(clip["time_grid"][idx]),
+                force=float(clip["inputs"][idx]) if idx < clip["inputs"].size else None,
+                solve_time_s=float(clip["solve_times"][idx]) if idx < clip["solve_times"].size else None,
+            )
+            artists.extend(panel_artists(panel))
+        return artists
+
+    anim = animation.FuncAnimation(
+        figure, update, init_func=initialize,
+        frames=total_frames, interval=1000.0 / fps, blit=False, repeat=False,
+    )
+    save_animation(anim, gif_path, fps=fps, dpi=GIF_DPI)
+    plt.close(figure)
+    return gif_path
+
+
 def save_comparison_gif(
     feasible_meta: Dict[str, Any],
     nonfeasible_meta: Dict[str, Any],
     output_dir: Path,
     n_links: int,
 ) -> Path:
-    """Render a side-by-side GIF: deadline-enforced winner vs unbounded winner."""
+    """Render a side-by-side GIF: Real Time Feasible winner vs Non Real Time Feasible winner."""
     from io_csv import load_time_series_csv
     from simulation import build_runtime_parameters
 
@@ -728,9 +887,32 @@ def save_comparison_gif(
 
     clips: List[Dict[str, Any]] = []
     panel_labels: List[str] = []
-    for meta, label in [(feasible_meta, "Deadline-Enforced"), (nonfeasible_meta, "Unbounded")]:
+    nonfeasible_row = (nonfeasible_meta or {}).get("recommended_row")
+    for meta, label in [(feasible_meta, "Real Time Feasible"), (nonfeasible_meta, "Non Real Time Feasible")]:
         row = (meta or {}).get("recommended_row")
         if row is None:
+            if label == "Real Time Feasible":
+                # No feasible winner — render a failure frame: cart at track edge, pendulums collapsed
+                ref_row = nonfeasible_row or {}
+                horizon = _int(ref_row.get("horizon")) or None
+                ci_s = _float(ref_row.get("control_interval_s"))
+                ci_s = ci_s if np.isfinite(ci_s) else None
+                params = build_runtime_parameters(n_links, horizon_override=horizon, control_interval_override_s=ci_s)
+                n_state = 2 + 2 * n_links
+                failure_state = np.zeros((3, n_state))
+                failure_state[:, 0] = TRACK_HALF_LENGTH_M
+                for i in range(n_links):
+                    failure_state[:, 2 + i] = np.pi / 2.0
+                clips.append({
+                    "row": {},
+                    "params": params,
+                    "states": failure_state,
+                    "inputs": np.zeros((3, 1)),
+                    "time_grid": np.linspace(0.0, params.t_step * 2, 3),
+                    "solve_times": np.full(3, np.nan),
+                    "is_failure": True,
+                })
+                panel_labels.append(label)
             continue
         params = build_runtime_parameters(
             n_links,
@@ -741,13 +923,17 @@ def save_comparison_gif(
         if not csv_path.is_file():
             continue
         states, inputs, time_grid, solve_times, _, _ = load_time_series_csv(csv_path, params)
+        augmented_row = dict(row)
+        augmented_row.setdefault("max_cart_excursion_m", float(np.max(np.abs(states[:, 0]))))
+        augmented_row.setdefault("peak_force_N", float(np.max(np.abs(inputs))))
         clips.append({
-            "row": row,
+            "row": augmented_row,
             "params": params,
             "states": states,
             "inputs": inputs,
             "time_grid": time_grid,
             "solve_times": solve_times,
+            "is_failure": False,
         })
         panel_labels.append(label)
 
@@ -795,7 +981,7 @@ def save_comparison_gif(
     panels: List[Dict[str, Any]] = []
     for axis, clip, label in zip(axes_list, clips, panel_labels):
         row = clip["row"]
-        title = f"{label}  |  {_candidate_label(row)}"
+        title = f"{label}  |  No Real Time Feasible Solution" if clip.get("is_failure") else label
         panels.append(create_pendulum_panel(
             axis,
             clip["params"],
@@ -812,7 +998,7 @@ def save_comparison_gif(
     add_figure_header(
         figure,
         f"Mode Comparison \u2014 {_pendulum_label(n_links)}",
-        "Deadline-enforced winner vs unbounded winner \u2014 same physics, different solver budget.",
+        "Real Time Feasible winner vs Non Real Time Feasible winner \u2014 same physics, different solver budget.",
         layout="default",
     )
 

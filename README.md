@@ -80,14 +80,16 @@ make compare-3     # compare current tuned profile against restored defaults
 
 ### Real Time Feasible
 
-These rows are pulled from the maintained sweep summaries and represent the current recommended timing winner for the deadline-enforced mode.
+These rows summarize the current canonical winners published under `data/<N> Pendulum(s)/Results/`.
 
 <!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 70 ms | 5 | 0.35 | 0.980 | 0.451 | 0.857 | 3.507 | 0.587 | 74.7 | 0.023 |
-| 2 | SQP_RTI | 90 ms | 10 | 0.90 | 1.530 | 0.738 | 0.910 | 1.196 | 0.676 | 30.8 | 0.087 |
-| 3 | SQP_RTI | 60 ms | 15 | 0.90 | 2.100 | 1.077 | 1.406 | 15.234 | 0.642 | 40.4 | 0.078 |
+| 1 | SQP_RTI | 50 ms | 10 | 0.50 | 3.650 | 0.317 | 0.456 | 0.683 | 1.473 | 80.0 | 0.050 |
+| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.748 | 0.988 | 2.295 | 0.532 | 50.3 | 0.017 |
+| 3 | SQP_RTI | 30 ms | 30 | 0.90 | 1.920 | 2.222 | 3.580 | 12.901 | 1.034 | 80.0 | 0.000 |
+| 4 | SQP | 60 ms | 15 | 0.90 | 4.380 | 3.852 | 9.461 | 13.458 | 1.242 | 79.9 | 0.000 |
+| 5 | SQP | 30 ms | 35 | 1.05 | 2.370 | 4.613 | 14.237 | 24.832 | 1.027 | 76.2 | 0.088 |
 <!-- WINNERS_TABLE_FEASIBLE_END -->
 
 ### Non Real Time Feasible
@@ -97,11 +99,11 @@ These rows show the best quality result from the unconstrained sweep mode. They 
 <!-- WINNERS_TABLE_QUALITY_START -->
 | Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 70 ms | 5 | 0.35 | 0.980 | 0.483 | 0.840 | 2.148 | 0.587 | 74.7 | 0.000 |
-| 2 | SQP_RTI | 60 ms | 15 | 0.90 | 1.440 | 0.696 | 1.013 | 10.415 | 0.609 | 29.2 | 0.064 |
-| 3 | SQP_RTI | 30 ms | 30 | 0.90 | 1.740 | 1.342 | 1.560 | 48.050 | 0.762 | 80.0 | 0.031 |
-| 4 | SQP | 50 ms | 20 | 1.00 | 1.800 | 7.414 | 23.092 | 84.412 | 0.779 | 60.1 | 0.056 |
-| 5 | SQP | 60 ms | 25 | 1.50 | 2.400 | 33.683 | 82.153 | 134.459 | 1.225 | 49.3 | 0.081 |
+| 1 | SQP_RTI | 50 ms | 10 | 0.50 | 3.650 | 0.325 | 0.483 | 0.716 | 1.473 | 80.0 | 0.054 |
+| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.908 | 1.623 | 2.192 | 0.532 | 50.3 | 0.000 |
+| 3 | SQP_RTI | 30 ms | 30 | 0.90 | 1.920 | 2.314 | 3.773 | 6.546 | 1.034 | 80.0 | 0.000 |
+| 4 | SQP | 50 ms | 20 | 1.00 | 1.800 | 12.130 | 37.560 | 55.551 | 0.779 | 60.1 | 0.053 |
+| 5 | SQP | 30 ms | 35 | 1.05 | 2.370 | 15.562 | 49.152 | 106.158 | 1.027 | 76.2 | 0.087 |
 | 6 | SQP | 50 ms | 35 | 1.75 | 2.400 | 84.207 | 184.635 | 301.908 | 1.253 | 51.2 | 0.162 |
 | 7 | SQP | 30 ms | 40 | 1.20 | 2.340 | 26.516 | 57.367 | 151.809 | 1.245 | 80.0 | 0.000 |
 <!-- WINNERS_TABLE_QUALITY_END -->

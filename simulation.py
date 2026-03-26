@@ -490,6 +490,7 @@ def postprocess_saved_csv(
     output_directory: Optional[Path] = None,
     print_summary: bool = True,
     save_animation: bool = True,
+    quiet: bool = False,
 ) -> None:
     """Generate plots and animation from a previously saved trajectory CSV."""
     params = get_default_parameters(n_links)
@@ -531,6 +532,7 @@ def postprocess_saved_csv(
         control_metrics=control_metrics,
         retry_metrics=retry_metrics,
         save_animation=save_animation,
+        quiet=quiet,
     )
 
 

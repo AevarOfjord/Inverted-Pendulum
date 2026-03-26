@@ -2,30 +2,30 @@
 
 ## Setup
 
-- Control interval: 60 ms
-- Horizon: 25
-- Horizon time: 1.500 s
+- Control interval: 30 ms
+- Horizon: 35
+- Horizon time: 1.050 s
 
 ## Convergence
 
 - Converged: yes
-- First balance entry: 2.400 s
-- Sustained convergence time: 2.400 s
+- First balance entry: 2.370 s
+- Sustained convergence time: 2.370 s
 - Balance fraction: 1
 - Balance entries / exits: 1 / 0
-- Final hold duration: 10.080 s
+- Final hold duration: 10.020 s
 
 ## Runtime
 
-- Avg / P95 / Max solve: 14.850 / 36.230 / 53.312 ms
-- Solve-time std: 9.457 ms
-- Deadline margin at worst step: 6.688 ms
+- Avg / P95 / Max solve: 4.613 / 14.237 / 24.832 ms
+- Solve-time std: 4.177 ms
+- Deadline margin at worst step: 5.168 ms
 - Missed deadlines: 0
-- Retry count: 0
+- Retry count: 2
 
 ## Control and State Usage
 
-- Peak / RMS force: 49.290 / 7.257 N
-- Cart max displacement: 1.2251 m
-- Final max wrapped angle: 0.0000 rad
-- Final max angular rate: 0.0000 rad/s
+- Peak / RMS force: 76.151 / 9.175 N
+- Cart max displacement: 1.0270 m
+- Final max wrapped angle: 0.0036 rad
+- Final max angular rate: 0.0325 rad/s

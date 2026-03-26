@@ -67,7 +67,6 @@ def _normalize_summary_metrics(
         "convergence_time_s": _metric_value(summary, "convergence_time_s"),
         "max_cart_excursion_m": _metric_value(summary, "max_cart_excursion_m"),
         "peak_force_N": _metric_value(summary, "peak_force_N"),
-        "missed_deadlines": _metric_value(summary, "missed_deadlines"),
     }
 
 
@@ -258,7 +257,7 @@ def create_pendulum_panel(
     axis.text(
         0.02, 0.985, title,
         transform=axis.transAxes, ha="left", va="top",
-        fontsize=11, color=color("text"), fontweight=600,
+        fontsize=13, color=color("text"), fontweight=600,
     )
     axis.text(
         0.98, 0.985,
@@ -310,6 +309,12 @@ def create_pendulum_panel(
         motion_axis.add_line(top_cap)
         motion_axis.add_line(bottom_cap)
         track_end_markers.extend([post, top_cap, bottom_cap])
+        motion_axis.text(
+            marker_x, track_marker_half_height + 0.05,
+            f"{marker_x:+.1f} m",
+            ha="center", va="bottom", fontsize=7.5, color=color("warning"),
+            alpha=0.90, zorder=2,
+        )
 
     cart_width = float(params.cart_width)
     cart_height = float(params.cart_height)
@@ -398,8 +403,8 @@ def create_pendulum_panel(
         zorder=1,
     )
     stats_axis.add_patch(stats_card)
-    live_header = stats_axis.text(0.07, 0.96, "Live Metrics", ha="left", va="top", fontsize=9.5, color=color("text"), fontweight=700, zorder=2)
-    run_header = stats_axis.text(0.07, 0.42, "Run Stats", ha="left", va="top", fontsize=9.5, color=color("text"), fontweight=700, zorder=2)
+    live_header = stats_axis.text(0.07, 0.96, "Live Metrics", ha="left", va="top", fontsize=11.5, color=color("text"), fontweight=700, zorder=2)
+    run_header = stats_axis.text(0.07, 0.42, "Run Stats", ha="left", va="top", fontsize=11.5, color=color("text"), fontweight=700, zorder=2)
 
     separators = []
     for y_value in (0.90, 0.36):
@@ -409,10 +414,10 @@ def create_pendulum_panel(
 
     live_label_specs = [
         ("time", "", 0.84),
-        ("control", "", 0.77),
-        ("cart", "", 0.70),
-        ("tip err", "", 0.63),
-        ("solver", "", 0.56),
+        ("control", "", 0.79),
+        ("cart", "", 0.74),
+        ("tip err", "", 0.69),
+        ("solver", "", 0.64),
     ]
     run_label_specs = [
         ("avg solve", _fmt(summary["avg_ms"], ".1f", " ms"), 0.30),
@@ -421,18 +426,17 @@ def create_pendulum_panel(
         ("conv time", _fmt(summary["convergence_time_s"], ".2f", " s"), 0.15),
         ("cart max", _fmt(summary["max_cart_excursion_m"], ".3f", " m"), 0.10),
         ("peak force", _fmt(summary["peak_force_N"], ".1f", " N"), 0.05),
-        ("misses", _fmt(summary["missed_deadlines"], ".0f"), 0.01),
     ]
     stats_texts = []
     live_value_texts: Dict[str, Any] = {}
     for label, value, y_value in live_label_specs:
-        label_artist = stats_axis.text(0.07, y_value, label, ha="left", va="center", fontsize=8.6, color=color("muted"), zorder=2)
-        value_artist = stats_axis.text(0.93, y_value, value, ha="right", va="center", fontsize=8.8, color=color("text"), fontweight=600, zorder=2)
+        label_artist = stats_axis.text(0.07, y_value, label, ha="left", va="center", fontsize=10.6, color=color("muted"), zorder=2)
+        value_artist = stats_axis.text(0.90, y_value, value, ha="right", va="center", fontsize=10.8, color=color("text"), fontweight=600, zorder=2)
         live_value_texts[label] = value_artist
         stats_texts.extend([label_artist, value_artist])
     for label, value, y_value in run_label_specs:
-        label_artist = stats_axis.text(0.07, y_value, label, ha="left", va="center", fontsize=8.4, color=color("muted"), zorder=2)
-        value_artist = stats_axis.text(0.93, y_value, value, ha="right", va="center", fontsize=8.6, color=color("text"), fontweight=600, zorder=2)
+        label_artist = stats_axis.text(0.07, y_value, label, ha="left", va="center", fontsize=10.4, color=color("muted"), zorder=2)
+        value_artist = stats_axis.text(0.90, y_value, value, ha="right", va="center", fontsize=10.6, color=color("text"), fontweight=600, zorder=2)
         stats_texts.extend([label_artist, value_artist])
 
     solver_bar_bg = Rectangle(
@@ -564,9 +568,9 @@ def update_pendulum_panel(
     phase_color = str(panel["phase_colors"][state_index])
 
     panel["time_text"].set_text(f"{current_time:5.2f} s")
-    panel["force_text"].set_text(_fmt(current_force, "+6.2f", " N") if np.isfinite(current_force) else "\u2014")
-    panel["pos_text"].set_text(f"{pos:+6.2f} m")
-    panel["tip_text"].set_text(f"{tip_error_deg:6.1f} deg")
+    panel["force_text"].set_text(_fmt(current_force, "+6.3f", " N") if np.isfinite(current_force) else "\u2014")
+    panel["pos_text"].set_text(f"{pos:+6.3f} m")
+    panel["tip_text"].set_text(f"{tip_error_deg:6.3f} deg")
 
     deadline_ms = _s_to_ms(panel["params"].t_step)
     solve_ms = _s_to_ms(current_solve_time_s) if np.isfinite(current_solve_time_s) else float("nan")
