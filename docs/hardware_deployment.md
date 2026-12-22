@@ -41,7 +41,7 @@ If the unconstrained run is also deadline-safe and scores better, it can be prom
 | Links | Accurate wording |
 | ---: | --- |
 | 1 to 4 | real-time in simulation, with high success rates from random starts and with masses off by up to 5% |
-| 5 | real-time in simulation, but less reliable when the masses are wrong |
+| 5 | real-time in simulation when the masses are known to about 2%, unreliable when they are off by up to 5% |
 | 6 to 7 | balances in simulation only when solve time is ignored |
 | 8 | not solved |
 

@@ -47,8 +47,11 @@ def _load_all_metrics(data_dir: Path, max_links: int = 8) -> List[Dict[str, Any]
                 d = json.load(f)
             if int(d.get("convergence_metrics", {}).get("converged", 0)):
                 chosen = d
-                # Mark whether this came from the feasible (RTF) results directory
-                chosen["_rtf"] = path.parent.name.lower() == "feasible"
+                # Real-time feasible: from the enforced-deadline run, with no late solves
+                chosen["_rtf"] = (
+                    path.parent.name.lower() == "feasible"
+                    and int(d.get("timing_metrics", {}).get("missed_deadlines", 0)) == 0
+                )
                 break
             logger.debug("Skipping %s for %d-link: run did not converge.", path.parent.name, n)
         if chosen is None:

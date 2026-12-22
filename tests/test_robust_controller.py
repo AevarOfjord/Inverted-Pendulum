@@ -174,7 +174,7 @@ def test_plan_is_only_used_near_the_hanging_rest_position():
     assert is_hanging_start(hanging(2, -2.0 * np.pi), 2)
     assert not is_hanging_start(hanging(2, 1.0), 2)
     spinning = hanging(2)
-    spinning[-1] = 5.0
+    spinning[-1] = 10.0
     assert not is_hanging_start(spinning, 2)
 
 
@@ -193,6 +193,15 @@ def test_scenarios_repeat_and_share_starts_across_mass_errors():
     ratio = np.asarray(plant.link_masses) / np.asarray(params.link_masses)
     assert np.all(np.abs(ratio - 1.0) <= 0.05) and np.any(ratio != 1.0)
     assert np.all(np.abs(start[1:4] - np.pi) <= 0.2)
+
+
+@pytest.mark.parametrize("n_links", range(1, 9))
+def test_plan_is_used_for_the_predicted_state_of_every_random_start(n_links):
+    params = get_default_parameters(n_links)
+    model = Rk4Model(params)
+    for seed in range(20):
+        start, _ = sample_scenario(params, seed, 0.0)
+        assert is_hanging_start(model.advance(start, 0.0, params.t_step), n_links)
 
 
 def test_wilson_interval_known_values():

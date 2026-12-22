@@ -30,7 +30,9 @@ MAX_DYNAMICS_RESIDUAL = 1.0e-2
 
 # The plan starts hanging at rest, so it is only a sensible guess near there.
 HANGING_START_MAX_ANGLE_RAD = 0.6
-HANGING_START_MAX_RATE_RAD_S = 1.0
+# The check sees the state predicted one control interval ahead, when a chain
+# released from a bent start already moves at a few rad/s.
+HANGING_START_MAX_RATE_RAD_S = 6.0
 
 InitialGuess = Tuple[np.ndarray, np.ndarray]
 
