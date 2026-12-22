@@ -66,6 +66,8 @@ class SimulationConfig(Mapping[str, Any]):
     # control interval is applied at the start of the next, and the controller
     # predicts the state forward to that moment before solving.
     compensate_solve_time: bool
+    # Estimate the link masses while running and let the controller's model follow.
+    estimate_link_masses: bool
     force_limit: float
     angular_velocity_limit: float
     mass_matrix_regularization: float

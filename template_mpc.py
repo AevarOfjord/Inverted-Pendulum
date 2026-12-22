@@ -67,8 +67,12 @@ class AcadosSolverWrapper:
         self.native_output_already_suppressed: bool = False
         # (states, inputs) used to warm-start a solve from the hanging position.
         self.initial_plan: Any = None
+        # What the previous solve planned to apply next; used when a solve is late.
+        self.planned_command: np.ndarray | None = None
         # Rk4Model used to rebuild a consistent guess after a failed solve.
         self.recovery_model: Any = None
+        # LinkMassEstimator, or None to trust the nominal masses.
+        self.mass_estimator: Any = None
         self.deadline_terminated: bool = False
 
     def set(self, stage: int, field: str, value: Any) -> None:
@@ -84,6 +88,20 @@ class AcadosSolverWrapper:
         self._solver.reset(reset_qp_solver_mem=reset_qp_solver_mem)
         self.initialized_guess = False
         self.last_successful_u = None
+
+    def start_run(self) -> None:
+        """Forget the previous run, including the link masses learned in it."""
+        self.reset()
+        if self.mass_estimator is not None:
+            self.mass_estimator.reset()
+            self.set_mass_scale(self.mass_estimator.scale)
+
+    def set_mass_scale(self, scale: np.ndarray) -> None:
+        """Make the solver and its prediction model use these relative link masses."""
+        for stage in range(self.N + 1):
+            self._solver.set(stage, "p", scale)
+        if self.recovery_model is not None:
+            self.recovery_model.mass_scale = np.array(scale, dtype=float)
 
     def get_cost(self) -> float:
         return float(self._solver.get_cost())
@@ -136,7 +154,7 @@ def _solver_profile(n_links: int, t_step_s: float = 0.05, *, apply_overrides: bo
         "reset_state_guess_each_step": False,
         "reset_full_guess_on_failure": True,
         "integrator_type": "ERK" if explicit else "IRK",
-        "ocp_integrator_step_s": 0.01 if n_links <= 4 else 0.02,
+        "ocp_integrator_step_s": 0.01 if explicit else 0.02,
     }
     return _apply_solver_profile_overrides(n_links, profile) if apply_overrides else profile
 
@@ -191,13 +209,14 @@ def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
     n_links = params.n_links
     profile = _solver_profile(n_links, t_step_s=params.t_step)
     return {
-        "cache_version": 17,
+        "cache_version": 19,
         "n_links": n_links,
         "t_step": params.t_step,
         "n_horizon": params.n_horizon,
         "link_masses": np.asarray(params.link_masses, dtype=float).tolist(),
         "link_lengths": np.asarray(params.link_lengths, dtype=float).tolist(),
         "joint_damping": np.asarray(params.joint_damping, dtype=float).tolist(),
+        "estimate_link_masses": params.estimate_link_masses,
         "terminal_lqr_scale": params.terminal_lqr_scale,
         "soft_state_bounds": params.soft_state_bounds,
         "cart_position_margin": params.cart_position_margin,
@@ -391,6 +410,8 @@ def template_mpc(
 
     ocp = AcadosOcp()
     ocp.model = model
+    if params.estimate_link_masses:
+        ocp.parameter_values = np.ones(n_links)  # nominal masses until an estimate is set
     ocp.solver_options.N_horizon = horizon_steps
     ocp.solver_options.tf = horizon_steps * params.t_step
     ocp.acados_lib_path = params.acados_lib_path

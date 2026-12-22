@@ -8,9 +8,12 @@ import numpy as np
 import pytest
 
 import simulation
+from mass_estimator import MAX_SCALE, MIN_SCALE, LinkMassEstimator
 from robustness import TrialResult, sample_scenario, summarize, wilson_interval
 from swingup_plan import is_hanging_start, load_initial_guess, plan_path, resample_plan
 from template_model import (
+    _upright_lqr_square_root,
+    build_dynamics_function,
     build_symbolic_model,
     compute_upright_lqr_cost,
     get_default_parameters,
@@ -141,7 +144,7 @@ def test_previous_plan_is_applied_when_every_solve_fails():
 def test_lqr_terminal_cost_is_symmetric_positive_definite(n_links):
     params = get_default_parameters(n_links)
     symbolic = build_symbolic_model(params)
-    dynamics = ca.Function("f", [symbolic["x"], symbolic["u"]], [symbolic["f_expl"]])
+    dynamics = ca.Function("f", [symbolic["x"], symbolic["u"], symbolic["p"]], [symbolic["f_expl"]])
     matrix = compute_upright_lqr_cost(params, dynamics)
     np.testing.assert_allclose(matrix, matrix.T, rtol=1.0e-6)
     assert np.min(np.linalg.eigvalsh(matrix)) > 0.0
@@ -241,3 +244,107 @@ def test_random_start_with_wrong_masses_is_balanced(tmp_path, monkeypatch):
     mpc, params = robustness._build_controller(1, enforce_deadline=False)
     result = robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False)
     assert result.success, result.outcome
+
+
+# --- Link mass estimation ---------------------------------------------------
+
+
+@pytest.mark.parametrize("n_links", [1, 3, 5])
+def test_dynamics_function_matches_the_symbolic_model_and_its_derivatives(n_links):
+    symbolic = build_symbolic_model(get_default_parameters(n_links))
+    arguments = [symbolic["x"], symbolic["u"], symbolic["p"]]
+    reference = ca.Function("reference", arguments, [
+        symbolic["f_expl"], ca.jacobian(symbolic["f_expl"], symbolic["x"]), ca.jacobian(symbolic["f_expl"], symbolic["u"]),
+    ])
+    dynamics = build_dynamics_function(symbolic)
+    x, u, p = (ca.MX.sym(name, value.numel()) for name, value in zip("xup", arguments))
+    seeds = ca.DM.eye(x.numel())
+    # Forward sensitivities, which is what acados generates code from.
+    candidate = ca.Function("candidate", [x, u, p], [
+        dynamics(x, u, p), ca.jtimes(dynamics(x, u, p), x, seeds), ca.jacobian(dynamics(x, u, p), u),
+    ])
+    rng = np.random.default_rng(0)
+    point = (rng.normal(size=x.numel()) * 3.0, 7.0, 1.0 + 0.05 * rng.uniform(-1.0, 1.0, n_links))
+    for expected, actual in zip(reference(*point), candidate(*point)):
+        np.testing.assert_allclose(np.asarray(actual), np.asarray(expected), rtol=1.0e-8, atol=1.0e-8)
+
+
+def test_mass_scales_give_the_same_motion_as_a_model_built_for_those_masses():
+    params = get_default_parameters(3)
+    _, plant_params = sample_scenario(params, 3, 0.05)
+    model = Rk4Model(params)
+    model.mass_scale = np.asarray(plant_params.link_masses) / np.asarray(params.link_masses)
+    state = hanging(3, 0.3)
+    np.testing.assert_allclose(
+        model.advance(state, 20.0, 0.02), Rk4Model(plant_params).advance(state, 20.0, 0.02), rtol=1.0e-9,
+    )
+
+
+def test_lqr_factor_follows_the_masses():
+    """The first-order factor must track the true cost much better than the nominal one does."""
+    params = get_default_parameters(5)
+    symbolic = build_symbolic_model(params)
+    arguments = [symbolic["x"], symbolic["u"], symbolic["p"]]
+    dynamics = ca.Function("f", arguments, [symbolic["f_expl"]])
+    factor = ca.Function("factor", [symbolic["p"]], [_upright_lqr_square_root(params, dynamics, symbolic["p"])])
+    scale = np.array([1.04, 0.97, 1.05, 0.95, 1.03])
+    true_cost = compute_upright_lqr_cost(params, dynamics, scale)[0]
+    whitening = np.linalg.inv(np.linalg.cholesky(true_cost))
+
+    def worst_ratio(masses):
+        root = np.asarray(factor(masses))
+        ratios = np.linalg.eigvalsh(whitening @ root.T @ root @ whitening.T)
+        return max(ratios[-1], 1.0 / ratios[0])
+
+    assert worst_ratio(scale) < 1.5
+    assert worst_ratio(np.ones(5)) > 2.0
+
+
+@pytest.mark.parametrize("n_links", [1, 3, 5])
+def test_estimator_finds_wrong_masses_within_a_quarter_second(n_links):
+    params = get_default_parameters(n_links)
+    estimator = LinkMassEstimator(params, Rk4Model(params))
+    forces = load_initial_guess(params)[1]
+    for seed in range(3):
+        state, plant_params = sample_scenario(params, seed, 0.05)
+        plant = Rk4Model(plant_params)
+        estimator.reset()
+        for force in forces[:12]:
+            estimator.observe(state)
+            estimator.announce_force(force)
+            state = plant.advance(state, force, params.t_step)
+        truth = np.asarray(plant_params.link_masses) / np.asarray(params.link_masses)
+        np.testing.assert_allclose(estimator.observe(state), truth, atol=2.0e-3)
+
+
+def test_estimator_keeps_its_estimate_within_limits_and_survives_bad_measurements():
+    params = get_default_parameters(2)
+    estimator = LinkMassEstimator(params, Rk4Model(params))
+    estimator.observe(hanging(2, 0.2), 0.0)
+    estimator.observe(np.full(6, np.nan), 0.0)
+    np.testing.assert_array_equal(estimator.scale, np.ones(2))
+    estimator.reset()
+    estimator.observe(hanging(2, 0.2), 0.0)
+    estimator.observe(hanging(2, 0.2) + 50.0, 0.0)
+    assert np.all((estimator.scale >= MIN_SCALE) & (estimator.scale <= MAX_SCALE))
+
+
+# --- Late solves ------------------------------------------------------------
+
+
+def test_late_solve_is_discarded_and_the_previous_plan_continues():
+    params = get_default_parameters(1)
+    solver = FakeSolver([0], solution=np.array([50.0, 50.0, 50.0, 50.0]))
+    solver.recovery_model = Rk4Model(params)
+    solver.deadline_s = params.t_step
+    solver.u[:, 0] = [9.0, 8.0, 7.0, 6.0]
+    command, _, _ = simulation._timed_make_step(solver, hanging(1, 0.1), params=params, time_used_s=1.0)
+    assert command[0, 0] == pytest.approx(9.0)
+    np.testing.assert_allclose(solver.u[:, 0], [8.0, 7.0, 6.0, 6.0])
+
+
+def test_late_command_falls_back_to_the_planned_one():
+    applied, late = simulation._resolve_applied_control(
+        np.array([[5.0]]), 0.03, 0.02, np.array([[1.0]]), True, np.array([[2.0]]),
+    )
+    assert late and applied[0, 0] == 2.0

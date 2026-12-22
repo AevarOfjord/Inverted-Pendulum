@@ -19,6 +19,7 @@ from constants import (
     DEADLINE_SAFETY_MARGIN_S,
 )
 from io_csv import load_time_series_csv, save_time_series_csv
+from mass_estimator import LinkMassEstimator
 from metrics import (
     compute_control_metrics,
     compute_convergence_metrics,
@@ -196,6 +197,11 @@ def attach_controller_models(mpc: Any, params: SimulationParams) -> None:
     """Give the solver its swing-up plan and the model it predicts and recovers with."""
     mpc.initial_plan = load_initial_guess(params)
     mpc.recovery_model = Rk4Model(params)
+    # Build the prediction functions now rather than inside the first control interval.
+    upright = np.zeros(params.state_size)
+    mpc.recovery_model.advance(upright, 0.0, params.t_step)
+    mpc.recovery_model.rollout(upright, np.zeros(mpc.N), params.t_step)
+    mpc.mass_estimator = LinkMassEstimator(params, mpc.recovery_model) if params.estimate_link_masses else None
 
 
 def _set_guess(mpc: Any, states: np.ndarray, inputs: np.ndarray) -> None:
@@ -215,15 +221,20 @@ def _get_solution(mpc: Any) -> Tuple[np.ndarray, np.ndarray]:
 
 def _recover_from_failed_solve(
     mpc: Any, x_vector: np.ndarray, planned_inputs: np.ndarray, interval_s: float,
+    give_up_after_s: float = float("inf"),
 ) -> np.ndarray:
     """Re-solve from a dynamically consistent guess, or fall back to the previous plan.
 
     A failed solve can leave NaNs in the solver memory, so it is reset first.  The
     guess is rebuilt by simulating the previous plan, then zero force, from the
-    current state.  If neither works the previous plan's next input is applied.
+    current state.  If neither works, or ``give_up_after_s`` has passed before the
+    second attempt, the previous plan's next input is applied.
     """
+    began = time.perf_counter()
     fallback_guess: Optional[Tuple[np.ndarray, np.ndarray]] = None
     for inputs in (planned_inputs, np.zeros(mpc.N)):
+        if fallback_guess is not None and time.perf_counter() - began > give_up_after_s:
+            break
         mpc.reset()
         mpc.initialized_guess = True
         states = mpc.recovery_model.rollout(x_vector, inputs, interval_s)
@@ -252,12 +263,15 @@ def _recover_from_failed_solve(
 # C++:    pendulum_runtime.cpp hard-exits (non-zero exit code) when
 #   reset_full_guess_on_failure is false.  Both behaviors are intentional
 #   and documented here so sweep analysis can interpret missing C++ rows.
-def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[SimulationParams] = None) -> Tuple[np.ndarray, float, bool]:
+def _timed_make_step(
+    mpc: Any, x_current: np.ndarray, params: Optional[SimulationParams] = None, time_used_s: float = 0.0,
+) -> Tuple[np.ndarray, float, bool]:
     """Solve one acados MPC step and return (command, solve_time, retried).
 
     retried=True means the first solve failed and a warm-start reset was needed.
     The cumulative retry flag is surfaced in sweep CSVs as the 'retry_count' column
     so sweep analysis can flag winners that depend on frequent solver recovery.
+    ``time_used_s`` is the part of the control interval spent before this call.
     """
     x_vector = np.asarray(x_current, dtype=float).reshape(-1)
     zero_input = np.zeros(1, dtype=float)
@@ -277,7 +291,9 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
             _reset_full_guess(zero_input)
         mpc.initialized_guess = True
     # The guess loaded before a solve is the previous plan shifted by one step.
-    planned_inputs = _get_solution(mpc)[1] if recovery_model is not None else None
+    previous_plan = _get_solution(mpc) if recovery_model is not None else None
+    planned_inputs = None if previous_plan is None else previous_plan[1]
+    mpc.planned_command = None if planned_inputs is None else planned_inputs[:1].reshape(1, 1)
 
     if mpc.reset_state_guess_each_step:
         for stage in range(mpc.N + 1):
@@ -301,17 +317,18 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
 
     tic = time.perf_counter()
     if use_iterative_solve:
-        wall_budget = deadline_budget - DEADLINE_SAFETY_MARGIN_S
+        wall_budget = deadline_budget - DEADLINE_SAFETY_MARGIN_S - time_used_s
         mpc.options_set("max_iter", 1)
         status = 0
         with _suppress_native_solver_output(suppress_output):
-            elapsed = 0.0
+            elapsed = longest_iteration = 0.0
             for _nlp_iter in range(compiled_max_iter):
                 status = int(mpc.solve())
                 previous_elapsed, elapsed = elapsed, time.perf_counter() - tic
                 if status != 2:
                     break  # converged, or failed and handled below
-                if elapsed + (elapsed - previous_elapsed) > wall_budget:
+                longest_iteration = max(longest_iteration, elapsed - previous_elapsed)
+                if elapsed + longest_iteration > wall_budget:
                     mpc.deadline_terminated = True
                     break
     else:
@@ -325,11 +342,14 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
     failed = status not in (0, 2) or not np.all(np.isfinite(u_current))
     if failed and recovery_model is not None and params is not None:
         retried = True
-        if use_iterative_solve:
-            mpc.options_set("max_iter", compiled_max_iter)
+        # Under a deadline the solver is still set to one iteration per solve, which
+        # keeps the recovery short.  The next control interval refines its result.
+        remaining = wall_budget - solve_time if use_iterative_solve else float("inf")
         tic2 = time.perf_counter()
         with _suppress_native_solver_output(suppress_output):
-            recovered = _recover_from_failed_solve(mpc, x_vector, planned_inputs, float(params.t_step))
+            recovered = _recover_from_failed_solve(
+                mpc, x_vector, planned_inputs, float(params.t_step), give_up_after_s=remaining,
+            )
         solve_time += time.perf_counter() - tic2
         u_current = recovered[:1].reshape(1, 1)
         status = 0
@@ -352,6 +372,13 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
     if status not in {0, 2, 4}:
         raise RuntimeError(f"acados solver failed to find a solution (status {status}).")
 
+    if previous_plan is not None and deadline_budget > 0.0 and solve_time + time_used_s > deadline_budget:
+        # Too late to apply.  The cart follows the previous plan instead, so keep that
+        # plan: a warm start that assumes a force the cart never received is far
+        # enough off to make the next solve of a long chain fail.
+        _set_guess(mpc, *previous_plan)
+        u_current = mpc.planned_command.copy()
+
     mpc.last_successful_u = np.asarray(u_current, dtype=float).reshape(-1)
 
     # Shift the solution forward to warm-start the next receding-horizon solve.
@@ -372,15 +399,25 @@ def compute_control(
     With ``compensate_solve_time`` the command takes effect one control interval
     after ``x_current`` is measured.  ``applied_force`` is what the cart receives
     until then, so the solver starts from the state the model predicts for that
-    moment.  The prediction is part of the reported computation time.
+    moment.  When the link masses are estimated, the newest measurement updates the
+    model first.  Both steps are part of the reported computation time.
     """
-    if not params.compensate_solve_time:
-        return _timed_make_step(mpc, x_current, params=params)
     tic = time.perf_counter()
-    predicted = mpc.recovery_model.advance(x_current, applied_force, params.t_step)
-    prediction_time = time.perf_counter() - tic
-    u_next, solve_time, retried = _timed_make_step(mpc, predicted.reshape(-1, 1), params=params)
-    return u_next, solve_time + prediction_time, retried
+    estimator = getattr(mpc, "mass_estimator", None)
+    if estimator is not None:
+        # Without compensation the previous force is known only now, because a late
+        # solve may have replaced it.  With compensation it was announced below.
+        estimator.observe(x_current, None if params.compensate_solve_time else applied_force)
+        mpc.set_mass_scale(estimator.scale)
+    if params.compensate_solve_time:
+        x_solve = mpc.recovery_model.advance(x_current, applied_force, params.t_step).reshape(-1, 1)
+        if estimator is not None:
+            estimator.announce_force(applied_force)
+    else:
+        x_solve = x_current
+    preparation_time = time.perf_counter() - tic
+    u_next, solve_time, retried = _timed_make_step(mpc, x_solve, params=params, time_used_s=preparation_time)
+    return u_next, solve_time + preparation_time, retried
 
 
 def _resolve_applied_control(
@@ -389,10 +426,16 @@ def _resolve_applied_control(
     deadline_s: float,
     previous_applied_u: np.ndarray,
     enforce_deadline: bool,
+    planned_u: Optional[np.ndarray] = None,
 ) -> Tuple[np.ndarray, bool]:
-    """Return the control sent to the plant, falling back when the solve is late."""
+    """Return the control sent to the plant, falling back when the solve is late.
+
+    ``planned_u`` is what the previous solve planned for this moment.  It is known
+    before the interval starts, so it is a better stand-in than holding the
+    previous force.
+    """
     solved_vector = np.asarray(solved_u, dtype=float).reshape(1, 1)
-    fallback_vector = np.asarray(previous_applied_u, dtype=float).reshape(1, 1)
+    fallback_vector = np.asarray(previous_applied_u if planned_u is None else planned_u, dtype=float).reshape(1, 1)
     if not enforce_deadline:
         return solved_vector.copy(), False
     deadline_missed = bool(np.isfinite(solve_time) and solve_time > deadline_s)
@@ -778,6 +821,7 @@ def execute_closed_loop(
             params.t_step,
             previous_applied_u,
             force_deadline is True,
+            mpc.planned_command,
         )
         if late_control_fallback:
             late_control_fallback_count += 1

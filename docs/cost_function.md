@@ -16,7 +16,7 @@ The controller uses a nonlinear least-squares objective with stage and terminal 
 
 ## LQR Terminal Cost
 
-`compute_upright_lqr_cost()` linearizes the dynamics at the upright position and solves the discrete-time Riccati equation with the same stage weights the MPC uses. The resulting matrix is the exact cost of balancing forever for the linearized system without limits. It is added to the terminal cost, scaled by `terminal_lqr_scale`, with each angle error expressed as a sine so it stays bounded when a link is far from upright.
+`compute_upright_lqr_cost()` linearizes the dynamics at the upright position and solves the discrete-time Riccati equation with the same stage weights the MPC uses. The resulting matrix is the exact cost of balancing forever for the linearized system without limits. It is added to the terminal cost, scaled by `terminal_lqr_scale`, and follows the estimated link masses to first order, with each angle error expressed as a sine so it stays bounded when a link is far from upright.
 
 ## Why The Energy Term Matters
 

@@ -5,7 +5,7 @@ One successful swing-up shows that a swing-up is possible. This benchmark measur
 ## What One Trial Does
 
 1. Draw each link's start angle within 0.2 rad (about 11 degrees) of hanging straight down.
-2. Scale each link's mass and inertia by a random error of up to 0%, 2% or 5%. The controller is not told.
+2. Scale each link's mass and inertia by a random error of up to 0%, 2% or 5%. The controller is not told, and has to find out from the motion.
 3. Run the closed loop, charging the controller for its solve time as described in [solver_design.md](solver_design.md).
 4. Count a success if the chain reaches the balance band within 7 s and stays in it for 3 unbroken seconds, with the cart on the track throughout.
 
