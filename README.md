@@ -12,6 +12,7 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 - dual-mode evaluation: `Real Time Feasible` versus `Non Real Time Feasible`
 - timing sweeps over control interval and horizon, followed by serial revalidation
 - commands computed one interval ahead, so the solver has the whole interval to finish
+- link masses estimated from the motion while the controller runs
 - a robustness benchmark over random starts and unknown mass errors
 - CMA-ES tuning of stage and terminal weights at the selected timing pair
 - a native C++ runtime for timing-sensitive execution on the same generated acados assets
@@ -19,11 +20,10 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 
 ## Current Status
 
-- **1 to 4 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
-- **5 links**: runs in real time and usually works when the masses are known well. With masses off by up to 5% it fails most of the time.
-- **6 to 7 links**: balance in simulation only when the masses are known exactly and solve time is ignored. Each solve takes 100 to 200 ms, far longer than the 20 ms interval.
+- **1 to 5 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
+- **6 to 7 links**: balance in simulation only when solve time is ignored, and in about two of three trials when the masses are off. A typical solve takes 70 to 110 ms, far longer than the 20 ms interval.
 - **8 links**: not solved.
-- **Hardware**: not tested. The simulation assumes perfect state measurements.
+- **Hardware**: not tested. The simulation assumes perfect state measurements. With 5 links, even very small measurement noise makes the current controller fail (see [solver design](docs/solver_design.md#limits)).
 
 ## How Often It Works
 
@@ -32,13 +32,13 @@ Each entry counts successful swing-ups from random starts up to 0.2 rad (11 degr
 <!-- ROBUSTNESS_TABLE_START -->
 | Links | exact masses | masses off by up to 2% | masses off by up to 5% | Median solve [ms] | Late solves |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50/50 | 50/50 | 50/50 | 1.2 | 2 of 50011 |
-| 2 | 50/50 | 50/50 | 50/50 | 2.3 | 0 of 47361 |
-| 3 | 50/50 | 50/50 | 50/50 | 4.8 | 0 of 39188 |
-| 4 | 50/50 | 49/50 | 46/50 | 10.2 | 15 of 43464 |
-| 5 | 47/50 | 37/50 | 8/50 | 13.3 | 585 of 43715 |
-| 6 | 12/12 | 0/12 | 0/12 | 109.7 | 11552 of 11552, not charged |
-| 7 | 11/12 | 0/12 | 0/12 | 174.6 | 10474 of 10474, not charged |
+| 1 | 50/50 | 50/50 | 50/50 | 1.9 | 3 of 50094 |
+| 2 | 50/50 | 50/50 | 50/50 | 2.5 | 3 of 47185 |
+| 3 | 50/50 | 50/50 | 50/50 | 2.5 | 22 of 38864 |
+| 4 | 50/50 | 50/50 | 50/50 | 4.2 | 32 of 40616 |
+| 5 | 50/50 | 48/50 | 50/50 | 9.1 | 67 of 41152 |
+| 6 | 12/12 | 9/12 | 8/12 | 74.4 | 10915 of 10915, not charged |
+| 7 | 12/12 | 7/12 | 8/12 | 111.8 | 10798 of 10798, not charged |
 <!-- ROBUSTNESS_TABLE_END -->
 
 Run it yourself with `make robust-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).

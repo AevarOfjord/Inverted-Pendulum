@@ -59,10 +59,11 @@ The time charged to the controller covers the mass estimate, the prediction, the
 
 ## Limits
 
-- **5 links** need the solver to keep up with a fast, sensitive system. Recovery solves can take longer than 20 ms, and success drops when link masses are wrong. The README table has the measured rates.
-- **6 and 7 links** take far longer than 20 ms to solve on the test machine, so their results ignore the deadline. They also failed every trial with masses off by up to 2%.
-- **Unknown masses get much harder with chain length.** Linear analysis of the upright position shows that a fixed LQR gain, computed for the nominal masses, still stabilizes 4 links in every sampled case with errors of up to 5%. With 6 links it does so in only 2 to 15 of 40 cases, and with 8 links it mostly fails at 1%. This is a property of that kind of feedback, not of solver speed. Estimating the masses online would be the natural next step.
-- **The state is assumed to be measured exactly.** There is no sensor noise or state estimator.
+- **6 and 7 links** take far longer than 20 ms to solve on the test machine, so their results ignore the deadline. With wrong masses they balance in about two of three trials.
+- **Long chains need the mass estimate.** Linear analysis of the upright position shows that a fixed LQR gain, computed for the nominal masses, still stabilizes 4 links in every sampled case with errors of up to 5%. With 6 links it does so in only 2 to 15 of 40 cases, and with 8 links it mostly fails at 1%. With estimation switched off, 5 links balance in 5 of 50 tuning trials at 5% error.
+- **The state is assumed to be measured exactly.** There is no sensor noise or state estimator, and this matters: in a test with random measurement noise of only 0.0001 rad and 0.001 rad/s, 5 links failed all 30 runs. They also failed with exact masses and estimation off, so the cause is the balancing, not the mass estimate.
+- **Only link masses are estimated.** Wrong lengths, friction or cart mass would be mistaken for wrong link masses.
+- **The C++ runtime does not estimate masses yet.** It simulates the nominal masses and runs the solver with them.
 
 ## Cache Behavior
 
