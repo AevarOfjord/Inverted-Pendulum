@@ -870,7 +870,8 @@ def save_visual_outputs(
         plt.close("all")
         return
 
-    fps = 1.0 / (animation_stride(params.t_step) * params.t_step)
+    # The tiny offset keeps the writer from truncating the frame time to the next lower 10 ms.
+    fps = 1.0 / (animation_stride(params.t_step) * params.t_step + 1.0e-6)
 
     if not quiet:
         print(f"Saving 2D animation to {params.gif_filename}...")

@@ -52,7 +52,7 @@ The time charged to the controller covers the prediction, the solve and any reco
 ## Limits
 
 - **5 links** need the solver to keep up with a fast, sensitive system. Recovery solves can take longer than 20 ms, and success drops when link masses are wrong. The README table has the measured rates.
-- **6 and 7 links** take far longer than 20 ms to solve on the test machine, so their results ignore the deadline.
+- **6 and 7 links** take far longer than 20 ms to solve on the test machine, so their results ignore the deadline. They also failed every trial with masses off by up to 2%.
 - **Unknown masses get much harder with chain length.** Linear analysis of the upright position shows that a fixed LQR gain, computed for the nominal masses, still stabilizes 4 links in every sampled case with errors of up to 5%. With 6 links it does so in only 2 to 15 of 40 cases, and with 8 links it mostly fails at 1%. This is a property of that kind of feedback, not of solver speed. Estimating the masses online would be the natural next step.
 - **The state is assumed to be measured exactly.** There is no sensor noise or state estimator.
 
