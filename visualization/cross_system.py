@@ -101,7 +101,7 @@ def plot_cross_system_comparison(
     add_figure_header(
         fig,
         "Cross-System Comparison",
-        "Sweep winners across all link counts. All 10 canonical metrics shown.",
+        "Published runs for each link count that balanced, from the fixed start with exact masses.",
         layout="compact",
     )
 

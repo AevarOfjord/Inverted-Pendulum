@@ -1,5 +1,5 @@
 {
-  "control_interval_s": 0.07,
+  "control_interval_s": 0.02,
   "control_metrics": {
     "control_effort_l1": 0.0,
     "max_force_utilization": 0.0,
@@ -19,39 +19,39 @@
     "first_balance_time_s": NaN
   },
   "final_metrics": {
-    "max_angular_rate_rad_s": 0.10606860631253005,
-    "max_cart_position_m": 0.02068243913703613,
-    "max_wrapped_angle_rad": 3.1414405638297875,
-    "mean_cart_position_m": 0.016087554429452956
+    "max_angular_rate_rad_s": 0.10621647771240891,
+    "max_cart_position_m": 0.020699156791196726,
+    "max_wrapped_angle_rad": 3.141590894792678,
+    "mean_cart_position_m": 0.016423738291248803
   },
-  "horizon": 25,
-  "horizon_time_s": 1.7500000000000002,
+  "horizon": 75,
+  "horizon_time_s": 1.5,
   "n_links": 8,
   "retry_metrics": {
-    "retry_count": 94,
-    "retry_rate": 0.94
+    "retry_count": 27,
+    "retry_rate": 0.07714285714285714
   },
   "system_label": "Octuple Inverted Pendulum on a Cart",
   "timing_metrics": {
-    "avg_ms": 102.47837325999976,
-    "deadline_margin_min_ms": -72.68154200000004,
-    "deadline_ms": 70.0,
+    "avg_ms": 178.90805204854198,
+    "deadline_margin_min_ms": -773.5126419997687,
+    "deadline_ms": 20.0,
     "deadline_overrun_rate": 1.0,
-    "deadline_overrun_total_ms": 3247.837325999974,
-    "max_deadline_ratio": 2.0383077428571434,
-    "max_ms": 142.68154200000004,
-    "median_ms": 103.01981249999858,
-    "missed_deadlines": 100,
-    "p95_deadline_ratio": 1.5855810921428366,
-    "p95_ms": 110.99067644999856,
-    "p99_ms": 125.22887259000052,
+    "deadline_overrun_total_ms": 55617.81821698969,
+    "max_deadline_ratio": 39.675632099988434,
+    "max_ms": 793.5126419997687,
+    "median_ms": 155.0431559990102,
+    "missed_deadlines": 350,
+    "p95_deadline_ratio": 23.686792849962345,
+    "p95_ms": 473.7358569992469,
+    "p99_ms": 667.3790596314757,
     "real_time_safe": false,
-    "samples": 100,
-    "solve_time_std_ms": 8.521910250852068
+    "samples": 350,
+    "solve_time_std_ms": 117.47820832632716
   },
   "trajectory_metrics": {
-    "max_cart_excursion_m": 0.02592135835532695,
-    "max_cart_utilization": 0.017280905570217966,
-    "rms_cart_position_m": 0.018551748004402197
+    "max_cart_excursion_m": 0.025960215309216942,
+    "max_cart_utilization": 0.017306810206144628,
+    "rms_cart_position_m": 0.0186072628592798
   }
 }

@@ -21,7 +21,7 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 
 - **1 to 4 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
 - **5 links**: runs in real time and usually works when the masses are known well. With masses off by up to 5% it fails most of the time.
-- **6 to 7 links**: balance in simulation, but each solve takes much longer than the 20 ms interval, so these are not real-time results.
+- **6 to 7 links**: balance in simulation only when the masses are known exactly and solve time is ignored. Each solve takes 100 to 200 ms, far longer than the 20 ms interval.
 - **8 links**: not solved.
 - **Hardware**: not tested. The simulation assumes perfect state measurements.
 
@@ -37,6 +37,8 @@ Each entry counts successful swing-ups from random starts up to 0.2 rad (11 degr
 | 3 | 50/50 | 50/50 | 50/50 | 4.8 | 0 of 39188 |
 | 4 | 50/50 | 49/50 | 46/50 | 10.2 | 15 of 43464 |
 | 5 | 47/50 | 37/50 | 8/50 | 13.3 | 585 of 43715 |
+| 6 | 12/12 | 0/12 | 0/12 | 109.7 | 11552 of 11552, not charged |
+| 7 | 11/12 | 0/12 | 0/12 | 174.6 | 10474 of 10474, not charged |
 <!-- ROBUSTNESS_TABLE_END -->
 
 Run it yourself with `make robust-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
@@ -155,8 +157,8 @@ One run per link count and mode, from the fixed start used by `make run-N`, with
 | 6 | Non Real Time Feasible | 20 ms | 1.50 | 2.38 | 200.3 | 282.7 | 619 of 619 | 1.22 | 80 |
 | 7 | Real Time Feasible | 20 ms | 1.50 | did not balance | 136.1 | 484.3 | 350 of 350 | 0.02 | 0 |
 | 7 | Non Real Time Feasible | 20 ms | 1.50 | 2.42 | 310.7 | 368.2 | 621 of 621 | 1.32 | 80 |
-| 8 | Real Time Feasible | 70 ms | 1.75 | did not balance | 111.0 | 142.7 | 100 of 100 | 0.03 | 0 |
-| 8 | Non Real Time Feasible | 70 ms | 1.75 | did not balance | 299.2 | 387.8 | 5 of 26 | 1.55 | 20 |
+| 8 | Real Time Feasible | 20 ms | 1.50 | did not balance | 473.7 | 793.5 | 350 of 350 | 0.03 | 0 |
+| 8 | Non Real Time Feasible | 20 ms | 1.50 | did not balance | 1002.4 | 1682.0 | 204 of 204 | 1.51 | 80 |
 <!-- PUBLISHED_RUNS_TABLE_END -->
 
 ## Where Next
