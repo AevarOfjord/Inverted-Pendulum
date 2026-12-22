@@ -40,9 +40,8 @@ If the unconstrained run is also deadline-safe and scores better, it can be prom
 
 | Links | Accurate wording |
 | ---: | --- |
-| 1 to 4 | real-time in simulation, with high success rates from random starts and with masses off by up to 5% |
-| 5 | real-time in simulation when the masses are known to about 2%, unreliable when they are off by up to 5% |
-| 6 to 7 | balances in simulation only when solve time is ignored and the masses are exact |
+| 1 to 5 | real-time in simulation, with high success rates from random starts and with masses off by up to 5% |
+| 6 to 7 | balances in simulation only when solve time is ignored, less often when the masses are off |
 | 8 | not solved |
 
 The measured rates are in the [README](../README.md).
@@ -93,8 +92,8 @@ For higher-link deployment claims, the current bottlenecks are:
 
 - worst-case SQP latency spikes during transients
 - tighter solver/runtime margins as link count increases
-- the assumption that the state is measured exactly, with no sensor noise or estimator
-- growing sensitivity to wrong link masses as the chain gets longer
+- the assumption that the state is measured exactly: very small sensor noise already makes 5 links fail
+- mass estimation runs only in the Python controller, not yet in the C++ runtime
 - the lack of physical hardware validation
 
 Likely future levers include:
