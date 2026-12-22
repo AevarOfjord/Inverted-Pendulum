@@ -45,7 +45,7 @@ Run it yourself with `make robust-N`. The method and its limits are in [docs/rob
 
 ## Terminology
 
-- **Real Time Feasible**: the solver deadline is enforced. If a solve is late, the previous force is held. A sweep winner must have no late solves.
+- **Real Time Feasible**: the solver deadline is enforced. If a solve is late, the force planned one step earlier is applied. A sweep winner must have no late solves.
 - **Non Real Time Feasible**: the deadline is removed, so the result reflects control quality rather than deployability.
 - **Real-time deployable**: validated on the target hardware and runtime stack. This repo does **not** claim that yet.
 

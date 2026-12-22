@@ -81,7 +81,7 @@ def run_trial(
 
     state, plant_params = sample_scenario(params, seed, mass_error)
     plant = Rk4Model(plant_params)
-    mpc.reset()
+    mpc.start_run()
 
     dt = float(params.t_step)
     hold_needed = max(1, round(HOLD_TIME_S / dt))
@@ -101,7 +101,7 @@ def run_trial(
             break
         solve_times.append(solve_time)
         recovered += int(retried)
-        next_command, was_late = _resolve_applied_control(command, solve_time, dt, applied, enforce_deadline)
+        next_command, was_late = _resolve_applied_control(command, solve_time, dt, applied, enforce_deadline, mpc.planned_command)
         late += int(solve_time > dt)
         force = applied if params.compensate_solve_time else next_command
         state = plant.advance(state, float(force[0, 0]), dt)
