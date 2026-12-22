@@ -10,6 +10,7 @@ from matplotlib.colors import to_rgba
 
 from template_model import get_default_parameters, pack_state
 from visualization.animation import create_pendulum_panel, panel_artists, update_pendulum_panel
+from visualization.plots import animation_stride
 from visualization.theme import link_color
 
 
@@ -59,3 +60,9 @@ def test_create_pendulum_panel_builds_colored_trails_for_each_link_end():
             assert trail.get_alpha() is not None and float(trail.get_alpha()) > 0.0
     finally:
         plt.close(figure)
+
+
+def test_animation_stride_limits_the_frame_rate():
+    assert animation_stride(0.02) == 3
+    assert animation_stride(0.05) == 1
+    assert animation_stride(0.07) == 1

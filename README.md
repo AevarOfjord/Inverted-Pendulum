@@ -20,7 +20,7 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 ## Current Status
 
 - **1 to 4 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
-- **5 links**: runs in real time, but its success rate drops when the masses are wrong. See the table below.
+- **5 links**: runs in real time and usually works when the masses are known well. With masses off by up to 5% it fails most of the time.
 - **6 to 7 links**: balance in simulation, but each solve takes much longer than the 20 ms interval, so these are not real-time results.
 - **8 links**: not solved.
 - **Hardware**: not tested. The simulation assumes perfect state measurements.
@@ -34,8 +34,9 @@ Each entry counts successful swing-ups from random starts up to 0.2 rad (11 degr
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 50/50 | 50/50 | 50/50 | 1.2 | 2 of 50011 |
 | 2 | 50/50 | 50/50 | 50/50 | 2.3 | 0 of 47361 |
-| 3 | 50/50 | 50/50 | 50/50 | 5.0 | 7 of 39193 |
-| 4 | 49/50 | 49/50 | 48/50 | 9.8 | 75 of 43889 |
+| 3 | 50/50 | 50/50 | 50/50 | 4.8 | 0 of 39188 |
+| 4 | 50/50 | 49/50 | 46/50 | 10.2 | 15 of 43464 |
+| 5 | 47/50 | 37/50 | 8/50 | 13.3 | 585 of 43715 |
 <!-- ROBUSTNESS_TABLE_END -->
 
 Run it yourself with `make robust-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
@@ -140,20 +141,20 @@ One run per link count and mode, from the fixed start used by `make run-N`, with
 <!-- PUBLISHED_RUNS_TABLE_START -->
 | Links | Mode | Interval | Horizon [s] | Balanced after [s] | P95 solve [ms] | Max solve [ms] | Late solves | Cart max [m] | Force max [N] |
 | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | Real Time Feasible | 50 ms | 2.00 | 3.35 | 0.4 | 2.0 | 0 of 267 | 1.21 | 63 |
-| 1 | Non Real Time Feasible | 50 ms | 2.00 | 3.35 | 0.4 | 2.0 | 0 of 267 | 1.21 | 63 |
-| 2 | Real Time Feasible | 70 ms | 0.70 | 1.82 | 0.3 | 0.4 | 0 of 169 | 0.53 | 50 |
-| 2 | Non Real Time Feasible | 70 ms | 0.70 | 1.82 | 1.0 | 2.8 | 0 of 169 | 0.53 | 50 |
-| 3 | Real Time Feasible | 30 ms | 0.90 | 1.92 | 0.6 | 0.7 | 0 of 397 | 1.03 | 80 |
-| 3 | Non Real Time Feasible | 30 ms | 0.90 | 1.92 | 0.6 | 0.7 | 0 of 397 | 1.03 | 80 |
-| 4 | Real Time Feasible | 60 ms | 0.90 | 4.38 | 11.1 | 17.5 | 0 of 240 | 1.24 | 80 |
-| 4 | Non Real Time Feasible | 60 ms | 0.90 | 4.80 | 6.7 | 9.7 | 0 of 247 | 1.32 | 80 |
-| 5 | Real Time Feasible | 30 ms | 1.05 | 2.37 | 14.2 | 24.8 | 0 of 412 | 1.03 | 76 |
-| 5 | Non Real Time Feasible | 30 ms | 1.05 | 2.37 | 14.2 | 24.8 | 0 of 412 | 1.03 | 76 |
-| 6 | Real Time Feasible | 50 ms | 1.75 | did not balance | 81.9 | 93.2 | 38 of 41 | 1.54 | 11 |
-| 6 | Non Real Time Feasible | 50 ms | 1.75 | 2.40 | 80.8 | 136.9 | 28 of 248 | 1.25 | 51 |
-| 7 | Real Time Feasible | 30 ms | 1.20 | did not balance | 48.1 | 50.6 | 13 of 14 | 1.60 | 80 |
-| 7 | Non Real Time Feasible | 30 ms | 1.20 | 2.34 | 52.1 | 115.1 | 72 of 411 | 1.24 | 80 |
+| 1 | Real Time Feasible | 20 ms | 1.00 | 3.70 | 3.4 | 4.9 | 0 of 685 | 0.64 | 80 |
+| 1 | Non Real Time Feasible | 20 ms | 1.00 | 3.70 | 3.4 | 4.9 | 0 of 685 | 0.64 | 80 |
+| 2 | Real Time Feasible | 20 ms | 1.00 | 3.28 | 3.9 | 7.0 | 0 of 664 | 1.28 | 44 |
+| 2 | Non Real Time Feasible | 20 ms | 1.00 | 3.28 | 3.9 | 7.0 | 0 of 664 | 1.28 | 44 |
+| 3 | Real Time Feasible | 20 ms | 1.00 | 2.20 | 5.5 | 7.6 | 0 of 610 | 1.07 | 80 |
+| 3 | Non Real Time Feasible | 20 ms | 1.00 | 2.20 | 5.5 | 7.6 | 0 of 610 | 1.07 | 80 |
+| 4 | Real Time Feasible | 20 ms | 1.00 | 2.26 | 12.2 | 18.2 | 0 of 613 | 1.29 | 80 |
+| 4 | Non Real Time Feasible | 20 ms | 1.00 | 2.26 | 12.2 | 18.2 | 0 of 613 | 1.29 | 80 |
+| 5 | Real Time Feasible | 20 ms | 1.20 | 2.22 | 14.9 | 18.9 | 0 of 611 | 1.28 | 80 |
+| 5 | Non Real Time Feasible | 20 ms | 1.20 | 2.22 | 14.9 | 18.9 | 0 of 611 | 1.28 | 80 |
+| 6 | Real Time Feasible | 20 ms | 1.50 | did not balance | 78.8 | 593.3 | 350 of 350 | 0.02 | 0 |
+| 6 | Non Real Time Feasible | 20 ms | 1.50 | 2.38 | 200.3 | 282.7 | 619 of 619 | 1.22 | 80 |
+| 7 | Real Time Feasible | 20 ms | 1.50 | did not balance | 136.1 | 484.3 | 350 of 350 | 0.02 | 0 |
+| 7 | Non Real Time Feasible | 20 ms | 1.50 | 2.42 | 310.7 | 368.2 | 621 of 621 | 1.32 | 80 |
 | 8 | Real Time Feasible | 70 ms | 1.75 | did not balance | 111.0 | 142.7 | 100 of 100 | 0.03 | 0 |
 | 8 | Non Real Time Feasible | 70 ms | 1.75 | did not balance | 299.2 | 387.8 | 5 of 26 | 1.55 | 20 |
 <!-- PUBLISHED_RUNS_TABLE_END -->

@@ -72,7 +72,7 @@ It does **not** by itself make the project hardware-validated. It just gives the
 ## Current Limits
 
 - `1..4` links are reliable in simulation in real time, from random starts and with moderately wrong masses
-- `5` links run in real time but are less reliable when the masses are wrong
+- `5` links run in real time but mostly fail when the masses are off by up to 5%
 - `6..7` links balance only when solve time is ignored
 - `8` links are not solved
 - the state is assumed to be measured exactly, and there is no hardware validation yet

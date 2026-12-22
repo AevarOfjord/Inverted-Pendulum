@@ -45,7 +45,7 @@ The time charged to the controller covers the prediction, the solve and any reco
 
 **Explicit integration up to 5 links.** RK4 is about three times cheaper than the implicit scheme on the 5-link model. With 6 or more links the angular rates are too high for RK4 at an affordable step.
 
-**A stored swing-up plan as the first guess.** From rest, the solver has a poor local solution, which is to do nothing. `configs/swingup_plans/` holds one plan per link count, computed offline from many starting guesses. It is only a first guess: the controller re-optimizes it from the measured state at every step. Regenerate a plan with `make plan-N` after changing the model or weights.
+**A stored swing-up plan as the first guess.** From rest, the solver has a poor local solution, which is to do nothing. `configs/swingup_plans/` holds one plan per link count, computed offline from many starting guesses. It is only a first guess: the controller re-optimizes it from the measured state at every step. The plan is used when the first predicted state is near hanging at rest. Regenerate a plan with `make plan-N` after changing the model or weights.
 
 **Recovery from failed solves.** When a solve fails, the solver memory is cleared, the previous plan is simulated from the current state to get a consistent guess, and the problem is solved again. If that fails too, the next force of the previous plan is applied.
 

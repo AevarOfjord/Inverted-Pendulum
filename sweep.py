@@ -10,6 +10,7 @@ This module owns:
 from __future__ import annotations
 
 import concurrent.futures
+import gc
 import json
 import math
 import os
@@ -1768,6 +1769,10 @@ def run_profile_all_modes(
         f"Running with current profile: dt={params.t_step:.3f}s, H={params.n_horizon}, "
         "deadline=enforced"
     )
+    # Rendering the first run leaves many plot objects behind. Without this, a garbage
+    # collection that scans them can pause the loop for longer than a control interval.
+    gc.collect()
+    gc.freeze()
     feasible_result = execute_closed_loop(
         params=params,
         output_directory=feasible_dir,
@@ -1777,23 +1782,21 @@ def run_profile_all_modes(
         print_summary=True,
         force_deadline=True,
     )
+    gc.unfreeze()
     feasible_timing = feasible_result.get("timing_metrics", {})
     feasible_missed = int(feasible_timing.get("missed_deadlines", 1))
+    placeholder_path = feasible_dir / "no_real_time_feasible_solution.png"
     if feasible_missed > 0:
-        print(
-            f"\n  Real Time Feasible run missed {feasible_missed} deadline(s). "
-            "Saving placeholder — no artifacts generated."
-        )
-        save_placeholder_artifact(
-            "No real time feasible solution found.",
-            feasible_dir / "no_real_time_feasible_solution.png",
-        )
+        print(f"\n  Real Time Feasible run missed {feasible_missed} deadline(s).")
+        save_placeholder_artifact("No real time feasible solution found.", placeholder_path)
     else:
-        postprocess_saved_csv(
-            n_links=n_links,
-            output_directory=feasible_dir,
-            save_animation=True,
-        )
+        placeholder_path.unlink(missing_ok=True)
+    # Always render this run, so results from an earlier controller are never left in place.
+    postprocess_saved_csv(
+        n_links=n_links,
+        output_directory=feasible_dir,
+        save_animation=True,
+    )
 
     feasible_csv = feasible_dir / "time_series.csv"
     feasible_row = _build_result_summary_row(
