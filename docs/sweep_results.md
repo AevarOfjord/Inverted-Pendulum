@@ -1,31 +1,32 @@
 # Sweep Results
 
-This page is the maintained current-state summary of the published winners and sweep outputs. It is a status page, not a methodology document.
+> **These sweeps were run with the previous controller**, before solve-time compensation, the LQR terminal cost and the line search for every link count. Its winners worked from the one start they were tuned on and often failed from others. They are kept for reference and do not describe the current controller. For current results see the [README](../README.md) and the [robustness benchmark](robustness.md). Running `make sweep-N` replaces them.
+
+This page summarizes the timing sweep outputs. It is a status page, not a methodology document.
 
 The tables below are refreshed from the current sweep CSVs by `scripts/update_readme.py`.
 
-## Current Winners: Real Time Feasible
+## Sweep Winners: Real Time Feasible
 
-These rows are the current published winners from the deadline-enforced mode.
+These rows are the sweep winners from the deadline-enforced mode.
 
 <!-- WINNERS_TABLE_FEASIBLE_START -->
 | Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50 ms | 10 | 0.50 | 3.650 | 0.317 | 0.456 | 0.683 | 1.473 | 80.0 | 0.050 |
+| 1 | 50 ms | 10 | 0.50 | 3.650 | 0.146 | 0.185 | 0.224 | 1.473 | 80.0 | 0.071 |
 | 2 | 70 ms | 10 | 0.70 | 1.820 | 0.748 | 0.988 | 2.295 | 0.532 | 50.3 | 0.017 |
 | 3 | 30 ms | 30 | 0.90 | 1.920 | 2.222 | 3.580 | 12.901 | 1.034 | 80.0 | 0.000 |
 | 4 | 60 ms | 15 | 0.90 | 4.380 | 3.852 | 9.461 | 13.458 | 1.242 | 79.9 | 0.000 |
-| 5 | 30 ms | 35 | 1.05 | 2.370 | 4.613 | 14.237 | 24.832 | 1.027 | 76.2 | 0.088 |
 <!-- WINNERS_TABLE_FEASIBLE_END -->
 
-## Current Winners: Non Real Time Feasible
+## Sweep Winners: Non Real Time Feasible
 
-These rows show the current best quality result from the unconstrained mode.
+These rows show the best quality result from the unconstrained mode.
 
 <!-- WINNERS_TABLE_QUALITY_START -->
 | Links | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50 ms | 10 | 0.50 | 3.650 | 0.325 | 0.483 | 0.716 | 1.473 | 80.0 | 0.054 |
+| 1 | 50 ms | 10 | 0.50 | 3.650 | 0.159 | 0.201 | 0.327 | 1.473 | 80.0 | 0.029 |
 | 2 | 70 ms | 10 | 0.70 | 1.820 | 0.908 | 1.623 | 2.192 | 0.532 | 50.3 | 0.000 |
 | 3 | 30 ms | 30 | 0.90 | 1.920 | 2.314 | 3.773 | 6.546 | 1.034 | 80.0 | 0.000 |
 | 4 | 50 ms | 20 | 1.00 | 1.800 | 12.130 | 37.560 | 55.551 | 0.779 | 60.1 | 0.053 |
@@ -66,13 +67,6 @@ This table summarizes the current shape of the search space and how many rows su
 | 7 | Non Real Time Feasible | 27 | 0 | 15 | 15 |
 | 8 | Non Real Time Feasible | 64 | 1 | 0 | 0 |
 <!-- COVERAGE_TABLE_END -->
-
-## Practical Takeaways
-
-- `1..3` links are the cleanest real-time-safe-in-simulation cases.
-- `4..5` links show the clearest tradeoff between feasible timing and unconstrained quality.
-- `6..7` links are currently most useful as quality-only studies.
-- `8` links should be treated as an aspirational upper bound rather than a launch-ready result.
 
 ## Rebuild This Page
 

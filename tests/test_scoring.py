@@ -1,5 +1,4 @@
 """Unit tests for scoring.py — hard-gate filtering and percentile-rank scoring."""
-import math
 
 import pytest
 
@@ -175,9 +174,9 @@ class TestAllRowsExcluded:
 class TestPercentileNormalization:
     def test_percentile_scoring(self, make_row):
         rows = [
-            make_row(convergence_time_s=2.0),
-            make_row(convergence_time_s=5.0),
-            make_row(convergence_time_s=8.0),
+            make_row(convergence_time_s=2.0, p95_solve_ms=1.0, p95_deadline_ratio=0.01),
+            make_row(convergence_time_s=5.0, p95_solve_ms=2.0, p95_deadline_ratio=0.02),
+            make_row(convergence_time_s=8.0, p95_solve_ms=3.0, p95_deadline_ratio=0.03),
         ]
         metadata = compute_control_interval_score(rows)
 

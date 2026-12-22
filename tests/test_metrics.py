@@ -4,18 +4,17 @@ import math
 import numpy as np
 import pytest
 
+from constants import (
+    CONVERGENCE_ANGLE_THRESHOLD_RAD,
+    CONVERGENCE_CART_POSITION_THRESHOLD_M,
+    CONVERGENCE_RATE_THRESHOLD_RAD_S,
+)
 from metrics import (
     compute_control_metrics,
     compute_convergence_metrics,
     compute_timing_metrics,
     compute_trajectory_metrics,
 )
-from constants import (
-    CONVERGENCE_ANGLE_THRESHOLD_RAD,
-    CONVERGENCE_CART_POSITION_THRESHOLD_M,
-    CONVERGENCE_RATE_THRESHOLD_RAD_S,
-)
-
 
 # ---------------------------------------------------------------------------
 # Helpers

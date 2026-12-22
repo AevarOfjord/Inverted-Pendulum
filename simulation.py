@@ -16,10 +16,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 from constants import (
-    CONVERGENCE_ANGLE_THRESHOLD_RAD,
-    CONVERGENCE_CART_POSITION_THRESHOLD_M,
     DEADLINE_SAFETY_MARGIN_S,
-    CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
 from io_csv import load_time_series_csv, save_time_series_csv
 from metrics import (
@@ -28,17 +25,18 @@ from metrics import (
     compute_final_behavior_metrics,
     compute_timing_metrics,
     compute_trajectory_metrics,
-    state_within_balance_thresholds as _state_within_balance_thresholds,
 )
+from metrics import state_within_balance_thresholds as _state_within_balance_thresholds
 from params_schema import SimulationParams
+from swingup_plan import is_hanging_start, load_initial_guess
 from template_model import (
     evaluate_auxiliaries,
     get_default_parameters,
     pack_state,
     unpack_state,
 )
-from template_mpc import build_runtime_phase_schedule, template_mpc
-from template_simulator import PhysicsSimulator
+from template_mpc import template_mpc
+from template_simulator import PhysicsSimulator, Rk4Model
 from utils import pendulum_results_directory, s_to_ms
 from visualization.plots import save_visual_outputs
 
@@ -103,8 +101,7 @@ def initialize_closed_loop_with_params(
         runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
-    mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
-    mpc.runtime_phase_name = None
+    attach_controller_models(mpc, params)
     simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
     x0 = build_initial_state(params)
     simulator.set_initial_state(x0)
@@ -195,42 +192,58 @@ def _suppress_native_solver_output(enabled: bool):
         os.close(null_fd)
 
 
-def _build_runtime_phase_schedule(params: SimulationParams) -> Dict[str, Dict[str, float]]:
-    """Return per-phase runtime solver overrides for larger pendulum systems."""
-    return build_runtime_phase_schedule(params.n_links)
+def attach_controller_models(mpc: Any, params: SimulationParams) -> None:
+    """Give the solver its swing-up plan and the model it predicts and recovers with."""
+    mpc.initial_plan = load_initial_guess(params)
+    mpc.recovery_model = Rk4Model(params)
 
 
-def _state_near_upright_for_fast_phase(state: np.ndarray, params: SimulationParams) -> bool:
-    """Return True when the state is calm enough to use cheaper tracking options."""
-    pos, theta, dpos, dtheta = unpack_state(state, params=params)
-    wrapped_theta = _wrapped_angles(theta)
-    return bool(
-        np.max(np.abs(wrapped_theta)) <= max(4.0 * CONVERGENCE_ANGLE_THRESHOLD_RAD, 0.20)
-        and np.max(np.abs(dtheta)) <= max(4.0 * CONVERGENCE_RATE_THRESHOLD_RAD_S, 1.00)
-        and abs(pos) <= max(2.0 * CONVERGENCE_CART_POSITION_THRESHOLD_M, 0.25)
-        and abs(dpos) <= 1.50
-    )
+def _set_guess(mpc: Any, states: np.ndarray, inputs: np.ndarray) -> None:
+    """Load a full state and input trajectory as the solver's starting point."""
+    for stage in range(mpc.N + 1):
+        mpc.set(stage, "x", states[stage])
+        if stage < mpc.N:
+            mpc.set(stage, "u", np.asarray(inputs[stage], dtype=float).reshape(-1))
 
 
-def _apply_runtime_phase_schedule(mpc: Any, x_current: np.ndarray, params: SimulationParams) -> None:
-    """Switch runtime-settable solver options between transient and tracking phases."""
-    schedule = getattr(mpc, "runtime_phase_schedule", {})
-    if not schedule:
-        return
+def _get_solution(mpc: Any) -> Tuple[np.ndarray, np.ndarray]:
+    """Return the solver's current state and input trajectories."""
+    states = np.asarray([mpc.get(stage, "x") for stage in range(mpc.N + 1)], dtype=float)
+    inputs = np.asarray([mpc.get(stage, "u") for stage in range(mpc.N)], dtype=float).reshape(-1)
+    return states, inputs
 
-    desired_phase = "tracking" if _state_near_upright_for_fast_phase(x_current, params) else "transient"
-    if desired_phase == getattr(mpc, "runtime_phase_name", None):
-        return
 
-    for field, value in schedule[desired_phase].items():
-        if field == "qp_iter_max":
-            # Only settable via C API; skipped in Python runtime.
+def _recover_from_failed_solve(
+    mpc: Any, x_vector: np.ndarray, planned_inputs: np.ndarray, interval_s: float,
+) -> np.ndarray:
+    """Re-solve from a dynamically consistent guess, or fall back to the previous plan.
+
+    A failed solve can leave NaNs in the solver memory, so it is reset first.  The
+    guess is rebuilt by simulating the previous plan, then zero force, from the
+    current state.  If neither works the previous plan's next input is applied.
+    """
+    fallback_guess: Optional[Tuple[np.ndarray, np.ndarray]] = None
+    for inputs in (planned_inputs, np.zeros(mpc.N)):
+        mpc.reset()
+        mpc.initialized_guess = True
+        states = mpc.recovery_model.rollout(x_vector, inputs, interval_s)
+        if not np.all(np.isfinite(states)):
             continue
-        if field == "max_iter":
-            mpc.options_set(field, int(value))
-        else:
-            mpc.options_set(field, float(value))
-    mpc.runtime_phase_name = desired_phase
+        if fallback_guess is None:
+            fallback_guess = (states, inputs)
+        _set_guess(mpc, states, inputs)
+        mpc.set(0, "lbx", x_vector)
+        mpc.set(0, "ubx", x_vector)
+        if mpc.solve() in (0, 2):
+            solution = _get_solution(mpc)
+            if all(np.all(np.isfinite(part)) for part in solution):
+                return solution[1]
+    mpc.reset()
+    mpc.initialized_guess = True
+    if fallback_guess is None:
+        raise RuntimeError("acados solver failed and the previous plan diverges from the current state.")
+    _set_guess(mpc, *fallback_guess)
+    return fallback_guess[1]
 
 
 # N5: Solver failure behavior differs between Python and C++ runtimes.
@@ -255,16 +268,20 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
             if stage < mpc.N:
                 mpc.set(stage, "u", np.asarray(input_guess, dtype=float).reshape(-1))
 
+    recovery_model = getattr(mpc, "recovery_model", None)
     if not mpc.initialized_guess:
-        _reset_full_guess(zero_input)
+        plan = getattr(mpc, "initial_plan", None)
+        if plan is not None and params is not None and is_hanging_start(x_vector, params.n_links):
+            _set_guess(mpc, *plan)
+        else:
+            _reset_full_guess(zero_input)
         mpc.initialized_guess = True
+    # The guess loaded before a solve is the previous plan shifted by one step.
+    planned_inputs = _get_solution(mpc)[1] if recovery_model is not None else None
 
     if mpc.reset_state_guess_each_step:
         for stage in range(mpc.N + 1):
             mpc.set(stage, "x", x_vector)
-
-    if params is not None:
-        _apply_runtime_phase_schedule(mpc, x_vector, params)
 
     mpc.set(0, "lbx", x_vector)
     mpc.set(0, "ubx", x_vector)
@@ -276,8 +293,8 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
     # Deadline-aware iterative solve: for SQP solvers with multiple NLP
     # iterations, run one iteration at a time and check wall time between
     # each.  If the deadline is approaching, stop early and use the best
-    # iterate found so far.  SQP_RTI (max_iter=1) always does a single
-    # iteration and bypasses this loop.
+    # iterate found so far.  A solver capped at one iteration
+    # bypasses this loop.
     compiled_max_iter = getattr(mpc, "compiled_max_iter", 1)
     deadline_budget = getattr(mpc, "deadline_s", 0.0)
     use_iterative_solve = compiled_max_iter > 1 and deadline_budget > 0.0
@@ -288,12 +305,13 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
         mpc.options_set("max_iter", 1)
         status = 0
         with _suppress_native_solver_output(suppress_output):
+            elapsed = 0.0
             for _nlp_iter in range(compiled_max_iter):
                 status = int(mpc.solve())
-                elapsed = time.perf_counter() - tic
-                if status == 0:
-                    break  # converged
-                if elapsed >= wall_budget:
+                previous_elapsed, elapsed = elapsed, time.perf_counter() - tic
+                if status != 2:
+                    break  # converged, or failed and handled below
+                if elapsed + (elapsed - previous_elapsed) > wall_budget:
                     mpc.deadline_terminated = True
                     break
     else:
@@ -304,7 +322,18 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
 
     # Status 2 (max iterations) is always acceptable — for iterative solving
     # it simply means "not yet converged" which is expected when we stop early.
-    if (status not in (0, 2) or not np.all(np.isfinite(u_current))) and mpc.reset_full_guess_on_failure:
+    failed = status not in (0, 2) or not np.all(np.isfinite(u_current))
+    if failed and recovery_model is not None and params is not None:
+        retried = True
+        if use_iterative_solve:
+            mpc.options_set("max_iter", compiled_max_iter)
+        tic2 = time.perf_counter()
+        with _suppress_native_solver_output(suppress_output):
+            recovered = _recover_from_failed_solve(mpc, x_vector, planned_inputs, float(params.t_step))
+        solve_time += time.perf_counter() - tic2
+        u_current = recovered[:1].reshape(1, 1)
+        status = 0
+    elif failed and mpc.reset_full_guess_on_failure:
         retried = True
         retry_guess = mpc.last_successful_u if mpc.last_successful_u is not None else zero_input
         _reset_full_guess(retry_guess)
@@ -333,6 +362,25 @@ def _timed_make_step(mpc: Any, x_current: np.ndarray, params: Optional[Simulatio
     mpc.set(mpc.N, "x", mpc.get(mpc.N, "x"))
 
     return u_current, solve_time, retried
+
+
+def compute_control(
+    mpc: Any, x_current: np.ndarray, applied_force: float, params: SimulationParams,
+) -> Tuple[np.ndarray, float, bool]:
+    """Compute the next command, returning (command, computation time, retried).
+
+    With ``compensate_solve_time`` the command takes effect one control interval
+    after ``x_current`` is measured.  ``applied_force`` is what the cart receives
+    until then, so the solver starts from the state the model predicts for that
+    moment.  The prediction is part of the reported computation time.
+    """
+    if not params.compensate_solve_time:
+        return _timed_make_step(mpc, x_current, params=params)
+    tic = time.perf_counter()
+    predicted = mpc.recovery_model.advance(x_current, applied_force, params.t_step)
+    prediction_time = time.perf_counter() - tic
+    u_next, solve_time, retried = _timed_make_step(mpc, predicted.reshape(-1, 1), params=params)
+    return u_next, solve_time + prediction_time, retried
 
 
 def _resolve_applied_control(
@@ -542,8 +590,7 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
     solver_build_start = time.perf_counter()
     mpc = template_mpc(params, verbose=False)
     solver_build_time = time.perf_counter() - solver_build_start
-    mpc.runtime_phase_schedule = _build_runtime_phase_schedule(params)
-    mpc.runtime_phase_name = None
+    attach_controller_models(mpc, params)
 
     simulator_build_start = time.perf_counter()
     simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
@@ -562,15 +609,19 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
 
     solve_times: List[float] = []
     timed_make_step_times: List[float] = []
+    u_current = np.zeros((1, 1), dtype=float)
     plant_step_times: List[float] = []
     loop_times: List[float] = []
     for step in range(benchmark_steps):
         timed_make_step_start = time.perf_counter()
-        u_current, solve_time, _retried = _timed_make_step(mpc, x_current, params=params)
+        u_next, solve_time, _retried = compute_control(mpc, x_current, float(u_current[0, 0]), params)
+        if not params.compensate_solve_time:
+            u_current = u_next
         timed_make_step_times.append(time.perf_counter() - timed_make_step_start)
         solve_times.append(solve_time)
         plant_step_start = time.perf_counter()
         x_current = np.asarray(simulator.make_step(u_current), dtype=float).reshape(-1, 1)
+        u_current = u_next
         plant_step_times.append(time.perf_counter() - plant_step_start)
         loop_times.append(time.perf_counter() - timed_make_step_start)
         if not np.all(np.isfinite(x_current)):
@@ -706,7 +757,9 @@ def execute_closed_loop(
                 )
                 break
 
-        u_current, solve_time, retried = _timed_make_step(mpc, x_current, params=params)
+        u_current, solve_time, retried = compute_control(
+            mpc, x_current, float(previous_applied_u[0, 0]), params,
+        )
         solve_times.append(solve_time)
         if retried:
             total_retries += 1
@@ -719,7 +772,7 @@ def execute_closed_loop(
             )
             break
 
-        applied_u, late_control_fallback = _resolve_applied_control(
+        next_u, late_control_fallback = _resolve_applied_control(
             u_current,
             solve_time,
             params.t_step,
@@ -728,6 +781,9 @@ def execute_closed_loop(
         )
         if late_control_fallback:
             late_control_fallback_count += 1
+        # With solve-time compensation the cart keeps the earlier command during
+        # this interval, because the new one is still being computed.
+        applied_u = previous_applied_u if params.compensate_solve_time else next_u
         applied_force = float(applied_u[0, 0])
         wall_elapsed_before_sim = time.perf_counter() - wall_clock_start
         sim_time = step * params.t_step
@@ -743,7 +799,7 @@ def execute_closed_loop(
             )
 
         x_current = np.asarray(simulator.make_step(applied_u), dtype=float).reshape(-1, 1)
-        previous_applied_u = applied_u.copy()
+        previous_applied_u = next_u.copy()
 
         states_log.append(x_current.reshape(-1).copy())
         inputs_log.append(applied_force)

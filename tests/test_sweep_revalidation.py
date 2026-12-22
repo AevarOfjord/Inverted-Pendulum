@@ -4,8 +4,8 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from io_csv import save_sweep_summary_csv
 import sweep
+from io_csv import save_sweep_summary_csv
 
 
 def test_select_serial_revalidation_candidates_caps_at_ten(make_row):
