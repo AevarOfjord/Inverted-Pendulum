@@ -16,13 +16,11 @@ from constants import (
     FIG_SIZE_ANIMATION,
     FIG_SIZE_SWEEP_LANDSCAPE,
     FIG_SIZE_SWEEP_TRADEOFFS,
-    FIG_SIZE_TOP10_GIF,
     GIF_DPI,
     GIF_FPS,
     PLOT_DPI,
     TRACK_HALF_LENGTH_M,
 )
-from params_schema import SimulationParams
 from scoring import get_no_scored_rows_message, get_plot_title_suffix, get_top_rows
 from utils import pendulum_folder_name as _pendulum_label
 from visualization.animation import create_pendulum_panel, panel_artists, update_pendulum_panel
@@ -616,7 +614,6 @@ def save_top_control_interval_gif(
     apply_theme()
     clip_count = len(clip_data)
     # Single-column layout: one row per clip, matching individual run GIF width
-    row_sizes = [1] * clip_count
 
     panel_h_in = FIG_SIZE_ANIMATION[1]          # ~5.8 in per panel
     fig_w_in = FIG_SIZE_ANIMATION[0]            # 12.5 in

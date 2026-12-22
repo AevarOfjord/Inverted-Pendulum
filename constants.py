@@ -13,6 +13,12 @@ CONVERGENCE_ANGLE_THRESHOLD_RAD: float = 0.05
 CONVERGENCE_RATE_THRESHOLD_RAD_S: float = 0.25
 CONVERGENCE_CART_POSITION_THRESHOLD_M: float = 0.10
 
+# ── Soft cart bound ─────────────────────────────────────────────────────────
+# Penalty on exceeding the controller's cart bound when soft_state_bounds is on.
+# Large enough to act like a hard wall while keeping every QP feasible.
+CART_SLACK_LINEAR: float = 1.0e3
+CART_SLACK_QUADRATIC: float = 1.0e4
+
 # ── Physics simulation fidelity ────────────────────────────────────────────
 # Fixed plant integration timestep.  The MPC control interval (t_step) is a
 # multiple of this.  Between control updates the last commanded force is held
@@ -60,12 +66,13 @@ SWEEP_BALANCE_HOLD_TIME_S: float = 10.0  # hold window used during sweep runs (m
 MIN_FEASIBLE_ROWS_BEFORE_SKIP_UNBOUNDED: int = 3  # unbounded pass skipped if fewer feasible rows
 DUAL_MODE_MIN_LINKS: int = 1             # minimum link count that gets dual-mode sweeps
 
-# ── Solver-split boundaries ──────────────────────────────────────────────────
-# Links 1–SQP_RTI_MAX_LINKS use SQP_RTI (single real-time iteration, FIXED_STEP
-# globalisation).  Links above use full SQP with MERIT_BACKTRACKING.
-# CLAUDE.md documents this split.  Change here to propagate everywhere.
-SQP_RTI_MAX_LINKS: int = 3           # 1-3 → SQP_RTI / FIXED_STEP globalisation
-MEDIUM_DIFFICULTY_MAX_LINKS: int = 5  # 4-5 → 2 tracking iters; 6+ → 3 tracking iters
+# ── Solver boundaries ────────────────────────────────────────────────────────
+# Links up to this count predict with explicit RK4; longer chains use IRK.
+EXPLICIT_INTEGRATOR_MAX_LINKS: int = 5
+# Above this count the angular-rate bounds are always soft.
+HARD_RATE_BOUND_MAX_LINKS: int = 3
+# Runs that do not say otherwise enforce the solve deadline up to this count.
+DEADLINE_DEFAULT_MAX_LINKS: int = 5
 
 # ── Visualization constants ──────────────────────────────────────────────────
 PLOT_DPI: int = 180

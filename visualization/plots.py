@@ -19,29 +19,25 @@ from constants import (
     FIG_SIZE_DIAGNOSTIC,
     FIG_SIZE_TIMING,
     GIF_DPI,
-    GIF_FPS,
     PLOT_DPI,
     TRACK_HALF_LENGTH_M,
 )
 from params_schema import SimulationParams
-from utils import pendulum_folder_name as _pendulum_label, s_to_ms as _s_to_ms
+from utils import pendulum_folder_name as _pendulum_label
+from utils import s_to_ms as _s_to_ms
 from visualization.animation import create_pendulum_panel, panel_artists, update_pendulum_panel
 from visualization.theme import (
-    GIF_INFO_BOX,
-    GIF_TEXT_FONTSIZE,
     HEADER_LAYOUTS,
     add_figure_header,
     apply_theme,
     color,
     format_formatter,
-    format_milliseconds,
     link_color,
     reserve_header_space,
-    save_animation as save_animation_file,
     save_figure,
-    status_color,
     style_axis,
 )
+from visualization.theme import save_animation as save_animation_file
 
 logger = logging.getLogger(__name__)
 
@@ -418,6 +414,7 @@ def animate_closed_loop_3d(
     blue cart block, orange pendulum links with dark joint dots.
     """
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
     from template_model import compute_link_points, unpack_state
 
     apply_theme()
@@ -827,7 +824,9 @@ def save_visual_outputs(
         logger.warning("Failed to save timing plot: %s", exc)
 
     try:
-        from visualization.reports import save_run_report_artifacts  # local import avoids circular import
+        from visualization.reports import (
+            save_run_report_artifacts,  # local import avoids circular import
+        )
 
         if all(metric_block is not None for metric_block in (final_metrics, trajectory_metrics, convergence_metrics, timing_metrics, control_metrics, retry_metrics)):
             save_run_report_artifacts(
@@ -845,7 +844,7 @@ def save_visual_outputs(
 
     # Phase portrait and energy landscape (non-blocking failures)
     try:
-        from visualization.cross_system import plot_phase_portrait, plot_energy_decomposition
+        from visualization.cross_system import plot_energy_decomposition, plot_phase_portrait
 
         csv_path = output_directory / "time_series.csv"
         if csv_path.exists():

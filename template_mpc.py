@@ -8,10 +8,28 @@ from typing import Any, Dict, List, Mapping, Optional
 
 import numpy as np
 
+from constants import (
+    CART_SLACK_LINEAR,
+    CART_SLACK_QUADRATIC,
+    CONVERGENCE_ANGLE_THRESHOLD_RAD,
+    CONVERGENCE_CART_POSITION_THRESHOLD_M,
+    CONVERGENCE_RATE_THRESHOLD_RAD_S,
+    DEADLINE_DEFAULT_MAX_LINKS,
+    EXPLICIT_INTEGRATOR_MAX_LINKS,
+    HARD_RATE_BOUND_MAX_LINKS,
+    PHYSICS_DT_S,
+)
 from params_schema import SimulationParams
+from template_model import PROFILES_PATH, get_state_size, template_model
+
+try:
+    from acados_template import AcadosOcp, AcadosOcpSolver
+except ImportError:  # pragma: no cover - handled at runtime when acados is not installed.
+    AcadosOcp = None
+    AcadosOcpSolver = None
+
 
 RUNTIME_SETTABLE_SOLVER_OPTIONS: List[str] = [
-
     "tol_stat",
     "tol_eq",
     "tol_ineq",
@@ -19,23 +37,6 @@ RUNTIME_SETTABLE_SOLVER_OPTIONS: List[str] = [
     "max_iter",
     "levenberg_marquardt",
 ]
-
-from constants import (
-    CONVERGENCE_ANGLE_THRESHOLD_RAD,
-    CONVERGENCE_CART_POSITION_THRESHOLD_M,
-    CONVERGENCE_RATE_THRESHOLD_RAD_S,
-    MEDIUM_DIFFICULTY_MAX_LINKS,
-    PHYSICS_DT_S,
-    SQP_RTI_MAX_LINKS,
-)
-from template_model import PROFILES_PATH
-from template_model import get_state_size, template_model
-
-try:
-    from acados_template import AcadosOcp, AcadosOcpSolver
-except ImportError:  # pragma: no cover - handled at runtime when acados is not installed.
-    AcadosOcp = None
-    AcadosOcpSolver = None
 
 
 class AcadosSolverWrapper:
@@ -64,8 +65,10 @@ class AcadosSolverWrapper:
         self.initialized_guess: bool = False
         self.last_successful_u: np.ndarray | None = None
         self.native_output_already_suppressed: bool = False
-        self.runtime_phase_name: str | None = None
-        self.runtime_phase_schedule: Dict[str, Dict[str, float]] = {}
+        # (states, inputs) used to warm-start a solve from the hanging position.
+        self.initial_plan: Any = None
+        # Rk4Model used to rebuild a consistent guess after a failed solve.
+        self.recovery_model: Any = None
         self.deadline_terminated: bool = False
 
     def set(self, stage: int, field: str, value: Any) -> None:
@@ -82,6 +85,13 @@ class AcadosSolverWrapper:
         self.initialized_guess = False
         self.last_successful_u = None
 
+    def get_cost(self) -> float:
+        return float(self._solver.get_cost())
+
+    def dynamics_residual(self) -> float:
+        """Return the largest violation of the shooting equalities."""
+        return float(np.max(self._solver.get_residuals()[1]))
+
     def options_set(self, field: str, value: Any) -> None:
         self._solver.options_set(field, value)
 
@@ -97,54 +107,37 @@ def _shared_lib_suffix() -> str:
 def _solver_profile(n_links: int, t_step_s: float = 0.05, *, apply_overrides: bool = True) -> Dict[str, Any]:
     """Return fixed per-link solver parameters.
 
-    Links 1–3 use SQP_RTI (single real-time iteration, FIXED_STEP globalisation).
-    Links 4+  use full SQP with MERIT_BACKTRACKING and per-link scaled settings.
-    """
-    if n_links <= SQP_RTI_MAX_LINKS:
-        profile = {
-            "qp_solver": "PARTIAL_CONDENSING_HPIPM",
-            "cost_type": "NONLINEAR_LS",
-            "hessian_approx": "GAUSS_NEWTON",
-            "nlp_solver_type": "SQP_RTI",
-            "nlp_solver_max_iter": 1,
-            "globalization": "FIXED_STEP",
-            "globalization_line_search_use_sufficient_descent": 0,
-            "regularize_method": "CONVEXIFY",
-            "levenberg_marquardt": 1.0e-3,
-            "qp_solver_iter_max": 200,
-            "qp_solver_cond_N": 10,
-            "tol": 1.0e-4,
-            "tol_stat": 1.0e-4,
-            "tol_eq": 1.0e-4,
-            "tol_ineq": 1.0e-4,
-            "tol_comp": 1.0e-4,
-        }
-    else:
-        _nlp_max_iter = {4: 4, 5: 5, 6: 6, 7: 7, 8: 15}.get(n_links, 15)
-        _qp_iter      = {4: 400, 5: 500, 6: 600, 7: 700, 8: 1000}.get(n_links, 1000)
-        _cond_N       = {4: 8, 5: 8, 6: 10, 7: 10, 8: 8}.get(n_links, 8)
-        _lm           = 5e-2 if n_links >= 8 else 1e-2
-        profile = {
-            "qp_solver": "PARTIAL_CONDENSING_HPIPM",
-            "cost_type": "NONLINEAR_LS",
-            "hessian_approx": "GAUSS_NEWTON",
-            "nlp_solver_type": "SQP",
-            "nlp_solver_max_iter": _nlp_max_iter,
-            "globalization": "MERIT_BACKTRACKING",
-            "globalization_line_search_use_sufficient_descent": 1,
-            "regularize_method": "CONVEXIFY",
-            "levenberg_marquardt": _lm,
-            "qp_solver_iter_max": _qp_iter,
-            "qp_solver_cond_N": _cond_N,
-            "tol": 1.0e-4,
-            "tol_stat": 1.0e-4,
-            "tol_eq": 1.0e-4,
-            "tol_ineq": 1.0e-4,
-            "tol_comp": 1.0e-4,
-            "reset_state_guess_each_step": False,
-            "reset_full_guess_on_failure": True,
-        }
+    Every link count uses a few SQP iterations with a merit-function line search.
+    A single full real-time-iteration step (SQP_RTI / FIXED_STEP) is faster but
+    regularly diverges when a swing-up starts away from the tuned pose.
 
+    Links 1-5 integrate the prediction with explicit RK4, which is several times
+    cheaper than the implicit scheme.  Links 6+ reach angular rates where RK4 is
+    too inaccurate at an affordable step, so they keep the implicit integrator.
+    """
+    explicit = n_links <= EXPLICIT_INTEGRATOR_MAX_LINKS
+    profile = {
+        "qp_solver": "PARTIAL_CONDENSING_HPIPM",
+        "cost_type": "NONLINEAR_LS",
+        "hessian_approx": "GAUSS_NEWTON",
+        "nlp_solver_type": "SQP",
+        "nlp_solver_max_iter": 3,
+        "globalization": "MERIT_BACKTRACKING",
+        "globalization_line_search_use_sufficient_descent": 1,
+        "regularize_method": "CONVEXIFY",
+        "levenberg_marquardt": 1.0e-2,
+        "qp_solver_iter_max": 200 if n_links <= 3 else 100 * n_links,
+        "qp_solver_cond_N": 10,
+        "tol": 1.0e-4,
+        "tol_stat": 1.0e-4,
+        "tol_eq": 1.0e-4,
+        "tol_ineq": 1.0e-4,
+        "tol_comp": 1.0e-4,
+        "reset_state_guess_each_step": False,
+        "reset_full_guess_on_failure": True,
+        "integrator_type": "ERK" if explicit else "IRK",
+        "ocp_integrator_step_s": 0.01 if n_links <= 4 else 0.02,
+    }
     return _apply_solver_profile_overrides(n_links, profile) if apply_overrides else profile
 
 
@@ -181,6 +174,9 @@ def _apply_solver_profile_overrides(n_links: int, profile: Dict[str, Any]) -> Di
         "tol_comp",
         "reset_state_guess_each_step",
         "reset_full_guess_on_failure",
+        "hpipm_mode",
+        "integrator_type",
+        "ocp_integrator_step_s",
         "slack_zl",
         "slack_Zl",
     )
@@ -191,48 +187,22 @@ def _apply_solver_profile_overrides(n_links: int, profile: Dict[str, Any]) -> Di
     return merged
 
 
-def build_runtime_phase_schedule(n_links: int, profile: Optional[Mapping[str, Any]] = None) -> Dict[str, Dict[str, float]]:
-    """Return runtime-settable phase overrides shared by Python and native runtimes."""
-    if n_links <= SQP_RTI_MAX_LINKS:
-        return {}
-
-    resolved_profile = dict(profile) if profile is not None else _solver_profile(n_links)
-    if str(resolved_profile.get("nlp_solver_type", "")).upper() != "SQP":
-        return {}
-    qp_iter_full = int(resolved_profile["qp_solver_iter_max"])
-    transient = {
-        "max_iter": float(int(resolved_profile["nlp_solver_max_iter"])),
-        "tol_stat": float(resolved_profile.get("tol_stat", resolved_profile["tol"])),
-        "tol_eq": float(resolved_profile.get("tol_eq", resolved_profile["tol"])),
-        "tol_ineq": float(resolved_profile.get("tol_ineq", resolved_profile["tol"])),
-        "tol_comp": float(resolved_profile.get("tol_comp", resolved_profile["tol"])),
-        "qp_iter_max": float(qp_iter_full),
-    }
-    tracking = {
-        "max_iter": float(2 if n_links <= MEDIUM_DIFFICULTY_MAX_LINKS else 3),
-        "tol_stat": max(4.0 * transient["tol_stat"], 1.0e-3),
-        "tol_eq": max(4.0 * transient["tol_eq"], 1.0e-3),
-        "tol_ineq": max(4.0 * transient["tol_ineq"], 1.0e-3),
-        "tol_comp": max(4.0 * transient["tol_comp"], 1.0e-3),
-        "qp_iter_max": float(max(100, qp_iter_full // 3)),
-    }
-    return {
-        "transient": transient,
-        "tracking": tracking,
-    }
-
-
 def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
     n_links = params.n_links
     profile = _solver_profile(n_links, t_step_s=params.t_step)
     return {
-        "cache_version": 16,
+        "cache_version": 17,
         "n_links": n_links,
         "t_step": params.t_step,
         "n_horizon": params.n_horizon,
         "link_masses": np.asarray(params.link_masses, dtype=float).tolist(),
         "link_lengths": np.asarray(params.link_lengths, dtype=float).tolist(),
         "joint_damping": np.asarray(params.joint_damping, dtype=float).tolist(),
+        "terminal_lqr_scale": params.terminal_lqr_scale,
+        "soft_state_bounds": params.soft_state_bounds,
+        "cart_position_margin": params.cart_position_margin,
+        "slack_zl": profile.get("slack_zl", 100.0),
+        "slack_Zl": profile.get("slack_Zl", 50.0),
         "force_limit": params.force_limit,
         "cart_position_limit": params.cart_position_limit,
         "cart_velocity_limit": params.cart_velocity_limit,
@@ -251,7 +221,9 @@ def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
         "qp_solver": profile["qp_solver"],
         "cost_type": profile["cost_type"],
         "hessian_approx": profile["hessian_approx"],
-        "integrator_type": "IRK",
+        "hpipm_mode": profile.get("hpipm_mode", "BALANCE"),
+        "integrator_type": profile.get("integrator_type", "IRK"),
+        "ocp_integrator_step_s": profile.get("ocp_integrator_step_s", 0.025),
         "nlp_solver_type": profile["nlp_solver_type"],
         "nlp_solver_max_iter": profile["nlp_solver_max_iter"],
         "globalization": profile["globalization"],
@@ -261,7 +233,7 @@ def _solver_signature(params: SimulationParams) -> Dict[str, Any]:
         "qp_solver_cond_N": profile["qp_solver_cond_N"],
         "sim_method_num_stages": params.sim_method_num_stages,
         "sim_method_num_steps": params.sim_method_num_steps,
-        "sim_method_jac_reuse": n_links <= SQP_RTI_MAX_LINKS,
+        "sim_method_jac_reuse": profile["nlp_solver_type"] == "SQP_RTI",
         "tol": profile["tol"],
         "reset_state_guess_each_step": bool(profile.get("reset_state_guess_each_step", False)),
         "reset_full_guess_on_failure": bool(profile.get("reset_full_guess_on_failure", False)),
@@ -309,6 +281,17 @@ def _sanitize_generated_makefile(export_directory: Path) -> None:
         makefile_path.write_text(sanitized_text)
 
 
+def _initial_guess_payload(params: SimulationParams) -> Optional[Dict[str, Any]]:
+    """Return the stored swing-up plan resampled to the solver grid, for the native runtime."""
+    from swingup_plan import load_initial_guess
+
+    guess = load_initial_guess(params)
+    if guess is None:
+        return None
+    states, inputs = guess
+    return {"x": np.asarray(states).tolist(), "u": np.asarray(inputs).tolist()}
+
+
 def _build_runtime_config(params: SimulationParams, profile: Dict[str, Any]) -> Dict[str, Any]:
     """Create a small manifest for the native C++ runtime."""
     n_links = params.n_links
@@ -346,7 +329,8 @@ def _build_runtime_config(params: SimulationParams, profile: Dict[str, Any]) -> 
         "convergence_angle_threshold_rad": float(CONVERGENCE_ANGLE_THRESHOLD_RAD),
         "convergence_rate_threshold_rad_s": float(CONVERGENCE_RATE_THRESHOLD_RAD_S),
         "convergence_cart_position_threshold_m": float(CONVERGENCE_CART_POSITION_THRESHOLD_M),
-        "runtime_phase_schedule": build_runtime_phase_schedule(n_links, profile),
+        "compensate_solve_time": bool(params.compensate_solve_time),
+        "initial_guess": _initial_guess_payload(params),
     }
 
 
@@ -387,9 +371,7 @@ def template_mpc(
     """
     Configure an acados OCP solver for swing-up, transition, and balancing.
 
-    SQP_RTI plus partial condensing is chosen as a speed-oriented starting point.
-    If swing-up becomes too weak after backend changes, increase n_horizon or
-    the energy weights before increasing model complexity further.
+    See docs/solver_design.md for why each part of the configuration is there.
     """
     if AcadosOcp is None or AcadosOcpSolver is None:
         raise ImportError("acados_template is not installed. Install acados and acados_template first.")
@@ -432,12 +414,13 @@ def template_mpc(
     ocp.constraints.ubu = np.array([params.force_limit], dtype=float)
     ocp.constraints.idxbu = np.array([0], dtype=int)
 
+    cart_bound = params.cart_position_limit - params.cart_position_margin
     lower_state_bounds = np.array(
-        [-params.cart_position_limit, -params.cart_velocity_limit, *(-params.angular_velocity_limit * np.ones(n_links))],
+        [-cart_bound, -params.cart_velocity_limit, *(-params.angular_velocity_limit * np.ones(n_links))],
         dtype=float,
     )
     upper_state_bounds = np.array(
-        [params.cart_position_limit, params.cart_velocity_limit, *(params.angular_velocity_limit * np.ones(n_links))],
+        [cart_bound, params.cart_velocity_limit, *(params.angular_velocity_limit * np.ones(n_links))],
         dtype=float,
     )
     ocp.constraints.idxbx = np.array([0, 1 + n_links, *range(2 + n_links, nx)], dtype=int)
@@ -450,30 +433,36 @@ def template_mpc(
     # Soft constraints on angular velocities for 4+ link systems.
     # Hard angular velocity bounds cause QP infeasibility (HPIPM status 3)
     # during swing-up when the solver needs to transiently exceed limits.
-    if n_links > SQP_RTI_MAX_LINKS:
+    # With soft_state_bounds the cart bounds are softened too: a hard cart bound
+    # makes the QP infeasible as soon as a disturbance pushes the prediction past
+    # the track end, and the solver then has no usable command to recover with.
+    softened: List[int] = []
+    if params.soft_state_bounds:
+        softened.extend([0, 1])
+    if n_links > HARD_RATE_BOUND_MAX_LINKS or params.soft_state_bounds:
+        softened.extend(range(2, n_links + 2))
+    if softened:
         slack_zl = float(profile.get("slack_zl", 100.0))
         slack_Zl = float(profile.get("slack_Zl", 50.0))
-        # Indices 2..n_links+1 within idxbx are the angular velocity entries
-        idxsbx = np.arange(2, n_links + 2, dtype=int)
-        ns = len(idxsbx)
+        # Indices within idxbx: 0 cart position, 1 cart velocity, 2.. link rates.
+        idxsbx = np.array(softened, dtype=int)
+        linear = np.array([CART_SLACK_LINEAR if idx == 0 else slack_zl for idx in softened])
+        quadratic = np.array([CART_SLACK_QUADRATIC if idx == 0 else slack_Zl for idx in softened])
         ocp.constraints.idxsbx = idxsbx
-        ocp.cost.zl = slack_zl * np.ones(ns)
-        ocp.cost.zu = slack_zl * np.ones(ns)
-        ocp.cost.Zl = slack_Zl * np.ones(ns)
-        ocp.cost.Zu = slack_Zl * np.ones(ns)
-        # Terminal soft constraints
         ocp.constraints.idxsbx_e = idxsbx.copy()
-        ocp.cost.zl_e = slack_zl * np.ones(ns)
-        ocp.cost.zu_e = slack_zl * np.ones(ns)
-        ocp.cost.Zl_e = slack_Zl * np.ones(ns)
-        ocp.cost.Zu_e = slack_Zl * np.ones(ns)
+        for suffix in ("", "_e"):
+            setattr(ocp.cost, f"zl{suffix}", linear.copy())
+            setattr(ocp.cost, f"zu{suffix}", linear.copy())
+            setattr(ocp.cost, f"Zl{suffix}", quadratic.copy())
+            setattr(ocp.cost, f"Zu{suffix}", quadratic.copy())
 
     zero_state = np.zeros(nx)
     ocp.constraints.x0 = zero_state
 
     ocp.solver_options.qp_solver = profile["qp_solver"]
     ocp.solver_options.hessian_approx = profile["hessian_approx"]
-    ocp.solver_options.integrator_type = "IRK"
+    integrator_type = str(profile.get("integrator_type", "IRK"))
+    ocp.solver_options.integrator_type = integrator_type
     ocp.solver_options.nlp_solver_type = profile["nlp_solver_type"]
     ocp.solver_options.nlp_solver_max_iter = profile["nlp_solver_max_iter"]
     ocp.solver_options.globalization = profile["globalization"]
@@ -483,14 +472,17 @@ def template_mpc(
     ocp.solver_options.regularize_method = profile["regularize_method"]
     ocp.solver_options.levenberg_marquardt = profile["levenberg_marquardt"]
     ocp.solver_options.qp_solver_iter_max = profile["qp_solver_iter_max"]
+    ocp.solver_options.hpipm_mode = str(profile.get("hpipm_mode", "BALANCE"))
     ocp.solver_options.print_level = 0
     ocp.solver_options.sim_method_num_stages = params.sim_method_num_stages
     # Compute num_steps dynamically from the control interval so every sweep job
     # uses an integration budget matched to its timestep: short CI = fewer steps,
     # long CI = more steps.  1 step per 25 ms, minimum 1.
-    effective_num_steps = max(1, round(params.t_step / 0.025))
+    effective_num_steps = max(
+        1, round(params.t_step / float(profile.get("ocp_integrator_step_s", 0.025)))
+    )
     ocp.solver_options.sim_method_num_steps = effective_num_steps
-    if n_links <= SQP_RTI_MAX_LINKS:
+    if integrator_type == "IRK" and profile["nlp_solver_type"] == "SQP_RTI":
         ocp.solver_options.sim_method_jac_reuse = np.array([1] * horizon_steps)
     # Compute cond_N dynamically from the actual horizon using the sqrt heuristic.
     # This ensures every sweep job is benchmarked at its own optimal condensing
@@ -541,7 +533,7 @@ def template_mpc(
         deadline_s=(
             float(params.t_step) if force_deadline is True
             else 0.0 if force_deadline is False
-            else float(params.t_step) if params.n_links <= MEDIUM_DIFFICULTY_MAX_LINKS else 0.0
+            else float(params.t_step) if params.n_links <= DEADLINE_DEFAULT_MAX_LINKS else 0.0
         ),
     )
 

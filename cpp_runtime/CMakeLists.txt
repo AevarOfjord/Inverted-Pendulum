@@ -95,6 +95,12 @@ set_target_properties(
         BUILD_RPATH "${DYNAMIC_RPATH_DIRS}"
 )
 
+if(UNIX AND NOT APPLE)
+    # acados itself links to qpOASES. The loader only uses the executable's search
+    # path for such indirect dependencies when it is stored as RPATH, not RUNPATH.
+    target_link_options(pendulum_runtime PRIVATE "-Wl,--disable-new-dtags")
+endif()
+
 if(APPLE)
     find_program(INSTALL_NAME_TOOL_EXECUTABLE install_name_tool REQUIRED)
     foreach(link_count RANGE 1 7)

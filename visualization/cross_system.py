@@ -10,10 +10,9 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
 
-from constants import PLOT_DPI
+from constants import EXPLICIT_INTEGRATOR_MAX_LINKS, PLOT_DPI
 from utils import mode_results_folder_name, pendulum_folder_name
 from visualization.theme import (
-    LINK_COLORS,
     add_figure_header,
     apply_theme,
     color,
@@ -208,7 +207,7 @@ def plot_cross_system_comparison(
     ax_solver = fig.add_subplot(gs[1, 1:])
     ax_solver.axis("off")
 
-    col_labels = ["Links", "Solver", "Real-Time Feasible", "State Dim", "P95 Solve [ms]", "Max Solve [ms]", "Globalization"]
+    col_labels = ["Links", "Solver", "Real-Time Feasible", "State Dim", "P95 Solve [ms]", "Max Solve [ms]", "Integrator"]
     table_rows = []
     row_colors = []
     for m, nl, lc in zip(metrics, n_links_list, colors):
@@ -216,16 +215,15 @@ def plot_cross_system_comparison(
         state_dim = 2 + 2 * nl
         p95_ms = m["timing_metrics"]["p95_ms"]
         max_ms = m["timing_metrics"]["max_ms"]
-        solver = "SQP_RTI" if nl <= 3 else "SQP"
-        glob = "FIXED_STEP" if nl <= 3 else "MERIT_BT"
+        integrator = "explicit RK4" if nl <= EXPLICIT_INTEGRATOR_MAX_LINKS else "implicit RK"
         row = [
             f"{nl}L",
-            solver,
+            "SQP",
             "Yes" if rtf else "No",
             str(state_dim),
             f"{p95_ms:.1f}",
             f"{max_ms:.1f}",
-            glob,
+            integrator,
         ]
         table_rows.append(row)
         row_colors.append([lc] + [color("panel")] * (len(col_labels) - 1))
@@ -444,7 +442,6 @@ def plot_phase_portrait(
 
         theta = df[theta_col]
         dtheta = df[dtheta_col]
-        time = df["sim_time_s"]
 
         # Color by time using a gradient
         n_points = len(theta)

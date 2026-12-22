@@ -12,6 +12,11 @@ The controller uses a nonlinear least-squares objective with stage and terminal 
 | Cart position | `w_cart_position_stage` | `w_cart_position_terminal` | keep the cart near center |
 | Cart velocity | `w_cart_velocity_stage` | `w_cart_velocity_terminal` | damp cart motion |
 | Force input | `input_regularization` | — | penalize actuator effort |
+| LQR cost-to-go | — | `terminal_lqr_scale` | account for what happens after the horizon ends |
+
+## LQR Terminal Cost
+
+`compute_upright_lqr_cost()` linearizes the dynamics at the upright position and solves the discrete-time Riccati equation with the same stage weights the MPC uses. The resulting matrix is the exact cost of balancing forever for the linearized system without limits. It is added to the terminal cost, scaled by `terminal_lqr_scale`, with each angle error expressed as a sine so it stays bounded when a link is far from upright.
 
 ## Why The Energy Term Matters
 
@@ -27,6 +32,8 @@ That gives one continuous objective:
 - when it approaches upright, stop pumping and stabilize
 
 This is one of the main reasons the same controller structure scales across link counts without an explicit mode switch.
+
+Pumping energy is not enough on its own from a perfectly still start, because doing nothing is also a local solution. A stored swing-up plan provides the first guess, as described in [solver_design.md](solver_design.md).
 
 ## Why `NONLINEAR_LS`
 

@@ -34,10 +34,12 @@ The repo has two execution layers that share the same generated acados artifacts
 | `template_model.py` | symbolic N-link dynamics and per-link default parameters |
 | `template_mpc.py` | acados solver construction, cache signature, runtime overrides |
 | `template_simulator.py` | 1 kHz plant simulator used by Python-side execution |
+| `swingup_plan.py` | offline swing-up plans used as the first solver guess |
+| `robustness.py` | success-rate benchmark over random starts and mass errors |
 | `scoring.py` | feasibility gating and ranking for sweep rows |
 | `metrics.py` | convergence, timing, and trajectory summary metrics |
 | `defaults_updater.py` | writes selected timing and weight settings into `configs/profiles.json` |
-| `scripts/update_readme.py` | refreshes the winners and coverage tables in maintained docs |
+| `scripts/update_readme.py` | refreshes the robustness, published-run and sweep tables in maintained docs |
 | `cpp_runtime/` | native runtime that reuses generated solver artifacts |
 
 ## Execution Flows
@@ -101,6 +103,7 @@ The compare flow is intentionally state-restoring: it compares tuned settings ag
 | File | Purpose |
 | --- | --- |
 | `configs/profiles.json` | live per-link timing, weight, and solver settings used by `run-N`, `sweep-N`, and `full-N` |
+| `configs/swingup_plans/` | one stored swing-up plan per link count, made by `make plan-N` |
 | `configs/default.toml` | fallback CLI defaults for sweep ranges and related settings; not the main tuned-profile store |
 | `c_generated_code/` | generated acados solver artifacts and per-run runtime configuration |
 
@@ -110,6 +113,8 @@ The main tuning state lives in `configs/profiles.json`. `update` does not edit t
 
 ```text
 data/
+  robustness/
+    <N>_link.json
   <N> Pendulum(s)/
     Results/
       Feasible/
@@ -139,6 +144,10 @@ c_generated_code/
 
 The plant simulator runs at a fixed `1 ms` physics step while the controller can operate at larger control intervals. This keeps the physics resolution consistent while letting the sweep compare real-time pressure across different solver budgets.
 
+### Commands Take Effect One Interval Later
+
+A command computed during one control interval is applied in the next, and the controller predicts the state for that moment. This holds in `simulation.py`, `robustness.py` and the C++ runtime. See [solver design](docs/solver_design.md).
+
 ### Two Runtime Paths
 
 - the Python path is the orchestration and reporting path
@@ -157,6 +166,8 @@ When the unconstrained result is also deadline-safe and scores better, it can be
 
 ## Related Docs
 
+- [Solver design](docs/solver_design.md)
+- [Robustness benchmark](docs/robustness.md)
 - [Launch overview](docs/launch_overview.md)
 - [Full pipeline guide](docs/full_pipeline.md)
 - [Sweep methodology](docs/sweep_methodology.md)

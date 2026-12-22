@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import warnings
-from contextlib import nullcontext
 
 import numpy as np
-import pytest
 
 from constants import PHYSICS_DT_S
 from template_model import evaluate_auxiliaries, get_default_parameters, pack_state

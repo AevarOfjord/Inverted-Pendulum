@@ -1,97 +1,68 @@
 # MPC Solver Design
 
-The controller uses acados to solve a nonlinear MPC problem at every control step. The solver profile changes with link count because the numerical difficulty changes sharply once the chain becomes longer and more strongly coupled.
+The controller uses acados to solve a nonlinear MPC problem every 20 ms. One solver design covers every link count. Only the integrator, the horizon and the weights change with chain length.
 
-## Active Solver Profiles
+## What Happens In One Control Interval
 
-### SQP_RTI for 1 to 3 links
+A solve takes time, and the pendulum keeps moving while it runs. The controller accounts for that:
 
-This is the low-latency profile used for the easiest systems.
+1. Measure the state at the start of interval `k`.
+2. Predict the state at the start of interval `k+1`, using the force that is already being applied during `k`.
+3. Solve the MPC problem from that predicted state.
+4. Apply the result during interval `k+1`.
 
-| Parameter | Value |
-| --- | --- |
-| `nlp_solver_type` | `SQP_RTI` |
-| `nlp_solver_max_iter` | `1` |
-| `globalization` | `FIXED_STEP` |
-| `levenberg_marquardt` | `1e-3` |
-| `qp_solver_iter_max` | `200` |
-| `qp_solver_cond_N` | `10` |
-| `tol_stat = tol_eq = tol_ineq = tol_comp` | `1e-4` |
+The solver therefore has the whole interval to finish. If it finishes late in `Real Time Feasible` mode, the previous force is held for one more interval. The simulation, the robustness benchmark and the C++ runtime all apply commands this way. Set `compensate_solve_time` to `false` to get the older behavior, where a command takes effect the instant the state is measured.
 
-This profile is what makes the 1 to 3 link cases comfortably real-time safe in simulation.
+The time charged to the controller covers the prediction, the solve and any recovery. It does not cover the Python code that shifts the previous solution between solves. The C++ runtime is the better reference for total loop time.
 
-### Full SQP for 4 to 8 links
-
-This is the robustness-first profile used once RTI is no longer reliable enough during swing-up.
-
-Shared settings:
+## Solver Settings
 
 | Parameter | Value |
 | --- | --- |
 | `nlp_solver_type` | `SQP` |
+| `nlp_solver_max_iter` | `3` |
 | `globalization` | `MERIT_BACKTRACKING` |
-| `globalization_line_search_use_sufficient_descent` | `1` |
+| `qp_solver` | `PARTIAL_CONDENSING_HPIPM` |
+| `qp_solver_cond_N` | `10` |
+| `cost_type`, `hessian_approx` | `NONLINEAR_LS`, `GAUSS_NEWTON` |
 | `regularize_method` | `CONVEXIFY` |
 | `levenberg_marquardt` | `1e-2` |
-| `qp_solver_cond_N` | `8` |
-| `reset_full_guess_on_failure` | `True` |
+| `tol_*` | `1e-4` |
 
-Scaled settings:
+| Links | Horizon | Prediction integrator |
+| ---: | ---: | --- |
+| 1 to 4 | 50 steps, 1.0 s | explicit RK4, 10 ms steps |
+| 5 | 60 steps, 1.2 s | explicit RK4, 20 ms steps |
+| 6 to 8 | 75 steps, 1.5 s | implicit Runge-Kutta, 20 ms steps |
 
-| Links | `nlp_solver_max_iter` | `tol_*` | `qp_solver_iter_max` |
-| ---: | ---: | ---: | ---: |
-| 4 | 4 | `1e-4` | 400 |
-| 5 | 6 | `5e-4` | 500 |
-| 6 | 8 | `1e-3` | 600 |
-| 7 | 8 | `1e-3` | 600 |
-| 8 | 8 | `1e-3` | 600 |
+## Why It Is Built This Way
 
-The tolerance value above is shared across:
+**Several SQP iterations with a line search, not one real-time iteration.** A single full step (`SQP_RTI`) is faster, but it often diverged when the swing-up began away from the one start angle the controller had been tuned on. In `Real Time Feasible` mode the iterations stop early if another one would not fit in the interval.
 
-- `tol_stat`
-- `tol_eq`
-- `tol_ineq`
-- `tol_comp`
+**An LQR terminal cost.** The terminal cost is the exact cost-to-go of the linearized problem at the upright position. It tells the solver what happens after the horizon ends, so balancing does not depend on a hand-tuned terminal weight. Its strength is `terminal_lqr_scale`. It is reduced for 5 and 6 links and off for 7 and 8, chosen by trial. See [cost_function.md](cost_function.md).
 
-## Shared OCP Settings
+**Soft state bounds.** Cart position, cart velocity and link rate limits are penalized rather than hard, so a small violation does not make the problem infeasible. The cart bound sits `cart_position_margin` (5 cm) inside the real track end.
 
-Both solver families use:
+**Explicit integration up to 5 links.** RK4 is about three times cheaper than the implicit scheme on the 5-link model. With 6 or more links the angular rates are too high for RK4 at an affordable step.
 
-| Parameter | Value |
-| --- | --- |
-| `qp_solver` | `PARTIAL_CONDENSING_HPIPM` |
-| `cost_type` | `NONLINEAR_LS` |
-| `hessian_approx` | `GAUSS_NEWTON` |
-| `regularize_method` | `CONVEXIFY` |
-| `integrator_type` | `IRK` |
+**A stored swing-up plan as the first guess.** From rest, the solver has a poor local solution, which is to do nothing. `configs/swingup_plans/` holds one plan per link count, computed offline from many starting guesses. It is only a first guess: the controller re-optimizes it from the measured state at every step. Regenerate a plan with `make plan-N` after changing the model or weights.
 
-## Why The Split Starts At 4 Links
+**Recovery from failed solves.** When a solve fails, the solver memory is cleared, the previous plan is simulated from the current state to get a consistent guess, and the problem is solved again. If that fails too, the next force of the previous plan is applied.
 
-The main issue is not just state dimension. It is the combination of:
+## Limits
 
-- denser nonlinear coupling across the links
-- harder swing-up transients
-- more fragile warm-start behavior
-- more frequent HPIPM failure modes under a single RTI step
-
-For 1 to 3 links, one RTI step is often enough. For 4 and above, the solver needs line search, more iterations, and stronger regularization to remain usable.
-
-## Launch Interpretation
-
-- `1..3` links are the cleanest demonstration of low-latency real-time-safe simulation.
-- `4..5` links are where the full-SQP profile can still produce feasible winners, but the solver budget becomes a meaningful constraint.
-- `6..8` links should be described as research-grade or quality-only unless a specific enforced-deadline result proves otherwise.
-
-For the live winner tables and timing numbers, see [docs/sweep_results.md](sweep_results.md) instead of freezing exact values here.
+- **5 links** need the solver to keep up with a fast, sensitive system. Recovery solves can take longer than 20 ms, and success drops when link masses are wrong. The README table has the measured rates.
+- **6 and 7 links** take far longer than 20 ms to solve on the test machine, so their results ignore the deadline.
+- **Unknown masses get much harder with chain length.** Linear analysis of the upright position shows that a fixed LQR gain, computed for the nominal masses, still stabilizes 4 links in every sampled case with errors of up to 5%. With 6 links it does so in only 2 to 15 of 40 cases, and with 8 links it mostly fails at 1%. This is a property of that kind of feedback, not of solver speed. Estimating the masses online would be the natural next step.
+- **The state is assumed to be measured exactly.** There is no sensor noise or state estimator.
 
 ## Cache Behavior
 
-The compiled solver cache signature is defined in `template_mpc.py` by `_solver_signature()`.
-
-If you change solver options that affect the generated acados export, the cache signature must change as well so stale compiled artifacts are invalidated cleanly.
+The compiled solver cache signature is defined in `template_mpc.py` by `_solver_signature()`. If you change solver options that affect the generated acados export, the signature must change as well so stale compiled artifacts are rebuilt.
 
 ## Related Docs
 
-- [Current sweep results](sweep_results.md)
+- [Robustness benchmark](robustness.md)
+- [MPC cost function](cost_function.md)
 - [Sweep methodology](sweep_methodology.md)
 - [Hardware deployment notes](hardware_deployment.md)

@@ -112,7 +112,6 @@ def compute_final_behavior_metrics(
     params: SimulationParams | Mapping[str, Any],
 ) -> Dict[str, float]:
     """Compute final-second behavior metrics for comparisons across runs."""
-    from template_model import unpack_state  # local import avoids circular dep
 
     n_links = int(_param_value(params, "n_links"))
     samples_in_final_second = max(1, int(round(1.0 / float(_param_value(params, "t_step")))))

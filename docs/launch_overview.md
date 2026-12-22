@@ -4,6 +4,7 @@ This project explores nonlinear MPC swing-up and balance for `1..8` linked inver
 
 ## Key Achievements
 
+- solve time is charged in simulation, and the controller compensates for it
 - one controller stack scales across `1..8` link counts without changing the core modeling or optimization architecture
 - the repo cleanly separates **Real Time Feasible** results from **Non Real Time Feasible** results instead of hiding the real-time tradeoff
 - timing selection is automated through control-interval and horizon sweeps with serial revalidation of the best candidates
@@ -70,11 +71,13 @@ It does **not** by itself make the project hardware-validated. It just gives the
 
 ## Current Limits
 
-- `1..3` links are the strongest real-time-safe-in-simulation results today
-- `4..5` links are promising but should still be described carefully
-- `6..7` links are valuable quality-only studies, not real-time deployment claims
-- `8` links remain a research upper bound under the current solver budget
-- the repo is still simulation-first; there is no closed-loop hardware validation yet
+- `1..4` links are reliable in simulation in real time, from random starts and with moderately wrong masses
+- `5` links run in real time but are less reliable when the masses are wrong
+- `6..7` links balance only when solve time is ignored
+- `8` links are not solved
+- the state is assumed to be measured exactly, and there is no hardware validation yet
+
+The [robustness benchmark](robustness.md) has the measured success rates.
 
 ## How To Run It
 
@@ -84,6 +87,7 @@ source .venv/bin/activate
 make build-native
 
 make run-3
+make robust-3
 make sweep-3
 make full-3
 make compare-3
@@ -97,4 +101,4 @@ For the maintained command list, run `make help`.
 - explicit real-time-versus-quality separation instead of sweeping that tradeoff under the rug
 - acados + CasADi + native runtime as the core technical stack
 - automated sweep, CMA-ES, and showdown pipeline instead of one-off manual tuning
-- credible, bounded claims: strong lower-link real-time-safe simulation results, higher-link quality-only results, and clear current limits
+- measured success rates over random starts and wrong masses, not only one tuned run, with clear current limits

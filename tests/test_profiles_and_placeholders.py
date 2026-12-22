@@ -2,12 +2,11 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 from PIL import Image
 
-import template_mpc
 import template_model
+import template_mpc
 from visualization.sweep_plots import save_placeholder_artifact
 
 
@@ -43,18 +42,14 @@ def test_placeholder_artifact_respects_gif_suffix(tmp_path):
         assert image.format == "GIF"
 
 
-def test_solver_max_iter_split_by_link_count():
-    for n_links in range(1, 4):
-        profile = template_mpc._solver_profile(n_links)
-        assert profile["nlp_solver_max_iter"] == 1
-
-    for n_links in range(4, 6):
-        profile = template_mpc._solver_profile(n_links)
-        assert profile["nlp_solver_max_iter"] == 2
-
-    for n_links in range(6, 8):
-        profile = template_mpc._solver_profile(n_links)
+def test_every_link_count_uses_line_search_sqp():
+    for n_links in range(1, 9):
+        profile = template_mpc._solver_profile(n_links, apply_overrides=False)
+        assert profile["nlp_solver_type"] == "SQP"
         assert profile["nlp_solver_max_iter"] == 3
+        assert profile["globalization"] == "MERIT_BACKTRACKING"
 
-    profile = template_mpc._solver_profile(8)
-    assert profile["nlp_solver_max_iter"] == 4
+
+def test_explicit_integrator_is_used_up_to_five_links():
+    integrators = [template_mpc._solver_profile(n, apply_overrides=False)["integrator_type"] for n in range(1, 9)]
+    assert integrators == ["ERK"] * 5 + ["IRK"] * 3
