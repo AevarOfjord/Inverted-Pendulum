@@ -540,6 +540,7 @@ help:
 	@printf "  robust-N  (robust-1 .. robust-8)\n"
 	@printf "                             Success rate over random starts and mass errors\n"
 	@printf "                             ROBUST_TRIALS=50 ROBUST_WORKERS=2\n"
+	@printf "  robust-noise-N             Success rate over sensor noise levels\n"
 	@printf "  plan-N                     Recompute the stored swing-up plan\n"
 	@printf "\n"
 	@printf "Restore:\n"
