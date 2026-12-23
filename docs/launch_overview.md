@@ -72,10 +72,11 @@ It does **not** by itself make the project hardware-validated. It just gives the
 ## Current Limits
 
 - `1..4` links are reliable in simulation in real time, from random starts and with moderately wrong masses
-- `5` links run in real time but mostly fail when the masses are off by up to 5%
-- `6..7` links balance only when solve time is ignored and the masses are exact
+- `5` links run in real time and are reliable with masses off by up to 5%
+- `6..7` links balance only when solve time is ignored, less often when the masses are off
 - `8` links are not solved
-- the state is assumed to be measured exactly, and there is no hardware validation yet
+- control from noisy position readings works for 1 to 5 links, but 5 links need sensors of about 16 bits or better
+- there is no hardware validation yet
 
 The [robustness benchmark](robustness.md) has the measured success rates.
 

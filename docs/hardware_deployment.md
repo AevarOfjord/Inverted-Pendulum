@@ -92,7 +92,8 @@ For higher-link deployment claims, the current bottlenecks are:
 
 - worst-case SQP latency spikes during transients
 - tighter solver/runtime margins as link count increases
-- the assumption that the state is measured exactly: very small sensor noise already makes 5 links fail
+- sensor precision: 5 links need position readings with noise of about 3e-5 rad or less, and sensor bias has not been tested
+- state estimation from sensor readings runs only in the Python benchmark, not yet in the C++ runtime
 - mass estimation runs only in the Python controller, not yet in the C++ runtime
 - the lack of physical hardware validation
 
