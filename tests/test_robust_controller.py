@@ -8,8 +8,10 @@ import numpy as np
 import pytest
 
 import simulation
+from balance_feedback import MAX_ANGLE_RAD, BalanceFeedback
 from mass_estimator import MAX_SCALE, MIN_SCALE, LinkMassEstimator
 from robustness import TrialResult, sample_scenario, summarize, wilson_interval
+from state_estimator import StateEstimator
 from swingup_plan import is_hanging_start, load_initial_guess, plan_path, resample_plan
 from template_model import (
     _upright_lqr_square_root,
@@ -228,6 +230,17 @@ def test_summarize_counts_each_mass_error():
     assert second["success_rate"] == 1.0
 
 
+def test_summarize_separates_sensor_noise_levels():
+    base = dict(mass_error=0.05, balance_time_s=1.0, max_cart_m=0.5, solves=10, late_solves=0, recovered_solves=0,
+                solve_ms_p50=1.0, solve_ms_p99=2.0, solve_ms_max=3.0)
+    results = [
+        TrialResult(seed=0, success=False, outcome="upright_outside_band", sensor_noise=1.0e-3, **base),
+        TrialResult(seed=0, success=True, outcome="balanced", sensor_noise=1.0e-5, **base),
+        TrialResult(seed=0, success=True, outcome="balanced", **base),
+    ]
+    assert [(row["sensor_noise"], row["successes"]) for row in summarize(results)] == [(None, 1), (1.0e-5, 1), (1.0e-3, 0)]
+
+
 # --- Closed loop with the real solver ---------------------------------------
 
 
@@ -244,6 +257,12 @@ def test_random_start_with_wrong_masses_is_balanced(tmp_path, monkeypatch):
     mpc, params = robustness._build_controller(1, enforce_deadline=False)
     result = robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False)
     assert result.success, result.outcome
+
+    mpc, params = robustness._build_controller(1, enforce_deadline=False, sensor_noise=1.0e-3)
+    result = robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False, sensor_noise=1.0e-3)
+    assert result.success, result.outcome
+    with pytest.raises(ValueError):
+        robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False)
 
 
 # --- Link mass estimation ---------------------------------------------------
@@ -327,6 +346,97 @@ def test_estimator_keeps_its_estimate_within_limits_and_survives_bad_measurement
     estimator.observe(hanging(2, 0.2), 0.0)
     estimator.observe(hanging(2, 0.2) + 50.0, 0.0)
     assert np.all((estimator.scale >= MIN_SCALE) & (estimator.scale <= MAX_SCALE))
+
+
+# --- Sensor noise -----------------------------------------------------------
+
+
+@pytest.mark.parametrize("n_links", [1, 3, 5])
+def test_state_and_masses_are_found_from_noisy_positions(n_links):
+    params = get_default_parameters(n_links)
+    noise = 1.0e-4
+    estimator = StateEstimator(params, Rk4Model(params), noise)
+    state, plant_params = sample_scenario(params, 1, 0.05)
+    plant = Rk4Model(plant_params)
+    rng = np.random.default_rng(0)
+    n_positions = 1 + n_links
+    estimator.reset(state[:n_positions] + noise * rng.standard_normal(n_positions))
+    for force in load_initial_guess(params)[1][:30]:
+        # The force changes within an interval when a correction arrives.
+        forces = np.r_[np.full(2, force), np.full(estimator.ticks - 2, 0.9 * force)]
+        states = plant.tick_states(state, forces, params.t_step)
+        state = states[-1]
+        positions = states[:, :n_positions]
+        estimator.update(positions + noise * rng.standard_normal(positions.shape), forces)
+    truth = np.asarray(plant_params.link_masses) / np.asarray(params.link_masses)
+    np.testing.assert_allclose(estimator.scale, truth, atol=2.0e-3)
+    # Better than one reading, and far better than differencing two (0.1 rad/s).
+    assert np.max(np.abs(estimator.state - state)[:n_positions]) < noise
+    assert np.max(np.abs(estimator.state - state)[n_positions:]) < 0.01
+
+
+def test_state_estimator_reports_unusable_readings():
+    params = get_default_parameters(2)
+    estimator = StateEstimator(params, Rk4Model(params), 1.0e-4)
+    with pytest.raises(FloatingPointError):
+        estimator.update(np.full((estimator.ticks, 3), np.nan), 0.0)
+
+
+@pytest.mark.parametrize("missing", ["compensate_solve_time", "estimate_link_masses"])
+def test_control_from_readings_needs_the_settings_it_builds_on(missing):
+    params = get_default_parameters(1).with_overrides(**{missing: False})
+    with pytest.raises(ValueError):
+        simulation.attach_controller_models(FakeSolver([]), params, reading_std=1.0e-4)
+
+
+def test_tick_states_end_where_advance_does():
+    model = Rk4Model(get_default_parameters(2))
+    states = model.tick_states(hanging(2, 0.3), 12.0, 0.02)
+    assert states.shape == (20, 6)
+    np.testing.assert_allclose(states[-1], model.advance(hanging(2, 0.3), 12.0, 0.02), rtol=1.0e-12)
+
+
+@pytest.mark.parametrize("n_links", [1, 5])
+def test_balance_feedback_stabilizes_the_upright_chain(n_links):
+    params = get_default_parameters(n_links)
+    feedback = BalanceFeedback(params)
+    masses = np.linspace(0.96, 1.04, n_links)
+    model = Rk4Model(params)
+    model.mass_scale = masses
+    upright = np.zeros(params.state_size)
+    state = pack_state(0.0, 1.0e-3 * np.ones(n_links), 0.0, np.zeros(n_links)).reshape(-1)
+    for _ in range(300):
+        state = model.advance(state, feedback.correct(0.0, upright, state, masses), params.t_step)
+    assert np.max(np.abs(state[1 : 1 + n_links])) < 1.0e-4
+
+
+def test_balance_feedback_leaves_the_force_alone_away_from_upright():
+    params = get_default_parameters(2)
+    feedback = BalanceFeedback(params)
+    tilted = pack_state(0.0, 1.1 * MAX_ANGLE_RAD * np.ones(2), 0.0, np.zeros(2)).reshape(-1)
+    assert feedback.correct(7.0, np.zeros(6), tilted, np.ones(2)) == 7.0
+    assert feedback.correct(7.0, None, np.zeros(6), np.ones(2)) == 7.0
+    # A full turn is upright too, and the force limit always holds.
+    turned = pack_state(1.0, 2.0 * np.pi + 0.2 * np.ones(2), 0.0, np.zeros(2)).reshape(-1)
+    planned = pack_state(0.0, 2.0 * np.pi * np.ones(2), 0.0, np.zeros(2)).reshape(-1)
+    assert abs(feedback.correct(0.0, planned, turned, np.ones(2))) <= params.force_limit
+
+
+def test_control_from_readings_applies_the_old_force_until_the_estimate_is_ready():
+    params = get_default_parameters(1)
+    solver = FakeSolver([0], solution=np.array([3.0, 2.0, 1.0, 0.0]))
+    solver.set_mass_scale = lambda scale: None
+    simulation.attach_controller_models(solver, params, reading_std=1.0e-4)
+    solver.state_estimator.reset(np.zeros(2))
+    solver.command_state = np.array([0.0, 0.05, 0.0, 0.0])
+    readings = np.zeros((solver.state_estimator.ticks, 2))
+    forces, command, solve_time, _ = simulation.control_from_readings(solver, readings, 0.0, 5.0, params)
+    assert forces[0] == 5.0 and forces[-1] != 5.0
+    assert command[0, 0] == pytest.approx(3.0)
+    np.testing.assert_allclose(
+        solver.initial_state, solver.recovery_model.tick_states(solver.state_estimator.state, forces, params.t_step)[-1],
+    )
+    assert solve_time > 0.0
 
 
 # --- Late solves ------------------------------------------------------------
