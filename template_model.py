@@ -128,6 +128,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "t_step": 0.02,
             "max_swingup_time_s": 7.0,
             "compensate_solve_time": True,
+            "estimate_link_masses": True,
             "soft_state_bounds": True,
             "cart_position_margin": 0.05,
             "terminal_lqr_scale": 1.0,
@@ -158,6 +159,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "t_step": 0.02,
             "max_swingup_time_s": 7.0,
             "compensate_solve_time": True,
+            "estimate_link_masses": True,
             "soft_state_bounds": True,
             "cart_position_margin": 0.05,
             "terminal_lqr_scale": 1.0,
@@ -188,6 +190,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "t_step": 0.02,
             "max_swingup_time_s": 7.0,
             "compensate_solve_time": True,
+            "estimate_link_masses": True,
             "soft_state_bounds": True,
             "cart_position_margin": 0.05,
             "terminal_lqr_scale": 1.0,
@@ -218,6 +221,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "t_step": 0.02,
             "max_swingup_time_s": 7.0,
             "compensate_solve_time": True,
+            "estimate_link_masses": True,
             "soft_state_bounds": True,
             "cart_position_margin": 0.05,
             "terminal_lqr_scale": 1.0,
@@ -248,6 +252,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "t_step": 0.02,
             "max_swingup_time_s": 7.0,
             "compensate_solve_time": True,
+            "estimate_link_masses": True,
             "soft_state_bounds": True,
             "cart_position_margin": 0.05,
             "terminal_lqr_scale": 0.5,
@@ -278,6 +283,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "t_step": 0.02,
             "max_swingup_time_s": 7.0,
             "compensate_solve_time": True,
+            "estimate_link_masses": True,
             "soft_state_bounds": True,
             "cart_position_margin": 0.05,
             "terminal_lqr_scale": 0.01,
@@ -311,6 +317,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "t_step": 0.02,
             "max_swingup_time_s": 7.0,
             "compensate_solve_time": True,
+            "estimate_link_masses": True,
             "soft_state_bounds": True,
             "cart_position_margin": 0.05,
             "terminal_lqr_scale": 0.0,
@@ -344,6 +351,7 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "t_step": 0.02,
             "max_swingup_time_s": 7.0,
             "compensate_solve_time": True,
+            "estimate_link_masses": True,
             "soft_state_bounds": True,
             "cart_position_margin": 0.05,
             "terminal_lqr_scale": 0.0,
@@ -476,6 +484,7 @@ def _finalize_parameters(user_params: Dict[str, Any]) -> SimulationParams:
         soft_state_bounds=bool(raw.get("soft_state_bounds", False)),
         cart_position_margin=float(raw.get("cart_position_margin", 0.0)),
         compensate_solve_time=bool(raw.get("compensate_solve_time", False)),
+        estimate_link_masses=bool(raw.get("estimate_link_masses", False)),
         force_limit=float(raw["force_limit"]),
         angular_velocity_limit=float(raw["angular_velocity_limit"]),
         mass_matrix_regularization=float(raw["mass_matrix_regularization"]),
@@ -656,6 +665,7 @@ def _build_recursive_multibody_terms(
     dpos: ca.SX,
     dtheta: ca.SX,
     params: SimulationParams,
+    mass_scale: ca.SX,
 ) -> Dict[str, Any]:
     """Assemble dynamics terms from link Jacobians instead of differentiating the Lagrangian.
 
@@ -669,6 +679,8 @@ def _build_recursive_multibody_terms(
     - the velocity-dependent bias is ``sum_i m_i J_i(q)^T * (Jdot_i(q, dq) dq)``
     - gravity remains ``gradient(V, q)``, which is cheap compared with the old
       full Lagrangian differentiation.
+
+    ``mass_scale`` multiplies each link's nominal mass and inertia.
     """
     n_links = params.n_links
     nq = n_links + 1
@@ -686,10 +698,10 @@ def _build_recursive_multibody_terms(
 
     current_joint = ca.vertcat(pos, 0.0)
     for idx in range(n_links):
-        link_mass = float(params.link_masses[idx])
+        link_mass = float(params.link_masses[idx]) * mass_scale[idx]
         link_length = float(params.link_lengths[idx])
         com_offset = float(params.com_positions[idx])
-        link_inertia = float(params.link_inertias[idx])
+        link_inertia = float(params.link_inertias[idx]) * mass_scale[idx]
 
         direction = ca.vertcat(sin_theta[idx], cos_theta[idx])
         com_position = current_joint + com_offset * direction
@@ -721,7 +733,7 @@ def _build_recursive_multibody_terms(
         linear_velocity = jacobian_linear @ dq
         kinetic_energy += 0.5 * link_mass * ca.dot(linear_velocity, linear_velocity)
         kinetic_energy += 0.5 * link_inertia * dtheta[idx] ** 2
-        potential_energy += float(params.link_masses[idx] * params.g) * com_position[1]
+        potential_energy += link_mass * params.g * com_position[1]
 
         mass_matrix += link_mass * (jacobian_linear.T @ jacobian_linear)
         mass_matrix[1 + idx, 1 + idx] += link_inertia
@@ -741,27 +753,27 @@ def _build_recursive_multibody_terms(
 def compute_upright_lqr_cost(
     params: SimulationParams,
     f_expl: ca.Function,
+    mass_scales: Optional[np.ndarray] = None,
 ) -> np.ndarray:
-    """Return the infinite-horizon LQR cost-to-go matrix for the upright equilibrium.
+    """Return the infinite-horizon LQR cost-to-go matrices for the upright equilibrium.
 
     The linearized plant is discretized at the control interval with a zero-order
     hold, and the stage weights are the ones the MPC itself uses, so the matrix is
     the exact tail cost of the (locally linear, unconstrained) MPC problem.
+
+    ``f_expl`` maps (x, u, mass scale) to the state derivative.  One matrix is
+    returned per row of ``mass_scales``, or a single matrix for the nominal masses.
     """
     from scipy.linalg import expm, solve_discrete_are
 
     nx = get_state_size(params.n_links)
     x = ca.SX.sym("x", nx)
     u = ca.SX.sym("u", 1)
-    dynamics = f_expl(x, u)
-    jacobians = ca.Function("upright_jac", [x, u], [ca.jacobian(dynamics, x), ca.jacobian(dynamics, u)])
-    a_matrix, b_matrix = (np.asarray(value, dtype=float) for value in jacobians(np.zeros(nx), 0.0))
+    scale = ca.SX.sym("scale", params.n_links)
+    dynamics = f_expl(x, u, scale)
+    jacobians = ca.Function("upright_jac", [x, u, scale], [ca.jacobian(dynamics, x), ca.jacobian(dynamics, u)])
 
     dt = float(params.t_step)
-    augmented = np.block([[a_matrix, b_matrix], [np.zeros((1, nx + 1))]])
-    discrete = expm(augmented * dt)
-    a_d, b_d = discrete[:nx, :nx], discrete[:nx, nx:]
-
     # sin^2(theta / 2) ~ theta^2 / 4, so the upright residual contributes w / 2.
     n_links = params.n_links
     stage_weights = np.concatenate((
@@ -770,14 +782,47 @@ def compute_upright_lqr_cost(
         [params.w_cart_velocity_stage],
         np.full(n_links, params.w_angular_velocity_stage),
     ))
-    cost_to_go = solve_discrete_are(
-        a_d, b_d, np.diag(stage_weights) * dt, np.eye(1) * params.input_regularization * dt,
-    )
-    return np.asarray(0.5 * (cost_to_go + cost_to_go.T), dtype=float)
+
+    def cost_to_go(masses: np.ndarray) -> np.ndarray:
+        a_matrix, b_matrix = (np.asarray(value, dtype=float) for value in jacobians(np.zeros(nx), 0.0, masses))
+        augmented = np.block([[a_matrix, b_matrix], [np.zeros((1, nx + 1))]])
+        discrete = expm(augmented * dt)
+        solution = solve_discrete_are(
+            discrete[:nx, :nx], discrete[:nx, nx:],
+            np.diag(stage_weights) * dt, np.eye(1) * params.input_regularization * dt,
+        )
+        return np.asarray(0.5 * (solution + solution.T), dtype=float)
+
+    if mass_scales is None:
+        return cost_to_go(np.ones(n_links))
+    return np.asarray([cost_to_go(row) for row in np.atleast_2d(mass_scales)])
+
+
+def _upright_lqr_square_root(params: SimulationParams, f_expl: ca.Function, mass_scale: ca.SX) -> ca.SX:
+    """Return R(mass_scale) with R'R close to the LQR cost-to-go for those masses.
+
+    The cost-to-go of a long chain changes many times over within a few percent of
+    mass error, so it has to follow the mass estimate.  Solving the Riccati equation
+    online is avoided by expanding its Cholesky factor to first order.
+    """
+    n_links = params.n_links
+    step = 1.0e-3
+    offsets = step * np.vstack((np.zeros((1, n_links)), np.eye(n_links), -np.eye(n_links)))
+    factors = np.linalg.cholesky(compute_upright_lqr_cost(params, f_expl, 1.0 + offsets)).transpose(0, 2, 1)
+    square_root = ca.SX(ca.DM(factors[0]))
+    for idx in range(n_links):
+        slope = (factors[1 + idx] - factors[1 + n_links + idx]) / (2.0 * step)
+        square_root += (mass_scale[idx] - 1.0) * ca.DM(slope)
+    return square_root
 
 
 def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
-    """Build the shared CasADi symbolic dynamics and cost expressions."""
+    """Build the shared CasADi symbolic dynamics and cost expressions.
+
+    With ``estimate_link_masses`` the returned ``p`` holds one mass scale per link,
+    which the dynamics and costs follow.  Otherwise the masses are fixed at their
+    nominal values and ``p`` is empty.
+    """
     requested_n_links = int(_param_value(params, "n_links", 3)) if params is not None else 3
     combined_params: Dict[str, Any] = get_default_parameters(requested_n_links).to_dict()
     if params is not None:
@@ -794,7 +839,9 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
     xdot = ca.SX.sym("xdot", get_state_size(n_links), 1)
     force = ca.SX.sym("force", 1, 1)
     u = ca.vertcat(force)
-    dynamics = _build_recursive_multibody_terms(pos, theta, dpos, dtheta, params)
+    scale_symbol = ca.SX.sym("mass_scale", n_links)
+    mass_scale = scale_symbol if params.estimate_link_masses else ca.SX.ones(n_links)
+    dynamics = _build_recursive_multibody_terms(pos, theta, dpos, dtheta, params, mass_scale)
     kinetic_energy = dynamics["kinetic_energy"]
     potential_energy = dynamics["potential_energy"]
     mass_matrix = dynamics["mass_matrix"]
@@ -810,10 +857,12 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
     # against physical near-singular configurations.  If true singularity
     # protection is needed, increase to >= 1e-6.
     regularized_mass = mass_matrix + params.mass_matrix_regularization * ca.SX.eye(n_links + 1)
-    ddq = ca.solve(regularized_mass, generalized_forces - bias_forces)
+    net_forces = generalized_forces - bias_forces
+    ddq = ca.solve(regularized_mass, net_forces)
 
     total_energy = kinetic_energy + potential_energy
-    energy_error = total_energy - params.upright_potential_energy
+    upright_potential_energy = ca.substitute(potential_energy, theta, ca.SX.zeros(n_links))
+    energy_error = total_energy - upright_potential_energy
     upright_angle_cost = ca.sum1(1.0 - ca.cos(theta))
     angular_velocity_cost = ca.dot(dtheta, dtheta)
     cart_position_cost = pos ** 2
@@ -880,27 +929,28 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
     f_impl = xdot - f_expl
 
     if params.terminal_lqr_scale > 0.0:
-        cost_to_go = compute_upright_lqr_cost(params, ca.Function("f_expl", [x, u], [f_expl]))
-        # Eigen square root: robust to the extreme conditioning of long chains.
-        eigenvalues, eigenvectors = np.linalg.eigh(cost_to_go)
-        square_root = np.sqrt(np.maximum(eigenvalues, 0.0))[:, None] * eigenvectors.T
+        dynamics_function = ca.Function("f_expl", [x, u, scale_symbol], [f_expl])
+        square_root = _upright_lqr_square_root(params, dynamics_function, mass_scale)
         # sin(theta) keeps the sign of the error correct for links that settle at
         # any multiple of 2*pi, which sin(theta / 2) does not.
         upright_error = ca.vertcat(pos, ca.sin(theta), dpos, dtheta)
         terminal_residual = ca.vertcat(
             terminal_residual,
-            np.sqrt(params.terminal_lqr_scale) * ca.DM(square_root) @ upright_error,
+            np.sqrt(params.terminal_lqr_scale) * square_root @ upright_error,
         )
 
     return {
         "params": params,
         "x": x,
         "u": u,
+        "p": scale_symbol if params.estimate_link_masses else ca.SX.zeros(0),
         "xdot": xdot,
         "f_expl": f_expl,
         "f_impl": f_impl,
         "mass_matrix": mass_matrix,
         "bias_forces": bias_forces,
+        "regularized_mass": regularized_mass,
+        "net_forces": net_forces,
         "stage_residual": stage_residual,
         "terminal_residual": terminal_residual,
         "stage_cost": stage_cost,
@@ -914,6 +964,44 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
         "potential_energy": potential_energy,
         "total_energy": total_energy,
     }
+
+
+def build_dynamics_function(symbolic: Mapping[str, Any]) -> ca.Function:
+    """Return (x, u, p) -> state derivative with a hand-derived Jacobian.
+
+    CasADi would differentiate through the elimination that solves M(q) a = r, once
+    per sensitivity direction.  Differentiating the equation itself instead gives
+    M da = dr - dM a, which reuses one factorization for every direction.  For 5
+    links this needs about a sixth of the operations, and the solver spends much of
+    its time here.
+    """
+    x, u, p = symbolic["x"], symbolic["u"], symbolic["p"]
+    mass, forces = symbolic["regularized_mass"], symbolic["net_forces"]
+    n_coordinates = mass.shape[0]
+    diagonal, upper, permutation = ca.ldl(mass)
+    acceleration = ca.ldl_solve(forces, diagonal, upper, permutation)
+    held = ca.SX.sym("acceleration", n_coordinates)
+    velocity = x[n_coordinates:]
+
+    def derivative_blocks(variable: ca.SX) -> ca.SX:
+        forcing = ca.substitute(ca.jacobian(forces - mass @ held, variable), held, acceleration)
+        return ca.vertcat(
+            ca.jacobian(velocity, variable), ca.ldl_solve(ca.densify(forcing), diagonal, upper, permutation),
+        )
+
+    nx, np_ = x.numel(), p.numel()
+    unused_output = ca.SX.sym("out_xdot", nx)
+    # acados never differentiates by the parameters, so that block is left empty.
+    jacobian = ca.Function(
+        "jac_dynamics", [x, u, p, unused_output],
+        [derivative_blocks(x), derivative_blocks(u), ca.SX(nx, np_)],
+        ["x", "u", "p", "out_xdot"], ["jac_xdot_x", "jac_xdot_u", "jac_xdot_p"], {"cse": True},
+    )
+    return ca.Function(
+        "dynamics", [x, u, p], [ca.vertcat(velocity, acceleration)], ["x", "u", "p"], ["xdot"],
+        {"custom_jacobian": jacobian, "jac_penalty": 0, "enable_forward": False, "enable_reverse": False,
+         "never_inline": True, "cse": True},
+    )
 
 
 _SYMBOLIC_MODEL_CACHE: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
@@ -948,6 +1036,7 @@ def _symbolic_model_cache_key(params: SimulationParams) -> Tuple[Any, ...]:
         float(params.mass_matrix_regularization),
         float(params.upright_potential_energy),
         float(params.energy_scale),
+        bool(params.estimate_link_masses),
     )
 
 
@@ -964,13 +1053,20 @@ def template_model(params: Optional[Mapping[str, Any]] = None) -> AcadosModel:
 
     model = AcadosModel()
     model.name = f"cart_pendulum_{symbolic['params'].n_links}link"
-    model.x = symbolic["x"]
-    model.xdot = symbolic["xdot"]
-    model.u = symbolic["u"]
-    model.f_expl_expr = symbolic["f_expl"]
-    model.f_impl_expr = symbolic["f_impl"]
-    model.cost_y_expr = symbolic["stage_residual"]
-    model.cost_y_expr_e = symbolic["terminal_residual"]
+    # Matrix symbols keep the dynamics as one function call, so that its own Jacobian
+    # is used when acados generates the sensitivity code.
+    x, u, xdot = (ca.MX.sym(name, symbolic[name].numel()) for name in ("x", "u", "xdot"))
+    p = ca.MX.sym("p", symbolic["p"].numel())
+    f_expl = build_dynamics_function(symbolic)(x, u, p)
+    stage_residual = ca.Function("stage_residual", [symbolic[k] for k in ("x", "u", "p")], [symbolic["stage_residual"]])
+    terminal_residual = ca.Function("terminal_residual", [symbolic["x"], symbolic["p"]], [symbolic["terminal_residual"]])
+    model.x, model.u, model.xdot = x, u, xdot
+    if p.numel() > 0:
+        model.p = p
+    model.f_expl_expr = f_expl
+    model.f_impl_expr = xdot - f_expl
+    model.cost_y_expr = stage_residual(x, u, p)
+    model.cost_y_expr_e = terminal_residual(x, p)
     # Note: model.cost_expr_ext_cost / cost_expr_ext_cost_e are intentionally
     # NOT set — no profile uses EXTERNAL cost and the branch has been removed
     # from template_mpc.py.  The scalar stage_cost / terminal_cost in the

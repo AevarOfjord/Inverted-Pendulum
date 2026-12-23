@@ -62,7 +62,7 @@ def test_manual_multibody_matches_lagrangian_reference(n_links):
     symbolic = build_symbolic_model(params)
     candidate = ca.Function(
         f"candidate_terms_{n_links}",
-        [symbolic["x"], symbolic["u"]],
+        [symbolic["x"], symbolic["u"], symbolic["p"]],
         [symbolic["f_expl"], symbolic["mass_matrix"], symbolic["bias_forces"], symbolic["total_energy"]],
     )
     reference = _reference_lagrangian_terms(params)
@@ -76,7 +76,7 @@ def test_manual_multibody_matches_lagrangian_reference(n_links):
         state[2 + n_links :, 0] *= 0.5
         control = np.array([[rng.normal(scale=0.5 * params.force_limit)]], dtype=float)
 
-        candidate_values = candidate(state, control)
+        candidate_values = candidate(state, control, np.ones(n_links))
         reference_values = reference(state, control)
 
         for lhs, rhs in zip(candidate_values, reference_values):

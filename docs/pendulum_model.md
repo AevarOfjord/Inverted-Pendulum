@@ -55,7 +55,8 @@ Per-link overrides in [`template_model.py`](../template_model.py) then define ti
 ## Numerical Treatment
 
 - the model is built symbolically in CasADi
-- acados integrates it with `IRK`
+- acados integrates it with explicit RK4 up to 5 links and with `IRK` above that
+- one mass scale per link is a runtime parameter, so the controller can follow its mass estimate
 - a small diagonal regularization is added before mass-matrix inversion to avoid pathological singular configurations
 
 ## Why This Matters For Launch
