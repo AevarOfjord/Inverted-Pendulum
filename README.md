@@ -11,21 +11,41 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 - one symbolic cart-pendulum stack reused across `1..8` link counts
 - dual-mode evaluation: `Real Time Feasible` versus `Non Real Time Feasible`
 - timing sweeps over control interval and horizon, followed by serial revalidation
+- commands computed one interval ahead, so the solver has the whole interval to finish
+- a robustness benchmark over random starts and unknown mass errors
 - CMA-ES tuning of stage and terminal weights at the selected timing pair
 - a native C++ runtime for timing-sensitive execution on the same generated acados assets
 - canonical per-link outputs under `data/<N> Pendulum(s)/Results/` plus cross-system artifacts in `data/`
 
 ## Current Status
 
-- **1 to 3 links**: strongest real-time-safe-in-simulation results and the best starting point for new runs.
-- **4 to 5 links**: real-time-feasible winners exist, but solver margins are tighter and claims should stay conservative.
-- **6 to 7 links**: published result folders exist, but the public winners are quality-only rather than deadline-safe.
-- **8 links**: published result folders exist, but there is no converged public winner; treat it as a research upper bound, not a solved controller.
-- **Hardware validation**: not claimed here. Real-time safe in simulation is not the same as real-time deployable.
+- **1 to 4 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
+- **5 links**: runs in real time and usually works when the masses are known well. With masses off by up to 5% it fails most of the time.
+- **6 to 7 links**: balance in simulation only when the masses are known exactly and solve time is ignored. Each solve takes 100 to 200 ms, far longer than the 20 ms interval.
+- **8 links**: not solved.
+- **Hardware**: not tested. The simulation assumes perfect state measurements.
+
+## How Often It Works
+
+Each entry counts successful swing-ups from random starts up to 0.2 rad (11 degrees) per link away from hanging. A success must balance for 3 unbroken seconds and stay on the track. The controller is charged for its solve time and is not told that the masses are wrong. The starts were not used for tuning.
+
+<!-- ROBUSTNESS_TABLE_START -->
+| Links | exact masses | masses off by up to 2% | masses off by up to 5% | Median solve [ms] | Late solves |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 50/50 | 50/50 | 50/50 | 1.2 | 2 of 50011 |
+| 2 | 50/50 | 50/50 | 50/50 | 2.3 | 0 of 47361 |
+| 3 | 50/50 | 50/50 | 50/50 | 4.8 | 0 of 39188 |
+| 4 | 50/50 | 49/50 | 46/50 | 10.2 | 15 of 43464 |
+| 5 | 47/50 | 37/50 | 8/50 | 13.3 | 585 of 43715 |
+| 6 | 12/12 | 0/12 | 0/12 | 109.7 | 11552 of 11552, not charged |
+| 7 | 11/12 | 0/12 | 0/12 | 174.6 | 10474 of 10474, not charged |
+<!-- ROBUSTNESS_TABLE_END -->
+
+Run it yourself with `make robust-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
 
 ## Terminology
 
-- **Real Time Feasible**: the solver deadline is enforced and zero missed deadlines are allowed.
+- **Real Time Feasible**: the solver deadline is enforced. If a solve is late, the previous force is held. A sweep winner must have no late solves.
 - **Non Real Time Feasible**: the deadline is removed, so the result reflects control quality rather than deployability.
 - **Real-time deployable**: validated on the target hardware and runtime stack. This repo does **not** claim that yet.
 
@@ -39,6 +59,7 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 - `curl`
 - Git with submodule support
 - C/C++ compiler (`cc`, `clang`, or `gcc`)
+- Linux: no extra packages. acados is built without OpenMP.
 - macOS: `brew install libomp` for the OpenMP-enabled acados build. Without `libomp`, `make install` falls back to a non-OpenMP acados build.
 
 ### Installation
@@ -69,12 +90,14 @@ make help
 | --- | --- |
 | `make run-N` | regenerate runtime assets from the current profile and run both result modes |
 | `make run-native-N` | execute the compiled C++ runtime, then regenerate Python-side result artifacts |
+| `make robust-N` | measure the success rate over random starts and mass errors |
+| `make plan-N` | recompute the stored swing-up plan after changing the model or weights |
 | `make sweep-N` | run the timing grid and analyze it with serial revalidation of top candidates |
 | `make cmaes-N` | tune weights at the current profile timing and write the best result into `configs/profiles.json` |
 | `make full-N` | run the maintained end-to-end pipeline: purge -> pre-sweep -> cmaes -> post-sweep -> showdown -> results -> update |
 | `make results-N` | re-render plots, GIFs, metrics, and cross-system artifacts from existing result CSVs |
 | `make compare-N` | compare the current tuned profile against restored defaults, then restore the original profile |
-| `make update` | refresh README/docs winner tables and regenerate cross-system plots |
+| `make update` | refresh README/docs result tables and regenerate cross-system plots |
 | `make restore-N` | reset the selected link profile to the current code defaults |
 
 For custom automation, the lower-level CLI lives behind `./.venv/bin/python main.py ...`, with the maintained flags exposed by `main.py --help`.
@@ -86,6 +109,8 @@ For custom automation, the lower-level CLI lives behind `./.venv/bin/python main
 | `Makefile` / `make help` | maintained high-level workflow entrypoints |
 | `./.venv/bin/python main.py --help` | lower-level CLI for custom runs, sweeps, and reporting |
 | `configs/profiles.json` | live per-link timing, weight, and solver settings |
+| `configs/swingup_plans/` | stored swing-up plans used as the first solver guess |
+| `data/robustness/` | robustness benchmark results, one file per link count |
 | `configs/default.toml` | fallback sweep grid defaults and related CLI defaults |
 | `data/<N> Pendulum(s)/Results/` | canonical published outputs for each link count |
 | `data/cross_system_comparison.png` | cross-system comparison plot built from current published outputs |
@@ -111,39 +136,30 @@ This gallery shows the published `1..7` run animations plus the combined showcas
 </tr>
 </table>
 
-## Current Winners
+## Published Runs
 
-The tables below are auto-generated from the current analyzed sweep CSVs. Real-time-feasible winners currently exist for `1..5`, and non-real-time winners currently exist for `1..7`.
+One run per link count and mode, from the fixed start used by `make run-N`, with exact masses. These are the runs shown in the gallery. `Late solves` counts solves that took longer than the control interval. For how reliable each controller is, use the success-rate table above.
 
-### Real Time Feasible
-
-These rows summarize the current canonical winners published under `data/<N> Pendulum(s)/Results/`.
-
-<!-- WINNERS_TABLE_FEASIBLE_START -->
-| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
-| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 50 ms | 10 | 0.50 | 3.650 | 0.317 | 0.456 | 0.683 | 1.473 | 80.0 | 0.050 |
-| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.748 | 0.988 | 2.295 | 0.532 | 50.3 | 0.017 |
-| 3 | SQP_RTI | 30 ms | 30 | 0.90 | 1.920 | 2.222 | 3.580 | 12.901 | 1.034 | 80.0 | 0.000 |
-| 4 | SQP | 60 ms | 15 | 0.90 | 4.380 | 3.852 | 9.461 | 13.458 | 1.242 | 79.9 | 0.000 |
-| 5 | SQP | 30 ms | 35 | 1.05 | 2.370 | 4.613 | 14.237 | 24.832 | 1.027 | 76.2 | 0.088 |
-<!-- WINNERS_TABLE_FEASIBLE_END -->
-
-### Non Real Time Feasible
-
-These rows show the best quality result from the unconstrained sweep mode. They are useful for controller-quality comparisons even when the same setup is not deadline-safe.
-
-<!-- WINNERS_TABLE_QUALITY_START -->
-| Links | Solver | Interval | Horizon | Horizon [s] | Conv. [s] | Avg Solve [ms] | P95 Solve [ms] | Max Solve [ms] | Cart Max [m] | Force Max [N] | Score |
-| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | SQP_RTI | 50 ms | 10 | 0.50 | 3.650 | 0.325 | 0.483 | 0.716 | 1.473 | 80.0 | 0.054 |
-| 2 | SQP_RTI | 70 ms | 10 | 0.70 | 1.820 | 0.908 | 1.623 | 2.192 | 0.532 | 50.3 | 0.000 |
-| 3 | SQP_RTI | 30 ms | 30 | 0.90 | 1.920 | 2.314 | 3.773 | 6.546 | 1.034 | 80.0 | 0.000 |
-| 4 | SQP | 50 ms | 20 | 1.00 | 1.800 | 12.130 | 37.560 | 55.551 | 0.779 | 60.1 | 0.053 |
-| 5 | SQP | 30 ms | 35 | 1.05 | 2.370 | 15.562 | 49.152 | 106.158 | 1.027 | 76.2 | 0.087 |
-| 6 | SQP | 50 ms | 35 | 1.75 | 2.400 | 84.207 | 184.635 | 301.908 | 1.253 | 51.2 | 0.162 |
-| 7 | SQP | 30 ms | 40 | 1.20 | 2.340 | 26.516 | 57.367 | 151.809 | 1.245 | 80.0 | 0.000 |
-<!-- WINNERS_TABLE_QUALITY_END -->
+<!-- PUBLISHED_RUNS_TABLE_START -->
+| Links | Mode | Interval | Horizon [s] | Balanced after [s] | P95 solve [ms] | Max solve [ms] | Late solves | Cart max [m] | Force max [N] |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | Real Time Feasible | 20 ms | 1.00 | 3.70 | 3.4 | 4.9 | 0 of 685 | 0.64 | 80 |
+| 1 | Non Real Time Feasible | 20 ms | 1.00 | 3.70 | 3.4 | 4.9 | 0 of 685 | 0.64 | 80 |
+| 2 | Real Time Feasible | 20 ms | 1.00 | 3.28 | 3.9 | 7.0 | 0 of 664 | 1.28 | 44 |
+| 2 | Non Real Time Feasible | 20 ms | 1.00 | 3.28 | 3.9 | 7.0 | 0 of 664 | 1.28 | 44 |
+| 3 | Real Time Feasible | 20 ms | 1.00 | 2.20 | 5.5 | 7.6 | 0 of 610 | 1.07 | 80 |
+| 3 | Non Real Time Feasible | 20 ms | 1.00 | 2.20 | 5.5 | 7.6 | 0 of 610 | 1.07 | 80 |
+| 4 | Real Time Feasible | 20 ms | 1.00 | 2.26 | 12.2 | 18.2 | 0 of 613 | 1.29 | 80 |
+| 4 | Non Real Time Feasible | 20 ms | 1.00 | 2.26 | 12.2 | 18.2 | 0 of 613 | 1.29 | 80 |
+| 5 | Real Time Feasible | 20 ms | 1.20 | 2.22 | 14.9 | 18.9 | 0 of 611 | 1.28 | 80 |
+| 5 | Non Real Time Feasible | 20 ms | 1.20 | 2.22 | 14.9 | 18.9 | 0 of 611 | 1.28 | 80 |
+| 6 | Real Time Feasible | 20 ms | 1.50 | did not balance | 78.8 | 593.3 | 350 of 350 | 0.02 | 0 |
+| 6 | Non Real Time Feasible | 20 ms | 1.50 | 2.38 | 200.3 | 282.7 | 619 of 619 | 1.22 | 80 |
+| 7 | Real Time Feasible | 20 ms | 1.50 | did not balance | 136.1 | 484.3 | 350 of 350 | 0.02 | 0 |
+| 7 | Non Real Time Feasible | 20 ms | 1.50 | 2.42 | 310.7 | 368.2 | 621 of 621 | 1.32 | 80 |
+| 8 | Real Time Feasible | 20 ms | 1.50 | did not balance | 473.7 | 793.5 | 350 of 350 | 0.03 | 0 |
+| 8 | Non Real Time Feasible | 20 ms | 1.50 | did not balance | 1002.4 | 1682.0 | 204 of 204 | 1.51 | 80 |
+<!-- PUBLISHED_RUNS_TABLE_END -->
 
 ## Where Next
 
@@ -151,9 +167,10 @@ These rows show the best quality result from the unconstrained sweep mode. They 
 - [Architecture](ARCHITECTURE.md) for module responsibilities and artifact ownership
 - [Full pipeline guide](docs/full_pipeline.md) for `make full-N`
 - [Sweep methodology](docs/sweep_methodology.md) for the timing-grid workflow and ranking logic
-- [Current sweep results](docs/sweep_results.md) for the maintained status page
+- [Sweep results](docs/sweep_results.md) for the timing sweeps of the previous controller
 - [Hardware deployment notes](docs/hardware_deployment.md) for conservative wording around deployability
-- [Solver design](docs/solver_design.md) for the `SQP_RTI` versus `SQP` split
+- [Solver design](docs/solver_design.md) for how the controller works, and why
+- [Robustness benchmark](docs/robustness.md) for how success rates are measured
 - [MPC cost function](docs/cost_function.md) for the stage and terminal objective design
 - [Extending the controller](docs/extending.md) for adding new link counts
 - [Contributing](CONTRIBUTING.md) for local checks, maintained-doc expectations, and workflow guidance

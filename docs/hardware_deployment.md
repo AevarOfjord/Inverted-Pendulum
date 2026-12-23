@@ -36,14 +36,16 @@ The controller can swing up and stabilize in simulation when the solver budget i
 
 If the unconstrained run is also deadline-safe and scores better, it can be promoted into the feasible winner. Otherwise it remains a quality-only comparison result.
 
-## Launch-Safe Status By Link Count
+## Status By Link Count
 
-| Links | Launch-safe wording |
+| Links | Accurate wording |
 | ---: | --- |
-| 1 to 3 | real-time safe in simulation, strongest candidates for future hardware deployment |
-| 4 to 5 | some profiles can be real-time safe in simulation, but still need careful transient and hardware validation |
-| 6 to 7 | quality-only results today; not launch-safe to describe as real-time deployable |
-| 8 | research upper bound; not a solved launch result |
+| 1 to 4 | real-time in simulation, with high success rates from random starts and with masses off by up to 5% |
+| 5 | real-time in simulation when the masses are known to about 2%, unreliable when they are off by up to 5% |
+| 6 to 7 | balances in simulation only when solve time is ignored and the masses are exact |
+| 8 | not solved |
+
+The measured rates are in the [README](../README.md).
 
 ## Runtime Paths
 
@@ -91,6 +93,8 @@ For higher-link deployment claims, the current bottlenecks are:
 
 - worst-case SQP latency spikes during transients
 - tighter solver/runtime margins as link count increases
+- the assumption that the state is measured exactly, with no sensor noise or estimator
+- growing sensitivity to wrong link masses as the chain gets longer
 - the lack of physical hardware validation
 
 Likely future levers include:

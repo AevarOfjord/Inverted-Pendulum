@@ -10,8 +10,6 @@ from typing import Any, Mapping, Optional
 from io_csv import load_sweep_summary_csv
 from scoring import compute_control_interval_score, get_top_rows
 from simulation import build_runtime_parameters, execute_closed_loop, prepare_runtime_assets
-from template_model import _default_integrator_settings, _get_profile_overrides
-from template_mpc import _solver_profile
 from sweep import (
     SWEEP_SOLVER_CACHE_ROOT,
     _build_result_summary_row,
@@ -24,6 +22,8 @@ from sweep import (
     get_mode_sweep_summary_csv_path,
     run_profile_all_modes,
 )
+from template_model import _default_integrator_settings, _get_profile_overrides
+from template_mpc import _solver_profile
 from tuning_cmaes import TUNABLE_WEIGHT_NAMES, get_cmaes_output_directory
 from utils import mode_internal_name, mode_results_folder_name, pendulum_tuning_sweep_mode_directory
 
@@ -48,6 +48,9 @@ SOLVER_OVERRIDE_KEYS = (
     "tol_comp",
     "reset_state_guess_each_step",
     "reset_full_guess_on_failure",
+    "hpipm_mode",
+    "integrator_type",
+    "ocp_integrator_step_s",
     "slack_zl",
     "slack_Zl",
     "sim_method_num_stages",
@@ -67,6 +70,10 @@ WEIGHT_OVERRIDE_KEYS = (
     "w_cart_position_terminal",
     "w_cart_velocity_terminal",
     "mass_matrix_regularization",
+    "terminal_lqr_scale",
+    "soft_state_bounds",
+    "cart_position_margin",
+    "compensate_solve_time",
 )
 FULL_SWEEP_PASS1_WINNERS_FILENAME = "full_pipeline_pass1_winners.json"
 SWEEP_PROFILE_SNAPSHOT_FILENAME = "profile_snapshot.json"
@@ -81,7 +88,7 @@ def _read_profiles() -> dict[str, dict[str, Any]]:
     profiles_json_path = _profiles_json_path()
     if not profiles_json_path.exists():
         return {}
-    with open(profiles_json_path, "r", encoding="utf-8") as f:
+    with open(profiles_json_path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -622,7 +629,7 @@ def update_defaults_from_cmaes(n_links: int, result_directory: Optional[Path] = 
             f"No CMA-ES result found at {result_path}. Run `make cmaes{n_links}` first."
         )
 
-    with open(result_path, "r", encoding="utf-8") as f:
+    with open(result_path, encoding="utf-8") as f:
         payload = json.load(f)
 
     best_trial = payload.get("best_trial")

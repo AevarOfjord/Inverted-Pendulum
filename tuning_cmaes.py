@@ -12,13 +12,15 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
+from io_csv import load_sweep_summary_csv, save_sweep_summary_csv
 from params_schema import SimulationParams
-from simulation import build_runtime_parameters
-from simulation import execute_closed_loop
+from scoring import compute_control_interval_score
+from simulation import build_runtime_parameters, execute_closed_loop
 from sweep import (
     _build_result_summary_row,
     _format_conv,
@@ -27,12 +29,10 @@ from sweep import (
     get_best_sweep_parameters,
     get_mode_sweep_summary_csv_path,
 )
-from io_csv import load_sweep_summary_csv, save_sweep_summary_csv
-from scoring import compute_control_interval_score
 from utils import (
+    mode_csv_suffix,
     mode_internal_name,
     mode_results_folder_name,
-    mode_csv_suffix,
     pendulum_results_directory,
     pendulum_results_mode_directory,
     pendulum_tuning_cmaes_directory,
@@ -324,7 +324,6 @@ def _rerun_original_top_ten_with_tuned_weights(
     render_artifacts: bool = True,
 ) -> Dict[str, Any]:
     """Rerun the original sweep top-10 candidates for a mode using tuned weights."""
-    mode_suffix = mode_csv_suffix(mode)
     mode_label = mode_internal_name(mode)
     force_deadline = _force_deadline_for_mode(mode)
     source_rows = _load_mode_sweep_rows(n_links, mode)

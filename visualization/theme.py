@@ -268,7 +268,7 @@ def save_animation(
     anim: animation.FuncAnimation,
     path: Union[str, Path],
     *,
-    fps: int,
+    fps: float,
     dpi: int = 100,
 ) -> None:
     """Save an animation with consistent PillowWriter settings."""

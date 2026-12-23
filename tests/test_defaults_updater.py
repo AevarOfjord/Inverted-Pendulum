@@ -81,7 +81,7 @@ def _configure_full_pipeline_paths(tmp_path: Path, monkeypatch) -> tuple[Path, P
         defaults_updater,
         "get_mode_sweep_output_directory",
         lambda _n_links, mode, sweep_root=None: (
-            (sweep_root / ("Feasible" if mode == "feasible" else "Nonfeasible"))
+            sweep_root / ("Feasible" if mode == "feasible" else "Nonfeasible")
         ),
     )
     return pre_root, post_root, showdown_root

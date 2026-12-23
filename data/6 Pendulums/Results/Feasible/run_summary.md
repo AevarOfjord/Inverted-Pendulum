@@ -2,9 +2,9 @@
 
 ## Setup
 
-- Control interval: 50 ms
-- Horizon: 35
-- Horizon time: 1.750 s
+- Control interval: 20 ms
+- Horizon: 75
+- Horizon time: 1.500 s
 
 ## Convergence
 
@@ -17,15 +17,15 @@
 
 ## Runtime
 
-- Avg / P95 / Max solve: 60.246 / 81.864 / 93.242 ms
-- Solve-time std: 10.978 ms
-- Deadline margin at worst step: -43.242 ms
-- Missed deadlines: 38
-- Retry count: 28
+- Avg / P95 / Max solve: 56.979 / 78.753 / 593.335 ms
+- Solve-time std: 37.608 ms
+- Deadline margin at worst step: -573.335 ms
+- Missed deadlines: 350
+- Retry count: 5
 
 ## Control and State Usage
 
-- Peak / RMS force: 11.183 / 6.764 N
-- Cart max displacement: 1.5442 m
-- Final max wrapped angle: 3.1410 rad
-- Final max angular rate: 6.2379 rad/s
+- Peak / RMS force: 0 / 0 N
+- Cart max displacement: 0.0213 m
+- Final max wrapped angle: 3.1415 rad
+- Final max angular rate: 0.0565 rad/s

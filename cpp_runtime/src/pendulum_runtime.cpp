@@ -79,26 +79,11 @@ struct RuntimeConfig {
     double convergence_angle_threshold_rad = 0.05;
     double convergence_rate_threshold_rad_s = 0.25;
     double convergence_cart_position_threshold_m = 0.10;
-    struct SolverPhaseOptions {
-        int max_iter = 0;
-        int qp_iter_max = 0;
-        double tol_stat = 0.0;
-        double tol_eq = 0.0;
-        double tol_ineq = 0.0;
-        double tol_comp = 0.0;
-    };
-    struct RuntimePhaseSchedule {
-        bool enabled = false;
-        SolverPhaseOptions transient;
-        SolverPhaseOptions tracking;
-    };
-    RuntimePhaseSchedule runtime_phase_schedule;
-};
-
-enum class RuntimePhase {
-    unknown,
-    transient,
-    tracking,
+    // Apply each command one control interval after the state it was computed from.
+    bool compensate_solve_time = false;
+    // Swing-up plan used to warm-start the first solve; empty when none is stored.
+    std::vector<std::vector<double>> guess_x;
+    std::vector<double> guess_u;
 };
 
 struct RuntimeOptions {
@@ -156,25 +141,10 @@ RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
     config.convergence_angle_threshold_rad     = j.at("convergence_angle_threshold_rad").get<double>();
     config.convergence_rate_threshold_rad_s    = j.at("convergence_rate_threshold_rad_s").get<double>();
     config.convergence_cart_position_threshold_m = j.at("convergence_cart_position_threshold_m").get<double>();
-    if (j.contains("runtime_phase_schedule") && j.at("runtime_phase_schedule").is_object()) {
-        const auto& schedule = j.at("runtime_phase_schedule");
-        auto parse_phase = [](const nlohmann::json& phase_json) {
-            RuntimeConfig::SolverPhaseOptions phase;
-            phase.max_iter = phase_json.at("max_iter").get<int>();
-            phase.tol_stat = phase_json.at("tol_stat").get<double>();
-            phase.tol_eq = phase_json.at("tol_eq").get<double>();
-            phase.tol_ineq = phase_json.at("tol_ineq").get<double>();
-            phase.tol_comp = phase_json.at("tol_comp").get<double>();
-            if (phase_json.contains("qp_iter_max")) {
-                phase.qp_iter_max = phase_json.at("qp_iter_max").get<int>();
-            }
-            return phase;
-        };
-        if (schedule.contains("transient") && schedule.contains("tracking")) {
-            config.runtime_phase_schedule.transient = parse_phase(schedule.at("transient"));
-            config.runtime_phase_schedule.tracking = parse_phase(schedule.at("tracking"));
-            config.runtime_phase_schedule.enabled = true;
-        }
+    config.compensate_solve_time = j.value("compensate_solve_time", false);
+    if (j.contains("initial_guess") && j.at("initial_guess").is_object()) {
+        config.guess_x = j.at("initial_guess").at("x").get<std::vector<std::vector<double>>>();
+        config.guess_u = j.at("initial_guess").at("u").get<std::vector<double>>();
     }
     return config;
 }
@@ -212,18 +182,14 @@ void validate_runtime_config(const RuntimeConfig& config, int requested_links) {
             "Runtime config initial_state length mismatch: expected " + std::to_string(config.state_size) +
             ", got " + std::to_string(config.initial_state.size()));
     }
-    if (config.runtime_phase_schedule.enabled) {
-        const auto validate_phase = [](const RuntimeConfig::SolverPhaseOptions& phase, const char* phase_name) {
-            if (phase.max_iter <= 0) {
-                throw std::runtime_error(std::string("Runtime phase schedule has invalid max_iter for ") + phase_name);
-            }
-            if (!(phase.tol_stat > 0.0) || !(phase.tol_eq > 0.0) ||
-                !(phase.tol_ineq > 0.0) || !(phase.tol_comp > 0.0)) {
-                throw std::runtime_error(std::string("Runtime phase schedule has non-positive tolerance for ") + phase_name);
-            }
-        };
-        validate_phase(config.runtime_phase_schedule.transient, "transient");
-        validate_phase(config.runtime_phase_schedule.tracking, "tracking");
+    if (!config.guess_u.empty()) {
+        const auto horizon = static_cast<std::size_t>(config.n_horizon);
+        const bool states_match = std::all_of(config.guess_x.begin(), config.guess_x.end(), [&](const auto& state) {
+            return state.size() == static_cast<std::size_t>(config.state_size);
+        });
+        if (config.guess_u.size() != horizon || config.guess_x.size() != horizon + 1 || !states_match) {
+            throw std::runtime_error("Runtime config initial_guess does not match the solver grid.");
+        }
     }
 }
 
@@ -471,30 +437,6 @@ bool state_within_balance_thresholds(
     return true;
 }
 
-bool state_near_upright_for_fast_phase(const std::vector<double>& state, const RuntimeConfig& config) {
-    const auto angles = wrapped_angles(state, config.n_links);
-    const double angle_threshold = std::max(4.0 * config.convergence_angle_threshold_rad, 0.20);
-    const double rate_threshold = std::max(4.0 * config.convergence_rate_threshold_rad_s, 1.00);
-    const double cart_position_threshold = std::max(2.0 * config.convergence_cart_position_threshold_m, 0.25);
-    const double pos = state[0];
-    const double dpos = state[1 + config.n_links];
-
-    for (double value : angles) {
-        if (std::abs(value) > angle_threshold) {
-            return false;
-        }
-    }
-    if (std::abs(pos) > cart_position_threshold || std::abs(dpos) > 1.50) {
-        return false;
-    }
-    for (int link_index = 0; link_index < config.n_links; ++link_index) {
-        if (std::abs(state[2 + config.n_links + link_index]) > rate_threshold) {
-            return false;
-        }
-    }
-    return true;
-}
-
 class Backend {
 public:
     virtual ~Backend() = default;
@@ -701,117 +643,6 @@ void shift_warm_start(Backend& backend) {
     set_stage_x(backend, backend.horizon(), temp_x);
 }
 
-void set_runtime_solver_option(Backend& backend, const char* field, int value) {
-    ocp_nlp_solver_opts_set(backend.nlp_config(), backend.nlp_opts(), field, &value);
-}
-
-void set_runtime_solver_option(Backend& backend, const char* field, double value) {
-    ocp_nlp_solver_opts_set(backend.nlp_config(), backend.nlp_opts(), field, &value);
-}
-
-void apply_runtime_phase_schedule(
-    Backend& backend,
-    const RuntimeConfig& config,
-    const std::vector<double>& x_current,
-    RuntimePhase& current_phase
-) {
-    if (!config.runtime_phase_schedule.enabled) {
-        return;
-    }
-
-    const RuntimePhase desired_phase = state_near_upright_for_fast_phase(x_current, config)
-        ? RuntimePhase::tracking
-        : RuntimePhase::transient;
-    if (desired_phase == current_phase) {
-        return;
-    }
-
-    const RuntimeConfig::SolverPhaseOptions& phase_options =
-        desired_phase == RuntimePhase::tracking
-            ? config.runtime_phase_schedule.tracking
-            : config.runtime_phase_schedule.transient;
-
-    set_runtime_solver_option(backend, "max_iter", phase_options.max_iter);
-    if (phase_options.qp_iter_max > 0) {
-        set_runtime_solver_option(backend, "qp_iter_max", phase_options.qp_iter_max);
-    }
-    set_runtime_solver_option(backend, "tol_stat", phase_options.tol_stat);
-    set_runtime_solver_option(backend, "tol_eq", phase_options.tol_eq);
-    set_runtime_solver_option(backend, "tol_ineq", phase_options.tol_ineq);
-    set_runtime_solver_option(backend, "tol_comp", phase_options.tol_comp);
-    current_phase = desired_phase;
-}
-
-std::pair<std::vector<double>, double> timed_make_step(
-    Backend& backend,
-    const RuntimeConfig& config,
-    const std::vector<double>& x_current,
-    bool& initialized_guess,
-    std::vector<double>& last_successful_u,
-    RuntimePhase& current_phase) {
-    if (x_current.size() != static_cast<std::size_t>(backend.nx())) {
-        throw std::runtime_error(
-            "Current state size mismatch: expected " + std::to_string(backend.nx()) +
-            ", got " + std::to_string(x_current.size()));
-    }
-    const std::vector<double> zero_input(static_cast<std::size_t>(backend.nu()), 0.0);
-    if (!initialized_guess) {
-        reset_full_guess(backend, x_current, zero_input);
-        initialized_guess = true;
-    }
-
-    if (config.reset_state_guess_each_step) {
-        for (int stage = 0; stage <= backend.horizon(); ++stage) {
-            set_stage_x(backend, stage, x_current);
-        }
-    }
-
-    apply_runtime_phase_schedule(backend, config, x_current, current_phase);
-    set_state_bounds(backend, x_current);
-    const auto tic = std::chrono::steady_clock::now();
-    int status = backend.solve();
-    double solve_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - tic).count();
-    std::vector<double> u_current(static_cast<std::size_t>(backend.nu()), 0.0);
-    get_stage_u(backend, 0, u_current);
-
-    const auto non_finite = [&]() {
-        return !std::all_of(u_current.begin(), u_current.end(), [](double value) { return std::isfinite(value); });
-    };
-    const auto build_failure_message = [&](int solver_status) {
-        std::string message = "acados solver failed";
-        if (solver_status != 0 && solver_status != 2) {
-            message += " with status " + std::to_string(solver_status);
-        }
-        if (non_finite()) {
-            message += (solver_status != 0 && solver_status != 2) ? " and returned non-finite control." : " with non-finite control.";
-        }
-        return message;
-    };
-
-    if ((status != 0 && status != 2) || non_finite()) {
-        if (!config.reset_full_guess_on_failure) {
-            throw std::runtime_error(build_failure_message(status));
-        }
-
-        backend.reset(1);
-        reset_full_guess(backend, x_current, last_successful_u.empty() ? zero_input : last_successful_u);
-        set_state_bounds(backend, x_current);
-
-        const auto retry_tic = std::chrono::steady_clock::now();
-        status = backend.solve();
-        solve_time += std::chrono::duration<double>(std::chrono::steady_clock::now() - retry_tic).count();
-        get_stage_u(backend, 0, u_current);
-
-        if ((status != 0 && status != 2) || non_finite()) {
-            throw std::runtime_error(build_failure_message(status));
-        }
-    }
-
-    last_successful_u = u_current;
-    shift_warm_start(backend);
-    return {u_current, solve_time};
-}
-
 std::vector<double> simulate_step(Backend& backend, const std::vector<double>& x_current, const std::vector<double>& u_current) {
     if (x_current.size() != static_cast<std::size_t>(backend.nx())) {
         throw std::runtime_error(
@@ -834,6 +665,133 @@ std::vector<double> simulate_step(Backend& backend, const std::vector<double>& x
     std::vector<double> next_state(static_cast<std::size_t>(backend.nx()), 0.0);
     sim_out_get(backend.sim_config_ptr(), backend.sim_dims(), backend.sim_out_ptr(), "x", next_state.data());
     return next_state;
+}
+
+// Hold one input for a whole control interval, stepping at the physics rate.
+std::vector<double> simulate_interval(Backend& backend, const RuntimeConfig& config, std::vector<double> state,
+                                      const std::vector<double>& input) {
+    const int substeps = std::max(1, static_cast<int>(std::llround(config.t_step / config.physics_dt)));
+    for (int sub = 0; sub < substeps; ++sub) {
+        state = simulate_step(backend, state, input);
+    }
+    return state;
+}
+
+using Trajectory = std::vector<std::vector<double>>;
+
+bool all_finite(const Trajectory& trajectory) {
+    return std::all_of(trajectory.begin(), trajectory.end(), [](const std::vector<double>& row) {
+        return std::all_of(row.begin(), row.end(), [](double value) { return std::isfinite(value); });
+    });
+}
+
+Trajectory get_states(Backend& backend) {
+    Trajectory states(static_cast<std::size_t>(backend.horizon()) + 1,
+                      std::vector<double>(static_cast<std::size_t>(backend.nx()), 0.0));
+    for (int stage = 0; stage <= backend.horizon(); ++stage) {
+        get_stage_x(backend, stage, states[static_cast<std::size_t>(stage)]);
+    }
+    return states;
+}
+
+Trajectory get_inputs(Backend& backend) {
+    Trajectory inputs(static_cast<std::size_t>(backend.horizon()),
+                      std::vector<double>(static_cast<std::size_t>(backend.nu()), 0.0));
+    for (int stage = 0; stage < backend.horizon(); ++stage) {
+        get_stage_u(backend, stage, inputs[static_cast<std::size_t>(stage)]);
+    }
+    return inputs;
+}
+
+void set_guess(Backend& backend, const Trajectory& states, const Trajectory& inputs) {
+    for (int stage = 0; stage <= backend.horizon(); ++stage) {
+        set_stage_x(backend, stage, states[static_cast<std::size_t>(stage)]);
+        if (stage < backend.horizon()) {
+            set_stage_u(backend, stage, inputs[static_cast<std::size_t>(stage)]);
+        }
+    }
+}
+
+// Mirrors _recover_from_failed_solve in simulation.py: re-solve from a simulated
+// guess, or fall back to the previous plan's next input.
+std::vector<double> recover_from_failed_solve(Backend& backend, const RuntimeConfig& config,
+                                              const std::vector<double>& x_current, const Trajectory& planned_inputs) {
+    const Trajectory zero_inputs(planned_inputs.size(), std::vector<double>(static_cast<std::size_t>(backend.nu()), 0.0));
+    Trajectory fallback_states;
+    Trajectory fallback_inputs;
+    for (const Trajectory& inputs : {planned_inputs, zero_inputs}) {
+        backend.reset(1);
+        Trajectory states{x_current};
+        for (const auto& input : inputs) {
+            states.push_back(simulate_interval(backend, config, states.back(), input));
+        }
+        if (!all_finite(states)) {
+            continue;
+        }
+        if (fallback_states.empty()) {
+            fallback_states = states;
+            fallback_inputs = inputs;
+        }
+        set_guess(backend, states, inputs);
+        set_state_bounds(backend, x_current);
+        const int status = backend.solve();
+        if ((status == 0 || status == 2) && all_finite(get_states(backend)) && all_finite(get_inputs(backend))) {
+            return get_inputs(backend).front();
+        }
+    }
+    backend.reset(1);
+    if (fallback_states.empty()) {
+        throw std::runtime_error("acados solver failed and the previous plan diverges from the current state.");
+    }
+    set_guess(backend, fallback_states, fallback_inputs);
+    return fallback_inputs.front();
+}
+
+std::pair<std::vector<double>, double> timed_make_step(
+    Backend& backend,
+    const RuntimeConfig& config,
+    const std::vector<double>& x_current,
+    bool& initialized_guess) {
+    if (x_current.size() != static_cast<std::size_t>(backend.nx())) {
+        throw std::runtime_error(
+            "Current state size mismatch: expected " + std::to_string(backend.nx()) +
+            ", got " + std::to_string(x_current.size()));
+    }
+    if (!initialized_guess) {
+        if (config.guess_u.empty()) {
+            reset_full_guess(backend, x_current, std::vector<double>(static_cast<std::size_t>(backend.nu()), 0.0));
+        } else {
+            Trajectory inputs;
+            for (double value : config.guess_u) {
+                inputs.push_back({value});
+            }
+            set_guess(backend, config.guess_x, inputs);
+        }
+        initialized_guess = true;
+    }
+    if (config.reset_state_guess_each_step) {
+        for (int stage = 0; stage <= backend.horizon(); ++stage) {
+            set_stage_x(backend, stage, x_current);
+        }
+    }
+
+    // The guess loaded before a solve is the previous plan shifted by one step.
+    const Trajectory planned_inputs = get_inputs(backend);
+    set_state_bounds(backend, x_current);
+    const auto tic = std::chrono::steady_clock::now();
+    const int status = backend.solve();
+    std::vector<double> u_current(static_cast<std::size_t>(backend.nu()), 0.0);
+    get_stage_u(backend, 0, u_current);
+    if ((status != 0 && status != 2) || !all_finite({u_current})) {
+        if (!config.reset_full_guess_on_failure) {
+            throw std::runtime_error("acados solver failed with status " + std::to_string(status) + ".");
+        }
+        u_current = recover_from_failed_solve(backend, config, x_current, planned_inputs);
+    }
+    const double solve_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - tic).count();
+
+    shift_warm_start(backend);
+    return {u_current, solve_time};
 }
 
 } // namespace
@@ -864,13 +822,11 @@ int main(int argc, char** argv) {
         double physics_dt_val = config.physics_dt;
         sim_in_set(backend->sim_config_ptr(), backend->sim_dims(),
                    backend->sim_in_ptr(), "T", &physics_dt_val);
-        const int physics_substeps = std::max(1,
-            static_cast<int>(std::llround(config.t_step / config.physics_dt)));
 
         std::vector<double> x_current = config.initial_state;
-        std::vector<double> last_successful_u(static_cast<std::size_t>(backend->nu()), 0.0);
+        // Command the cart holds until the next one takes effect.
+        std::vector<double> applied_u(static_cast<std::size_t>(backend->nu()), 0.0);
         bool initialized_guess = false;
-        RuntimePhase current_phase = RuntimePhase::unknown;
 
         const int max_swingup_steps =
             std::max(1, static_cast<int>(std::llround(config.max_swingup_time_s / config.t_step)));
@@ -896,9 +852,17 @@ int main(int argc, char** argv) {
         const auto wall_clock_start = std::chrono::steady_clock::now();
 
         for (int step = 0; step < total_steps; ++step) {
-            const auto [u_current, solve_time] =
-                timed_make_step(*backend, config, x_current, initialized_guess, last_successful_u, current_phase);
+            double prediction_time = 0.0;
+            std::vector<double> x_solve = x_current;
+            if (config.compensate_solve_time) {
+                const auto tic = std::chrono::steady_clock::now();
+                x_solve = simulate_interval(*backend, config, x_current, applied_u);
+                prediction_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - tic).count();
+            }
+            const auto [u_next, pure_solve_time] = timed_make_step(*backend, config, x_solve, initialized_guess);
+            const double solve_time = pure_solve_time + prediction_time;
             solve_times.push_back(solve_time);
+            const std::vector<double> u_current = config.compensate_solve_time ? applied_u : u_next;
 
             const double force = u_current.front();
             const double sim_time = static_cast<double>(step) * config.t_step;
@@ -908,9 +872,8 @@ int main(int argc, char** argv) {
                 print_step_status(step + 1, sim_time, wall_elapsed_before_sim, solve_time, force, x_current, config.n_links);
             }
 
-            for (int sub = 0; sub < physics_substeps; ++sub) {
-                x_current = simulate_step(*backend, x_current, u_current);
-            }
+            x_current = simulate_interval(*backend, config, x_current, u_current);
+            applied_u = u_next;
             const double wall_elapsed_after_sim =
                 std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
             records.push_back(StepRecord{step + 1, static_cast<double>(step + 1) * config.t_step, wall_elapsed_after_sim, solve_time, force,

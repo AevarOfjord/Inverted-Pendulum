@@ -3,12 +3,14 @@ from __future__ import annotations
 
 import matplotlib
 import numpy as np
+
 matplotlib.use("Agg", force=True)
 import matplotlib.pyplot as plt
 from matplotlib.colors import to_rgba
 
 from template_model import get_default_parameters, pack_state
 from visualization.animation import create_pendulum_panel, panel_artists, update_pendulum_panel
+from visualization.plots import animation_stride
 from visualization.theme import link_color
 
 
@@ -43,7 +45,8 @@ def test_create_pendulum_panel_builds_colored_trails_for_each_link_end():
         assert panel["link_end_positions"].shape == (states.shape[0], params.n_links, 2)
         assert all(trail in panel_artists(panel) for trail in panel["trails"])
         assert all(marker in panel_artists(panel) for marker in panel["track_end_markers"])
-        assert all("1.5 m" not in text.get_text() for text in panel["motion_axis"].texts)
+        track_labels = {text.get_text() for text in panel["motion_axis"].texts}
+        assert {"-1.5 m", "+1.5 m"} <= track_labels
 
         for index, trail in enumerate(panel["trails"]):
             x_data = np.asarray(trail.get_xdata(), dtype=float)
@@ -57,3 +60,9 @@ def test_create_pendulum_panel_builds_colored_trails_for_each_link_end():
             assert trail.get_alpha() is not None and float(trail.get_alpha()) > 0.0
     finally:
         plt.close(figure)
+
+
+def test_animation_stride_limits_the_frame_rate():
+    assert animation_stride(0.02) == 3
+    assert animation_stride(0.05) == 1
+    assert animation_stride(0.07) == 1

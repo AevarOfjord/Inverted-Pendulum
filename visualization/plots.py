@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -24,24 +25,21 @@ from constants import (
     TRACK_HALF_LENGTH_M,
 )
 from params_schema import SimulationParams
-from utils import pendulum_folder_name as _pendulum_label, s_to_ms as _s_to_ms
+from utils import pendulum_folder_name as _pendulum_label
+from utils import s_to_ms as _s_to_ms
 from visualization.animation import create_pendulum_panel, panel_artists, update_pendulum_panel
 from visualization.theme import (
-    GIF_INFO_BOX,
-    GIF_TEXT_FONTSIZE,
     HEADER_LAYOUTS,
     add_figure_header,
     apply_theme,
     color,
     format_formatter,
-    format_milliseconds,
     link_color,
     reserve_header_space,
-    save_animation as save_animation_file,
     save_figure,
-    status_color,
     style_axis,
 )
+from visualization.theme import save_animation as save_animation_file
 
 logger = logging.getLogger(__name__)
 
@@ -324,6 +322,15 @@ def plot_timing_results(
     return figure
 
 
+def animation_stride(t_step: float) -> int:
+    """Return how many control steps each GIF frame covers.
+
+    GIFs run at up to GIF_FPS, since one frame per 20 ms step makes them several
+    times larger.
+    """
+    return max(1, math.ceil(1.0 / (GIF_FPS * t_step) - 1.0e-9))
+
+
 def animate_closed_loop(
     states: np.ndarray,
     inputs: np.ndarray,
@@ -371,12 +378,13 @@ def animate_closed_loop(
         update_pendulum_panel(panel, frame)
         return tuple(panel_artists(panel))
 
+    stride = animation_stride(params.t_step)
     return animation.FuncAnimation(
         figure,
         update,
         init_func=initialize,
-        frames=states.shape[0],
-        interval=_s_to_ms(params.t_step),
+        frames=range(0, states.shape[0], stride),
+        interval=_s_to_ms(stride * params.t_step),
         blit=False,
         repeat=False,
     )
@@ -418,6 +426,7 @@ def animate_closed_loop_3d(
     blue cart block, orange pendulum links with dark joint dots.
     """
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+
     from template_model import compute_link_points, unpack_state
 
     apply_theme()
@@ -770,11 +779,12 @@ def animate_closed_loop_3d(
         artists = [cart_poly, phase_text, solver_bar_bg, solver_bar_fill, phase_badge, progress_bg, progress_fill] + link_polys + joint_polys + static_texts
         return artists
 
+    stride = animation_stride(params.t_step)
     return animation.FuncAnimation(
         figure,
         update,
-        frames=states.shape[0],
-        interval=_s_to_ms(params.t_step),
+        frames=range(0, states.shape[0], stride),
+        interval=_s_to_ms(stride * params.t_step),
         blit=False,
         repeat=False,
     )
@@ -827,7 +837,9 @@ def save_visual_outputs(
         logger.warning("Failed to save timing plot: %s", exc)
 
     try:
-        from visualization.reports import save_run_report_artifacts  # local import avoids circular import
+        from visualization.reports import (
+            save_run_report_artifacts,  # local import avoids circular import
+        )
 
         if all(metric_block is not None for metric_block in (final_metrics, trajectory_metrics, convergence_metrics, timing_metrics, control_metrics, retry_metrics)):
             save_run_report_artifacts(
@@ -845,7 +857,7 @@ def save_visual_outputs(
 
     # Phase portrait and energy landscape (non-blocking failures)
     try:
-        from visualization.cross_system import plot_phase_portrait, plot_energy_decomposition
+        from visualization.cross_system import plot_energy_decomposition, plot_phase_portrait
 
         csv_path = output_directory / "time_series.csv"
         if csv_path.exists():
@@ -858,7 +870,8 @@ def save_visual_outputs(
         plt.close("all")
         return
 
-    fps = int(round(1.0 / params.t_step))
+    # The tiny offset keeps the writer from truncating the frame time to the next lower 10 ms.
+    fps = 1.0 / (animation_stride(params.t_step) * params.t_step + 1.0e-6)
 
     if not quiet:
         print(f"Saving 2D animation to {params.gif_filename}...")

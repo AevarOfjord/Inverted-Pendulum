@@ -56,6 +56,16 @@ class SimulationConfig(Mapping[str, Any]):
     w_angular_velocity_terminal: float
     w_cart_position_terminal: float
     w_cart_velocity_terminal: float
+    # Weight on the LQR cost-to-go added to the terminal cost (0 disables it).
+    terminal_lqr_scale: float
+    # Penalize cart position/velocity bound violations instead of forbidding them.
+    soft_state_bounds: bool
+    # Distance the controller keeps from the physical track end.
+    cart_position_margin: float
+    # Charge the controller for its solve time: a command computed during one
+    # control interval is applied at the start of the next, and the controller
+    # predicts the state forward to that moment before solving.
+    compensate_solve_time: bool
     force_limit: float
     angular_velocity_limit: float
     mass_matrix_regularization: float
@@ -101,12 +111,12 @@ class SimulationConfig(Mapping[str, Any]):
         """Return a plain dict copy for JSON serialization or legacy APIs."""
         return {field.name: getattr(self, field.name) for field in fields(self)}
 
-    def with_overrides(self, **overrides: Any) -> "SimulationConfig":
+    def with_overrides(self, **overrides: Any) -> SimulationConfig:
         """Return a copy with a small number of explicit field overrides."""
         return replace(self, **overrides)
 
     @classmethod
-    def from_dict(cls, values: Mapping[str, Any]) -> "SimulationConfig":
+    def from_dict(cls, values: Mapping[str, Any]) -> SimulationConfig:
         """Build a config object from a fully normalized mapping."""
         return cls(**{field.name: values[field.name] for field in fields(cls)})
 

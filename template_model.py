@@ -7,11 +7,11 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, Mapping, Optional, Tuple
 
-from params_schema import SimulationConfig, SimulationParams
-from runtime_env import configure_project_environment
-
 import casadi as ca
 import numpy as np
+
+from params_schema import SimulationConfig, SimulationParams
+from runtime_env import configure_project_environment
 
 configure_project_environment()
 
@@ -46,13 +46,16 @@ def _configure_local_acados_environment() -> None:
     _prepend_env_path("DYLD_LIBRARY_PATH", LOCAL_ACADOS_LIB)
     _prepend_env_path("LD_LIBRARY_PATH", LOCAL_ACADOS_LIB)
 
-    # Preload acados dependencies with absolute paths to avoid relying on shell rpath setup.
-    for library_name in (
-        "libblasfeo.dylib",
-        "libhpipm.dylib",
-        "libqpOASES_e.dylib",
-        "libacados.dylib",
-    ):
+    # Preload acados dependencies with absolute paths to avoid relying on shell rpath
+    # setup: changing LD_LIBRARY_PATH above does not affect the running process.
+    # Keep them out of the global symbol scope: blasfeo exports standard BLAS names,
+    # which would otherwise replace the BLAS that SciPy uses and crash it.
+    library_names = (
+        ("libblasfeo.dylib", "libhpipm.dylib", "libqpOASES_e.dylib", "libacados.dylib")
+        if sys.platform == "darwin"
+        else ("libblasfeo.so", "libhpipm.so", "libqpOASES_e.so", "libacados.so")
+    )
+    for library_name in library_names:
         library_path = LOCAL_ACADOS_LIB / library_name
         if library_path.exists():
             try:
@@ -121,9 +124,13 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "link_masses": np.array([0.25], dtype=float),
             "link_lengths": np.array([0.25], dtype=float),
             "joint_damping": np.array([0.035], dtype=float),
-            "n_horizon": 5,
-            "t_step": 0.10,
+            "n_horizon": 50,
+            "t_step": 0.02,
             "max_swingup_time_s": 7.0,
+            "compensate_solve_time": True,
+            "soft_state_bounds": True,
+            "cart_position_margin": 0.05,
+            "terminal_lqr_scale": 1.0,
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 6.0,
@@ -147,9 +154,13 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "link_masses": BASE_LINK_MASSES[:2].copy(),
             "link_lengths": BASE_LINK_LENGTHS[:2].copy(),
             "joint_damping": np.array([0.03, 0.025], dtype=float),
-            "n_horizon": 20,
-            "t_step": 0.07,
+            "n_horizon": 50,
+            "t_step": 0.02,
             "max_swingup_time_s": 7.0,
+            "compensate_solve_time": True,
+            "soft_state_bounds": True,
+            "cart_position_margin": 0.05,
+            "terminal_lqr_scale": 1.0,
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 7.0,
@@ -173,9 +184,13 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "link_masses": BASE_LINK_MASSES[:3].copy(),
             "link_lengths": BASE_LINK_LENGTHS[:3].copy(),
             "joint_damping": np.array([0.03, 0.025, 0.02], dtype=float),
-            "n_horizon": 30,
-            "t_step": 0.05,
+            "n_horizon": 50,
+            "t_step": 0.02,
             "max_swingup_time_s": 7.0,
+            "compensate_solve_time": True,
+            "soft_state_bounds": True,
+            "cart_position_margin": 0.05,
+            "terminal_lqr_scale": 1.0,
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 8.0,
@@ -199,9 +214,13 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "link_masses": BASE_LINK_MASSES[:4].copy(),
             "link_lengths": BASE_LINK_LENGTHS[:4].copy(),
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018], dtype=float),
-            "n_horizon": 10,
-            "t_step": 0.10,
+            "n_horizon": 50,
+            "t_step": 0.02,
             "max_swingup_time_s": 7.0,
+            "compensate_solve_time": True,
+            "soft_state_bounds": True,
+            "cart_position_margin": 0.05,
+            "terminal_lqr_scale": 1.0,
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 9.0,
@@ -225,9 +244,13 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "link_masses": BASE_LINK_MASSES[:5].copy(),
             "link_lengths": BASE_LINK_LENGTHS[:5].copy(),
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016], dtype=float),
-            "n_horizon": 25,
-            "t_step": 0.07,
+            "n_horizon": 60,
+            "t_step": 0.02,
             "max_swingup_time_s": 7.0,
+            "compensate_solve_time": True,
+            "soft_state_bounds": True,
+            "cart_position_margin": 0.05,
+            "terminal_lqr_scale": 0.5,
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 10.0,
@@ -251,24 +274,28 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "link_masses": BASE_LINK_MASSES[:6].copy(),
             "link_lengths": BASE_LINK_LENGTHS[:6].copy(),
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016, 0.014], dtype=float),
-            "n_horizon": 25,
-            "t_step": 0.07,
+            "n_horizon": 75,
+            "t_step": 0.02,
             "max_swingup_time_s": 7.0,
+            "compensate_solve_time": True,
+            "soft_state_bounds": True,
+            "cart_position_margin": 0.05,
+            "terminal_lqr_scale": 0.01,
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 11.0,
             "angular_velocity_limit": 32.0,
-            "w_energy_stage": 32.0,
+            "w_energy_stage": 13.312779478450873,
             "include_energy_stage_residual": True,
-            "w_upright_stage": 4.5,
-            "w_angular_velocity_stage": 0.16,
-            "w_cart_position_stage": 0.65,
-            "w_cart_velocity_stage": 0.16,
-            "w_energy_terminal": 16.0,
-            "w_upright_terminal": 58.0,
-            "w_angular_velocity_terminal": 3.4,
-            "w_cart_position_terminal": 6.5,
-            "w_cart_velocity_terminal": 1.6,
+            "w_upright_stage": 19.810851941031682,
+            "w_angular_velocity_stage": 0.29851551684672756,
+            "w_cart_position_stage": 0.08790559353959938,
+            "w_cart_velocity_stage": 0.0061142704041868895,
+            "w_energy_terminal": 19.165673357906314,
+            "w_upright_terminal": 10.425708248468645,
+            "w_angular_velocity_terminal": 0.13668245783358743,
+            "w_cart_position_terminal": 37.08135588769836,
+            "w_cart_velocity_terminal": 0.17151487584301542,
             "system_label": "Sextuple Inverted Pendulum on a Cart",
             "gif_filename": "sextuple_inverted_pendulum.gif",
             "initial_theta": np.array(
@@ -280,24 +307,28 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "link_masses": BASE_LINK_MASSES[:7].copy(),
             "link_lengths": BASE_LINK_LENGTHS[:7].copy(),
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016, 0.014, 0.012], dtype=float),
-            "n_horizon": 25,
-            "t_step": 0.08,
+            "n_horizon": 75,
+            "t_step": 0.02,
             "max_swingup_time_s": 7.0,
+            "compensate_solve_time": True,
+            "soft_state_bounds": True,
+            "cart_position_margin": 0.05,
+            "terminal_lqr_scale": 0.0,
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 12.0,
             "angular_velocity_limit": 36.0,
-            "w_energy_stage": 36.0,
+            "w_energy_stage": 65.30747431865457,
             "include_energy_stage_residual": True,
-            "w_upright_stage": 5.0,
-            "w_angular_velocity_stage": 0.18,
-            "w_cart_position_stage": 0.7,
-            "w_cart_velocity_stage": 0.18,
-            "w_energy_terminal": 18.0,
-            "w_upright_terminal": 64.0,
-            "w_angular_velocity_terminal": 3.8,
-            "w_cart_position_terminal": 7.0,
-            "w_cart_velocity_terminal": 1.8,
+            "w_upright_stage": 3.26724838019098,
+            "w_angular_velocity_stage": 0.1723210996387604,
+            "w_cart_position_stage": 0.12034332109420184,
+            "w_cart_velocity_stage": 0.04108122808930516,
+            "w_energy_terminal": 12.724414838724885,
+            "w_upright_terminal": 54.56782468640639,
+            "w_angular_velocity_terminal": 1.500414898269637,
+            "w_cart_position_terminal": 16.42354215584641,
+            "w_cart_velocity_terminal": 2.423846587395818,
             "system_label": "Septuple Inverted Pendulum on a Cart",
             "gif_filename": "septuple_inverted_pendulum.gif",
             "initial_theta": np.array(
@@ -309,9 +340,13 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "link_masses": BASE_LINK_MASSES[:8].copy(),
             "link_lengths": BASE_LINK_LENGTHS[:8].copy(),
             "joint_damping": np.array([0.03, 0.025, 0.02, 0.018, 0.016, 0.014, 0.012, 0.010], dtype=float),
-            "n_horizon": 25,
-            "t_step": 0.07,
+            "n_horizon": 75,
+            "t_step": 0.02,
             "max_swingup_time_s": 7.0,
+            "compensate_solve_time": True,
+            "soft_state_bounds": True,
+            "cart_position_margin": 0.05,
+            "terminal_lqr_scale": 0.0,
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 13.0,
@@ -319,9 +354,9 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "w_energy_stage": 40.0,
             "include_energy_stage_residual": True,
             "w_upright_stage": 5.5,
-            "w_angular_velocity_stage": 0.20,
+            "w_angular_velocity_stage": 0.2,
             "w_cart_position_stage": 0.75,
-            "w_cart_velocity_stage": 0.20,
+            "w_cart_velocity_stage": 0.2,
             "w_energy_terminal": 20.0,
             "w_upright_terminal": 70.0,
             "w_angular_velocity_terminal": 4.2,
@@ -437,6 +472,10 @@ def _finalize_parameters(user_params: Dict[str, Any]) -> SimulationParams:
         w_angular_velocity_terminal=float(raw["w_angular_velocity_terminal"]),
         w_cart_position_terminal=float(raw["w_cart_position_terminal"]),
         w_cart_velocity_terminal=float(raw["w_cart_velocity_terminal"]),
+        terminal_lqr_scale=float(raw.get("terminal_lqr_scale", 0.0)),
+        soft_state_bounds=bool(raw.get("soft_state_bounds", False)),
+        cart_position_margin=float(raw.get("cart_position_margin", 0.0)),
+        compensate_solve_time=bool(raw.get("compensate_solve_time", False)),
         force_limit=float(raw["force_limit"]),
         angular_velocity_limit=float(raw["angular_velocity_limit"]),
         mass_matrix_regularization=float(raw["mass_matrix_regularization"]),
@@ -699,6 +738,44 @@ def _build_recursive_multibody_terms(
     }
 
 
+def compute_upright_lqr_cost(
+    params: SimulationParams,
+    f_expl: ca.Function,
+) -> np.ndarray:
+    """Return the infinite-horizon LQR cost-to-go matrix for the upright equilibrium.
+
+    The linearized plant is discretized at the control interval with a zero-order
+    hold, and the stage weights are the ones the MPC itself uses, so the matrix is
+    the exact tail cost of the (locally linear, unconstrained) MPC problem.
+    """
+    from scipy.linalg import expm, solve_discrete_are
+
+    nx = get_state_size(params.n_links)
+    x = ca.SX.sym("x", nx)
+    u = ca.SX.sym("u", 1)
+    dynamics = f_expl(x, u)
+    jacobians = ca.Function("upright_jac", [x, u], [ca.jacobian(dynamics, x), ca.jacobian(dynamics, u)])
+    a_matrix, b_matrix = (np.asarray(value, dtype=float) for value in jacobians(np.zeros(nx), 0.0))
+
+    dt = float(params.t_step)
+    augmented = np.block([[a_matrix, b_matrix], [np.zeros((1, nx + 1))]])
+    discrete = expm(augmented * dt)
+    a_d, b_d = discrete[:nx, :nx], discrete[:nx, nx:]
+
+    # sin^2(theta / 2) ~ theta^2 / 4, so the upright residual contributes w / 2.
+    n_links = params.n_links
+    stage_weights = np.concatenate((
+        [params.w_cart_position_stage],
+        np.full(n_links, 0.5 * params.w_upright_stage),
+        [params.w_cart_velocity_stage],
+        np.full(n_links, params.w_angular_velocity_stage),
+    ))
+    cost_to_go = solve_discrete_are(
+        a_d, b_d, np.diag(stage_weights) * dt, np.eye(1) * params.input_regularization * dt,
+    )
+    return np.asarray(0.5 * (cost_to_go + cost_to_go.T), dtype=float)
+
+
 def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
     """Build the shared CasADi symbolic dynamics and cost expressions."""
     requested_n_links = int(_param_value(params, "n_links", 3)) if params is not None else 3
@@ -802,6 +879,19 @@ def build_symbolic_model(params: Optional[Mapping[str, Any]] = None) -> Dict[str
     f_expl = ca.vertcat(dpos, dtheta, ddq[0], ddq[1:])
     f_impl = xdot - f_expl
 
+    if params.terminal_lqr_scale > 0.0:
+        cost_to_go = compute_upright_lqr_cost(params, ca.Function("f_expl", [x, u], [f_expl]))
+        # Eigen square root: robust to the extreme conditioning of long chains.
+        eigenvalues, eigenvectors = np.linalg.eigh(cost_to_go)
+        square_root = np.sqrt(np.maximum(eigenvalues, 0.0))[:, None] * eigenvectors.T
+        # sin(theta) keeps the sign of the error correct for links that settle at
+        # any multiple of 2*pi, which sin(theta / 2) does not.
+        upright_error = ca.vertcat(pos, ca.sin(theta), dpos, dtheta)
+        terminal_residual = ca.vertcat(
+            terminal_residual,
+            np.sqrt(params.terminal_lqr_scale) * ca.DM(square_root) @ upright_error,
+        )
+
     return {
         "params": params,
         "x": x,
@@ -853,6 +943,8 @@ def _symbolic_model_cache_key(params: SimulationParams) -> Tuple[Any, ...]:
         float(params.w_angular_velocity_terminal),
         float(params.w_cart_position_terminal),
         float(params.w_cart_velocity_terminal),
+        float(params.terminal_lqr_scale),
+        float(params.t_step) if params.terminal_lqr_scale > 0.0 else 0.0,
         float(params.mass_matrix_regularization),
         float(params.upright_potential_energy),
         float(params.energy_scale),
