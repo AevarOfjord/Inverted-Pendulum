@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from chain_solver import NativeRk4Model, build_chain_solver
 from constants import (
     DEADLINE_SAFETY_MARGIN_S,
 )
@@ -37,7 +38,7 @@ from template_model import (
     unpack_state,
 )
 from template_mpc import template_mpc
-from template_simulator import PhysicsSimulator, Rk4Model
+from template_simulator import PhysicsSimulator, Rk4Model, Rk4Plant
 from utils import pendulum_results_directory, s_to_ms
 from visualization.plots import save_visual_outputs
 
@@ -87,6 +88,34 @@ def build_runtime_parameters(
     return params.with_overrides(**overrides) if overrides else params
 
 
+def build_controller(
+    params: SimulationParams,
+    verbose: bool = True,
+    cache_root: Optional[Path] = None,
+    runtime_metadata_directory: Optional[Path] = None,
+    force_deadline: Optional[bool] = None,
+) -> Any:
+    """Build the solver ``params.solver_backend`` names, ready for ``compute_control``."""
+    if params.solver_backend == "chain":
+        mpc = build_chain_solver(params, force_deadline=force_deadline)
+    elif params.solver_backend == "acados":
+        mpc = template_mpc(
+            params, verbose=verbose, cache_root=cache_root,
+            runtime_metadata_directory=runtime_metadata_directory, force_deadline=force_deadline,
+        )
+    else:
+        raise ValueError(f"Unknown solver backend {params.solver_backend!r}: use 'chain' or 'acados'.")
+    attach_controller_models(mpc, params)
+    return mpc
+
+
+def build_plant(mpc: Any, params: SimulationParams) -> Any:
+    """Build the simulated pendulum that the controller drives."""
+    if params.solver_backend == "chain":
+        return Rk4Plant(params)
+    return PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
+
+
 def initialize_closed_loop_with_params(
     params: SimulationParams,
     verbose: bool = True,
@@ -95,15 +124,14 @@ def initialize_closed_loop_with_params(
     force_deadline: Optional[bool] = None,
 ) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state from a full params object."""
-    mpc = template_mpc(
+    mpc = build_controller(
         params,
         verbose=verbose,
         cache_root=solver_cache_root,
         runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
-    attach_controller_models(mpc, params)
-    simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
+    simulator = build_plant(mpc, params)
     x0 = build_initial_state(params)
     simulator.set_initial_state(x0)
     return params, mpc, simulator, x0
@@ -196,7 +224,7 @@ def _suppress_native_solver_output(enabled: bool):
 def attach_controller_models(mpc: Any, params: SimulationParams) -> None:
     """Give the solver its swing-up plan and the model it predicts and recovers with."""
     mpc.initial_plan = load_initial_guess(params)
-    mpc.recovery_model = Rk4Model(params)
+    mpc.recovery_model = NativeRk4Model(params) if params.solver_backend == "chain" else Rk4Model(params)
     # Build the prediction functions now rather than inside the first control interval.
     upright = np.zeros(params.state_size)
     mpc.recovery_model.advance(upright, 0.0, params.t_step)
@@ -631,12 +659,11 @@ def benchmark_solver_timing(n_links: int, benchmark_steps: int, benchmark_warmup
     """Measure wall-clock MPC solve time over a closed-loop rollout."""
     params = build_runtime_parameters(n_links)
     solver_build_start = time.perf_counter()
-    mpc = template_mpc(params, verbose=False)
+    mpc = build_controller(params, verbose=False)
     solver_build_time = time.perf_counter() - solver_build_start
-    attach_controller_models(mpc, params)
 
     simulator_build_start = time.perf_counter()
-    simulator = PhysicsSimulator.build(params, export_directory=getattr(mpc, "export_directory", None))
+    simulator = build_plant(mpc, params)
     simulator_build_time = time.perf_counter() - simulator_build_start
 
     x_current = build_initial_state(params)

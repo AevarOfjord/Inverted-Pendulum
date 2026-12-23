@@ -231,17 +231,18 @@ def test_summarize_counts_each_mass_error():
 # --- Closed loop with the real solver ---------------------------------------
 
 
-def test_random_start_with_wrong_masses_is_balanced(tmp_path, monkeypatch):
-    """End-to-end check that needs a local acados build."""
+@pytest.mark.parametrize("backend", ["chain", "acados"])
+def test_random_start_with_wrong_masses_is_balanced(backend, tmp_path, monkeypatch):
+    """End-to-end check.  The acados case needs a local acados build."""
     template_mpc = pytest.importorskip("template_mpc")
     params = get_default_parameters(1)
     acados_library = list(Path(params.acados_lib_path).glob("libacados.*"))
-    if template_mpc.AcadosOcp is None or not acados_library:
+    if backend == "acados" and (template_mpc.AcadosOcp is None or not acados_library):
         pytest.skip("acados is not installed")
     import robustness
 
     monkeypatch.setattr(robustness, "SOLVER_CACHE", tmp_path)
-    mpc, params = robustness._build_controller(1, enforce_deadline=False)
+    mpc, params = robustness._build_controller(1, enforce_deadline=False, backend=backend)
     result = robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False)
     assert result.success, result.outcome
 
