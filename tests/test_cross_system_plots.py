@@ -16,6 +16,7 @@ def test_cross_system_plots_work_with_single_available_link_count(tmp_path):
                 "horizon": 20,
                 "horizon_time_s": 1.0,
                 "convergence_metrics": {
+                    "converged": 1,
                     "convergence_time_s": 2.5,
                 },
                 "timing_metrics": {

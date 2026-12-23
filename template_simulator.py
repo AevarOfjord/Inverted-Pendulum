@@ -120,6 +120,50 @@ def _build_cvodes_simulator(params: Mapping[str, Any]) -> CasadiSimulator:
     return CasadiSimulator(integrator=integrator, state_size=int(symbolic["params"]["state_size"]))
 
 
+class Rk4Model:
+    """Explicit RK4 model stepped at the physics rate.
+
+    Used by the controller to predict the state across its own solve time, and by
+    the robustness benchmark as a plant whose parameters can differ from the
+    controller's without generating and compiling a solver for each one.
+    """
+
+    def __init__(self, params: Mapping[str, Any]):
+        from constants import PHYSICS_DT_S
+
+        symbolic = build_symbolic_model(params)
+        x, u, dt = symbolic["x"], symbolic["u"], PHYSICS_DT_S
+        dynamics = ca.Function("f", [x, u], [symbolic["f_expl"]])
+        k1 = dynamics(x, u)
+        k2 = dynamics(x + 0.5 * dt * k1, u)
+        k3 = dynamics(x + 0.5 * dt * k2, u)
+        k4 = dynamics(x + dt * k3, u)
+        self._tick = ca.Function("tick", [x, u], [x + dt / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)])
+        self._dt = dt
+        self._state_size = int(x.shape[0])
+        self._advance: dict[int, ca.Function] = {}
+
+    def advance(self, state: np.ndarray, force: float, duration_s: float) -> np.ndarray:
+        """Return the state after holding one force for the given duration."""
+        ticks = max(1, round(duration_s / self._dt))
+        if ticks not in self._advance:
+            x = ca.MX.sym("x", self._state_size)
+            u = ca.MX.sym("u")
+            result = x
+            for _ in range(ticks):
+                result = self._tick(result, u)
+            self._advance[ticks] = ca.Function(f"advance_{ticks}", [x, u], [result])
+        next_state = self._advance[ticks](np.asarray(state, dtype=float).reshape(-1), float(force))
+        return np.asarray(next_state, dtype=float).reshape(-1)
+
+    def rollout(self, state: np.ndarray, forces: np.ndarray, interval_s: float) -> np.ndarray:
+        """Return the states reached under a force sequence, including the start."""
+        states = [np.asarray(state, dtype=float).reshape(-1)]
+        for force in np.asarray(forces, dtype=float).reshape(-1):
+            states.append(self.advance(states[-1], float(force), interval_s))
+        return np.asarray(states)
+
+
 class PhysicsSimulator:
     """Decoupled plant simulator: takes N substeps of PHYSICS_DT_S per control tick.
 
@@ -147,7 +191,7 @@ class PhysicsSimulator:
         return result
 
     @classmethod
-    def build(cls, params: Mapping[str, Any], export_directory: Optional[Path] = None) -> "PhysicsSimulator":
+    def build(cls, params: Mapping[str, Any], export_directory: Optional[Path] = None) -> PhysicsSimulator:
         """Build a 1ms physics simulator for the given model parameters.
 
         Uses the existing sim solver but overrides its integration period T

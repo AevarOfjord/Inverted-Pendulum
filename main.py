@@ -11,8 +11,8 @@ Kept here: matplotlib env setup (must run before any import of matplotlib),
 from __future__ import annotations
 
 import argparse
-import os
 import warnings
+
 try:
     import tomllib  # Python 3.11+
 except ImportError:
@@ -22,6 +22,7 @@ except ImportError:
         tomllib = None  # type: ignore[assignment]
 from pathlib import Path
 from typing import Any, Dict, Optional, cast
+
 from runtime_env import configure_project_environment
 
 # --- Environment setup (must run before matplotlib-heavy imports) ---
@@ -29,6 +30,15 @@ configure_project_environment()
 PROJECT_ROOT = Path(__file__).resolve().parent
 
 # --- Public API re-exports (kept for backwards compatibility) ----------------
+from defaults_updater import (  # noqa: E402
+    finalize_full_pipeline_showdown,
+    restore_solver_defaults,
+    snapshot_current_profile,
+    snapshot_current_sweep_winners,
+    update_defaults_from_best_full_sweep,
+    update_defaults_from_cmaes,
+    update_defaults_from_sweep,
+)
 from simulation import (  # noqa: E402
     benchmark_solver_timing,
     build_runtime_parameters,
@@ -44,17 +54,7 @@ from sweep import (  # noqa: E402
     run_profile_all_modes,
     sweep_control_intervals,
 )
-from defaults_updater import (  # noqa: E402
-    finalize_full_pipeline_showdown,
-    restore_solver_defaults,
-    snapshot_current_profile,
-    snapshot_current_sweep_winners,
-    update_defaults_from_best_full_sweep,
-    update_defaults_from_cmaes,
-    update_defaults_from_sweep,
-)
 from tuning_cmaes import run_cmaes_weight_tuning  # noqa: E402
-
 
 # ---------------------------------------------------------------------------
 # Config loading
@@ -328,6 +328,35 @@ def parse_args() -> argparse.Namespace:
         help="Which sweep winner mode to freeze for CMA-ES timing selection (default: %(default)s).",
     )
     parser.add_argument(
+        "--robustness",
+        action="store_true",
+        help="Measure the success rate over random starts and unknown link-mass errors.",
+    )
+    parser.add_argument(
+        "--robustness-trials",
+        type=int,
+        default=50,
+        help="Random starts per mass-error level for --robustness (default: %(default)s).",
+    )
+    parser.add_argument(
+        "--robustness-workers",
+        type=int,
+        default=1,
+        metavar="N",
+        help="Parallel trials for --robustness. Stay below the core count: contention makes solves late.",
+    )
+    parser.add_argument(
+        "--robustness-first-seed",
+        type=int,
+        default=1000,
+        help="First random seed (default: %(default)s). Use seeds below 1000 while tuning.",
+    )
+    parser.add_argument(
+        "--generate-plan",
+        action="store_true",
+        help="Recompute the stored swing-up plan that warm-starts the controller.",
+    )
+    parser.add_argument(
         "--cmaes-timing-source",
         choices=("sweep_winner", "current_defaults"),
         default="sweep_winner",
@@ -417,6 +446,20 @@ if __name__ == "__main__":
 
     if arguments.prepare_runtime:
         prepare_runtime_assets(arguments.links)
+    elif arguments.robustness:
+        from robustness import run_benchmark
+
+        run_benchmark(
+            arguments.links,
+            trials=arguments.robustness_trials,
+            workers=arguments.robustness_workers,
+            first_seed=arguments.robustness_first_seed,
+            output_directory=arguments.output_dir,
+        )
+    elif arguments.generate_plan:
+        from swingup_plan import generate_plan
+
+        generate_plan(arguments.links)
     elif arguments.tune_cmaes:
         run_cmaes_weight_tuning(
             arguments.links,

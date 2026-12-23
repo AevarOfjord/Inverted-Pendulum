@@ -24,12 +24,9 @@ Keep the profile internally consistent:
 
 ## 2. Extend The Solver Profile In `template_mpc.py`
 
-`_solver_profile()` currently supports `1..8` links.
+`_solver_profile()` uses the same SQP design for every link count. Links up to `EXPLICIT_INTEGRATOR_MAX_LINKS` use the explicit integrator, and longer chains use the implicit one. A new higher-link system gets the implicit integrator by default.
 
-- `1..3` use `SQP_RTI`
-- `4..8` use full `SQP`
-
-For a new higher-link system, start conservatively and assume it will need the robustness-first full-SQP path until timing data proves otherwise.
+Then compute its swing-up plan with `main.py --links N --generate-plan`, which writes `configs/swingup_plans/N.json`.
 
 ## 3. Extend CLI Validation In `main.py`
 
@@ -42,6 +39,7 @@ Update `--links` validation so the new case participates in:
 - `restore-N`
 - `compare-N`
 - `full-N`
+- `robust-N`
 
 ## 4. Update The Makefile
 

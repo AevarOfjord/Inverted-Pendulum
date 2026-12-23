@@ -30,6 +30,8 @@ TEST_SWEEP_TOTAL_PER_LINK := $(SWEEP_TOTAL_PER_LINK)
 TEST_SWEEP_TOTAL_ALL := $(SWEEP_TOTAL_ALL)
 SWEEP_WORKERS ?= 8
 TEST_PARALLEL_WORKERS := $(SWEEP_WORKERS)
+ROBUST_TRIALS ?= 50
+ROBUST_WORKERS ?= 2
 CMAES_GENERATIONS ?= 12
 CMAES_POPSIZE ?= 12
 CMAES_WORKERS ?= 8
@@ -74,8 +76,8 @@ CMAKE_CACHE_RESET = \
 	build-native build-native-fresh prepare-runtime-all \
 	run-all sweep-all cmaes-all full-all results-all update-all restore-all \
 	purge-all compare-all update-docs benchmark-native postprocess-native cross-plots \
-	clean distclean help cross-and-showcase \
-	$(foreach n,$(LINK_COUNTS),run-$(n) sweep-$(n) cmaes-$(n) full-$(n) results-$(n) update-$(n) restore-$(n) purge-$(n) compare-$(n) run-native-$(n))
+	robust-all clean distclean help cross-and-showcase \
+	$(foreach n,$(LINK_COUNTS),robust-$(n) plan-$(n) run-$(n) sweep-$(n) cmaes-$(n) full-$(n) results-$(n) update-$(n) restore-$(n) purge-$(n) compare-$(n) run-native-$(n))
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 
@@ -125,7 +127,9 @@ install-tera-renderer:
 	fi
 
 build-acados:
-	@if [ "$(UNAME_S)" = "Darwin" ] && { [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; }; then \
+	@if [ "$(UNAME_S)" != "Darwin" ]; then \
+		$(MAKE) build-acados-no-openmp; \
+	elif [ -z "$(LIBOMP_PREFIX)" ] || [ ! -d "$(LIBOMP_PREFIX)" ]; then \
 		printf "libomp not found; building acados without OpenMP.\n"; \
 		$(MAKE) build-acados-no-openmp; \
 	else \
@@ -161,6 +165,7 @@ build-acados-no-openmp:
 	$(call CMAKE_CACHE_RESET,acados/build,acados)
 	@printf "Configuring acados build without OpenMP...\n"
 	@cmake -S acados -B acados/build \
+		-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
 		-DACADOS_WITH_QPOASES=ON \
 		-DACADOS_WITH_OPENMP=OFF \
 		-DBUILD_SHARED_LIBS=ON
@@ -225,6 +230,22 @@ $(foreach n,$(LINK_COUNTS),$(eval $(call make-run-target,$(n))))
 
 run-all: $(foreach n,$(LINK_COUNTS),run-$(n))
 	@printf "\033[1;36m>> Completed run-all\033[0m\n"
+
+# ── Robustness ───────────────────────────────────────────────────────────────
+# robust-N  Success rate over random starts and unknown mass errors
+# plan-N    Recompute the stored swing-up plan (after changing the model or weights)
+# ─────────────────────────────────────────────────────────────────────────────
+
+define make-robust-target
+robust-$(1):
+	@$(PYTHON) main.py --links $(1) --robustness --robustness-trials $(ROBUST_TRIALS) --robustness-workers $(ROBUST_WORKERS)
+
+plan-$(1):
+	@$(PYTHON) main.py --links $(1) --generate-plan
+endef
+$(foreach n,$(LINK_COUNTS),$(eval $(call make-robust-target,$(n))))
+
+robust-all: $(foreach n,$(LINK_COUNTS),robust-$(n))
 
 # ── Sweep ─────────────────────────────────────────────────────────────────────
 # sweep-N  Parallel grid search + serial revalidation of top 10 per mode
@@ -510,6 +531,12 @@ help:
 	@printf "  update-N  (update-1 .. update-8)\n"
 	@printf "                             Regenerate docs and cross-system plots\n"
 	@printf "  update-all                 Run one global docs and cross-system plot refresh\n"
+	@printf "\n"
+	@printf "Robustness:\n"
+	@printf "  robust-N  (robust-1 .. robust-8)\n"
+	@printf "                             Success rate over random starts and mass errors\n"
+	@printf "                             ROBUST_TRIALS=50 ROBUST_WORKERS=2\n"
+	@printf "  plan-N                     Recompute the stored swing-up plan\n"
 	@printf "\n"
 	@printf "Restore:\n"
 	@printf "  restore-N  (restore-1 .. restore-8)\n"

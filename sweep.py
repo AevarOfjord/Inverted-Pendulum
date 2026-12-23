@@ -10,6 +10,7 @@ This module owns:
 from __future__ import annotations
 
 import concurrent.futures
+import gc
 import json
 import math
 import os
@@ -18,6 +19,13 @@ import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from constants import (
+    SWEEP_BALANCE_HOLD_TIME_S,
+    SWEEP_EARLY_ABORT_CAP_S,
+    SWEEP_EARLY_ABORT_GRACE_S,
+    SWEEP_MAX_SOLVE_TIME_8LINK_S,
+    SWEEP_MAX_SOLVE_TIME_S,
+)
 from io_csv import load_sweep_summary_csv, load_time_series_csv, save_sweep_summary_csv
 from metrics import (
     compute_control_metrics,
@@ -30,32 +38,18 @@ from scoring import compute_control_interval_score
 from simulation import (
     build_runtime_parameters,
     execute_closed_loop,
-    get_output_directory,
     postprocess_saved_csv,
-)
-from template_mpc import template_mpc
-from constants import (
-    DUAL_MODE_MIN_LINKS,
-    SWEEP_BALANCE_HOLD_TIME_S,
-    SWEEP_EARLY_ABORT_CAP_S,
-    SWEEP_EARLY_ABORT_GRACE_S,
-    SWEEP_MAX_SOLVE_TIME_S,
-    SWEEP_MAX_SOLVE_TIME_8LINK_S,
 )
 from utils import (
     mode_csv_suffix,
     mode_display_name,
     mode_internal_name,
     mode_results_folder_name,
-    normalize_mode_label,
     ms_to_s,
     pendulum_folder_name,
     pendulum_results_directory,
     pendulum_results_mode_directory,
-    pendulum_tuning_cmaes_mode_directory,
-    pendulum_tuning_directory,
     pendulum_tuning_sweep_directory,
-    pendulum_tuning_sweep_mode_directory,
 )
 from visualization.reports import save_control_interval_sweep_summary_markdown
 from visualization.sweep_plots import (
@@ -409,7 +403,7 @@ def _run_sweep_job(
 
     Top-level so ProcessPoolExecutor can serialize it with its built-in mechanism.
     """
-    # Suppress all acados/CasADi noise (version warnings, SQP_RTI messages).
+    # Suppress all acados/CasADi noise (version warnings, solver messages).
     # These land on the C-level file descriptors, so we redirect at the OS level.
     devnull_fd = os.open(os.devnull, os.O_WRONLY)
     old_stdout = os.dup(1)
@@ -1286,7 +1280,7 @@ def sweep_control_intervals(
             f"or `{ENABLE_DEADLINE_PASS_5PLUS_ENV}=1 make test{n_links}`."
         )
     else:
-        print(f"\n── Real Time Feasible pass ──")
+        print("\n── Real Time Feasible pass ──")
         feasible_rows = _run_sweep_pass(
             [(n_links, ci, h, feasible_root) for _n, ci, h, _root in jobs],
             workers, sweep_abort_state, displayed_total, progress_offset,
@@ -1298,7 +1292,7 @@ def sweep_control_intervals(
         )
         print(f"Real Time Feasible sweep saved to {feasible_csv}")
 
-    print(f"\n── Non Real Time Feasible pass ──")
+    print("\n── Non Real Time Feasible pass ──")
     nonfeasible_rows = _run_sweep_pass(
         [(n_links, ci, h, nonfeasible_root) for _n, ci, h, _root in jobs],
         workers,
@@ -1536,7 +1530,7 @@ def analyze_control_interval_sweep(
     nonfeasible_meta = None
 
     if feasible_csv.exists():
-        print(f"\n── Analyzing deadline-enforced sweep ──")
+        print("\n── Analyzing deadline-enforced sweep ──")
         feasible_dir = get_mode_sweep_output_directory(n_links, "feasible", sweep_root=sweep_dir)
         feasible_meta = _analyze_single_csv(
             feasible_csv,
@@ -1551,7 +1545,7 @@ def analyze_control_interval_sweep(
         )
 
     if nonfeasible_csv.exists():
-        print(f"\n── Analyzing unbounded sweep ──")
+        print("\n── Analyzing unbounded sweep ──")
         nonfeasible_dir = get_mode_sweep_output_directory(n_links, "nonfeasible", sweep_root=sweep_dir)
         nonfeasible_meta = _analyze_single_csv(
             nonfeasible_csv,
@@ -1775,6 +1769,10 @@ def run_profile_all_modes(
         f"Running with current profile: dt={params.t_step:.3f}s, H={params.n_horizon}, "
         "deadline=enforced"
     )
+    # Rendering the first run leaves many plot objects behind. Without this, a garbage
+    # collection that scans them can pause the loop for longer than a control interval.
+    gc.collect()
+    gc.freeze()
     feasible_result = execute_closed_loop(
         params=params,
         output_directory=feasible_dir,
@@ -1784,23 +1782,21 @@ def run_profile_all_modes(
         print_summary=True,
         force_deadline=True,
     )
+    gc.unfreeze()
     feasible_timing = feasible_result.get("timing_metrics", {})
     feasible_missed = int(feasible_timing.get("missed_deadlines", 1))
+    placeholder_path = feasible_dir / "no_real_time_feasible_solution.png"
     if feasible_missed > 0:
-        print(
-            f"\n  Real Time Feasible run missed {feasible_missed} deadline(s). "
-            "Saving placeholder — no artifacts generated."
-        )
-        save_placeholder_artifact(
-            "No real time feasible solution found.",
-            feasible_dir / "no_real_time_feasible_solution.png",
-        )
+        print(f"\n  Real Time Feasible run missed {feasible_missed} deadline(s).")
+        save_placeholder_artifact("No real time feasible solution found.", placeholder_path)
     else:
-        postprocess_saved_csv(
-            n_links=n_links,
-            output_directory=feasible_dir,
-            save_animation=True,
-        )
+        placeholder_path.unlink(missing_ok=True)
+    # Always render this run, so results from an earlier controller are never left in place.
+    postprocess_saved_csv(
+        n_links=n_links,
+        output_directory=feasible_dir,
+        save_animation=True,
+    )
 
     feasible_csv = feasible_dir / "time_series.csv"
     feasible_row = _build_result_summary_row(
