@@ -34,6 +34,7 @@ The repo has two execution layers that share the same generated acados artifacts
 | `template_model.py` | symbolic N-link dynamics and per-link default parameters |
 | `template_mpc.py` | acados solver construction, cache signature, runtime overrides |
 | `template_simulator.py` | 1 kHz plant simulator used by Python-side execution |
+| `mass_estimator.py` | online estimate of the link masses from the measured motion |
 | `swingup_plan.py` | offline swing-up plans used as the first solver guess |
 | `robustness.py` | success-rate benchmark over random starts and mass errors |
 | `scoring.py` | feasibility gating and ranking for sweep rows |

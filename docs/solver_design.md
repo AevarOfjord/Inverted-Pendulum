@@ -6,14 +6,14 @@ The controller uses acados to solve a nonlinear MPC problem every 20 ms. One sol
 
 A solve takes time, and the pendulum keeps moving while it runs. The controller accounts for that:
 
-1. Measure the state at the start of interval `k`.
+1. Measure the state at the start of interval `k`, and use it to update the link mass estimate.
 2. Predict the state at the start of interval `k+1`, using the force that is already being applied during `k`.
 3. Solve the MPC problem from that predicted state.
 4. Apply the result during interval `k+1`.
 
-The solver therefore has the whole interval to finish. If it finishes late in `Real Time Feasible` mode, the previous force is held for one more interval. The simulation, the robustness benchmark and the C++ runtime all apply commands this way. Set `compensate_solve_time` to `false` to get the older behavior, where a command takes effect the instant the state is measured.
+The solver therefore has the whole interval to finish. If it finishes late in `Real Time Feasible` mode, its result is thrown away and the cart gets the force that the previous solve planned for that interval. The next solve then also starts from that previous plan, because a plan built on a force the cart never received is a poor starting point. The simulation, the robustness benchmark and the C++ runtime all delay commands by one interval in this way. The C++ runtime does not enforce the deadline. Set `compensate_solve_time` to `false` to get the older behavior, where a command takes effect the instant the state is measured.
 
-The time charged to the controller covers the prediction, the solve and any recovery. It does not cover the Python code that shifts the previous solution between solves. The C++ runtime is the better reference for total loop time.
+The time charged to the controller covers the mass estimate, the prediction, the solve and any recovery. It does not cover the Python code that shifts the previous solution between solves. The C++ runtime is the better reference for total loop time.
 
 ## Solver Settings
 
@@ -32,7 +32,7 @@ The time charged to the controller covers the prediction, the solve and any reco
 | Links | Horizon | Prediction integrator |
 | ---: | ---: | --- |
 | 1 to 4 | 50 steps, 1.0 s | explicit RK4, 10 ms steps |
-| 5 | 60 steps, 1.2 s | explicit RK4, 20 ms steps |
+| 5 | 60 steps, 1.2 s | explicit RK4, 10 ms steps |
 | 6 to 8 | 75 steps, 1.5 s | implicit Runge-Kutta, 20 ms steps |
 
 ## Why It Is Built This Way
@@ -43,18 +43,27 @@ The time charged to the controller covers the prediction, the solve and any reco
 
 **Soft state bounds.** Cart position, cart velocity and link rate limits are penalized rather than hard, so a small violation does not make the problem infeasible. The cart bound sits `cart_position_margin` (5 cm) inside the real track end.
 
-**Explicit integration up to 5 links.** RK4 is about three times cheaper than the implicit scheme on the 5-link model. With 6 or more links the angular rates are too high for RK4 at an affordable step.
+**Link masses estimated while running.** A long chain cannot be balanced with a model whose masses are a few percent off. One control interval after each measurement, `mass_estimator.py` compares where the chain is with where the model expected it, and corrects one scale factor per link with a recursive least-squares step. Within about 0.2 s of motion the masses are known to a fraction of a percent. The scales are runtime parameters of the solver, so the dynamics, the energy target and the LQR terminal cost all follow them without recompiling. The LQR matrix changes many times over within a 5% mass error, so its Cholesky factor is expanded to first order in the scales. The estimator assumes that mass and inertia change together and that everything else in the model is known. Set `estimate_link_masses` to `false` to trust the nominal masses.
+
+**A hand-derived Jacobian of the dynamics.** Most of the solve time used to go into the sensitivities of the dynamics. `build_dynamics_function()` differentiates the equation of motion `M(q) a = r` itself instead of the elimination that solves it. This needs about a sixth of the operations for 5 links and gives the same numbers.
+
+**10 ms prediction steps for 5 links.** With 20 ms steps the prediction was sometimes wrong by more than 0.1 rad/s after one interval, when a link whips around quickly. The plan then no longer matched the real motion and the next solves failed. The cheaper Jacobian made room for the finer step.
+
+**A limit of 40 QP iterations for 5 links.** Normal solves need 5 to 15. A solve that needs hundreds takes many control intervals and rarely gives a useful plan.
+
+**Explicit integration up to 5 links.** RK4 is much cheaper than the implicit scheme on the 5-link model. With 6 or more links the angular rates are too high for RK4 at an affordable step.
 
 **A stored swing-up plan as the first guess.** From rest, the solver has a poor local solution, which is to do nothing. `configs/swingup_plans/` holds one plan per link count, computed offline from many starting guesses. It is only a first guess: the controller re-optimizes it from the measured state at every step. The plan is used when the first predicted state is near hanging at rest. Regenerate a plan with `make plan-N` after changing the model or weights.
 
-**Recovery from failed solves.** When a solve fails, the solver memory is cleared, the previous plan is simulated from the current state to get a consistent guess, and the problem is solved again. If that fails too, the next force of the previous plan is applied.
+**Recovery from failed solves.** When a solve fails, the solver memory is cleared, the previous plan is simulated from the current state to get a consistent guess, and the problem is solved again. When the deadline is enforced this second solve is limited to one iteration. If that fails too, the next force of the previous plan is applied.
 
 ## Limits
 
-- **5 links** need the solver to keep up with a fast, sensitive system. Recovery solves can take longer than 20 ms, and success drops when link masses are wrong. The README table has the measured rates.
-- **6 and 7 links** take far longer than 20 ms to solve on the test machine, so their results ignore the deadline. They also failed every trial with masses off by up to 2%.
-- **Unknown masses get much harder with chain length.** Linear analysis of the upright position shows that a fixed LQR gain, computed for the nominal masses, still stabilizes 4 links in every sampled case with errors of up to 5%. With 6 links it does so in only 2 to 15 of 40 cases, and with 8 links it mostly fails at 1%. This is a property of that kind of feedback, not of solver speed. Estimating the masses online would be the natural next step.
-- **The state is assumed to be measured exactly.** There is no sensor noise or state estimator.
+- **6 and 7 links** take far longer than 20 ms to solve on the test machine, so their results ignore the deadline. With wrong masses they balance in about two of three trials.
+- **Long chains need the mass estimate.** Linear analysis of the upright position shows that a fixed LQR gain, computed for the nominal masses, still stabilizes 4 links in every sampled case with errors of up to 5%. With 6 links it does so in only 2 to 15 of 40 cases, and with 8 links it mostly fails at 1%. With estimation switched off, 5 links balance in 5 of 50 tuning trials at 5% error.
+- **The state is assumed to be measured exactly.** There is no sensor noise or state estimator, and this matters: in a test with random measurement noise of only 0.0001 rad and 0.001 rad/s, 5 links failed all 30 runs. They also failed with exact masses and estimation off, so the cause is the balancing, not the mass estimate.
+- **Only link masses are estimated.** Wrong lengths, friction or cart mass would be mistaken for wrong link masses.
+- **The C++ runtime does not estimate masses yet.** It simulates the nominal masses and runs the solver with them.
 
 ## Cache Behavior
 
