@@ -1,6 +1,8 @@
 # MPC Solver Design
 
-The controller uses acados to solve a nonlinear MPC problem every 20 ms. One solver design covers every link count. Only the integrator, the horizon and the weights change with chain length.
+The controller solves a nonlinear MPC problem every 20 ms. One design covers every link count. Only the integrator, the horizon and the weights change with chain length.
+
+Two solvers can solve that problem. The default is the project's own [chain solver](chain_solver.md). The acados solver described below under Solver Settings is the reference it was built against, and the C++ runtime still uses it. Timing remarks on this page are about acados unless they say otherwise.
 
 ## What Happens In One Control Interval
 
@@ -15,7 +17,7 @@ The solver therefore has the whole interval to finish. If it finishes late in `R
 
 The time charged to the controller covers the mass estimate, the prediction, the solve and any recovery. It does not cover the Python code that shifts the previous solution between solves. The C++ runtime is the better reference for total loop time.
 
-## Solver Settings
+## Solver Settings (acados)
 
 | Parameter | Value |
 | --- | --- |
@@ -59,7 +61,7 @@ The time charged to the controller covers the mass estimate, the prediction, the
 
 ## Limits
 
-- **6 and 7 links** take far longer than 20 ms to solve on the test machine, so their results ignore the deadline. With wrong masses they balance in about two of three trials.
+- **6 or more links need the chain solver.** With acados they take far longer than 20 ms to solve on the test machine.
 - **Long chains need the mass estimate.** Linear analysis of the upright position shows that a fixed LQR gain, computed for the nominal masses, still stabilizes 4 links in every sampled case with errors of up to 5%. With 6 links it does so in only 2 to 15 of 40 cases, and with 8 links it mostly fails at 1%. With estimation switched off, 5 links balance in 5 of 50 tuning trials at 5% error.
 - **The state is assumed to be measured exactly.** There is no sensor noise or state estimator, and this matters: in a test with random measurement noise of only 0.0001 rad and 0.001 rad/s, 5 links failed all 30 runs. They also failed with exact masses and estimation off, so the cause is the balancing, not the mass estimate.
 - **Only link masses are estimated.** Wrong lengths, friction or cart mass would be mistaken for wrong link masses.
@@ -71,6 +73,7 @@ The compiled solver cache signature is defined in `template_mpc.py` by `_solver_
 
 ## Related Docs
 
+- [Chain solver](chain_solver.md)
 - [Robustness benchmark](robustness.md)
 - [MPC cost function](cost_function.md)
 - [Sweep methodology](sweep_methodology.md)

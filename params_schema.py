@@ -68,6 +68,8 @@ class SimulationConfig(Mapping[str, Any]):
     compensate_solve_time: bool
     # Estimate the link masses while running and let the controller's model follow.
     estimate_link_masses: bool
+    # "chain" for the project's own solver (chain_solver.py), "acados" for the generated one.
+    solver_backend: str
     force_limit: float
     angular_velocity_limit: float
     mass_matrix_regularization: float
