@@ -73,7 +73,8 @@ It does **not** by itself make the project hardware-validated. It just gives the
 - `1..7` links are reliable in simulation in real time, from random starts and with moderately wrong masses
 - `8` links balance in most trials, but not all
 - the native runtime still uses acados, which is too slow for `6..8` links
-- the state is assumed to be measured exactly, and there is no hardware validation yet
+- control from noisy position readings works for 1 to 5 links, but 5 links need sensors of about 16 bits or better
+- there is no hardware validation yet
 
 The [robustness benchmark](robustness.md) has the measured success rates.
 
