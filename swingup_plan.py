@@ -7,7 +7,7 @@ different starting guesses and keeping the cheapest answer, avoids that.  It is
 only a guess: the controller re-optimizes it from the measured state every step.
 
 Plans live in ``configs/swingup_plans/<N>.json`` and are resampled in time, so
-one plan serves every control interval and horizon in a sweep.
+one plan serves every control interval and horizon.
 """
 from __future__ import annotations
 

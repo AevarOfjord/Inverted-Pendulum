@@ -1,7 +1,7 @@
 // Sequential quadratic programming solver written for this project's swing-up problem.
 //
-// It solves the same optimal control problem as template_mpc.py builds for acados, and is
-// fast because it only solves that problem:
+// The problem is described in docs/solver_design.md.  The solver is fast because it only
+// solves that problem:
 //   * the equations of motion are hand-written and run for several horizon stages at once
 //     in SIMD lanes (chain_model.hpp);
 //   * there is one input, so every Riccati step divides by a number instead of

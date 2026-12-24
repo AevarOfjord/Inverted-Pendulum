@@ -33,7 +33,6 @@ from constants import (
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
     CORRECTION_MAX_ANGLE_RAD,
     CORRECTION_MAX_RATE_RAD_S,
-    DEADLINE_DEFAULT_MAX_LINKS,
     DEADLINE_SAFETY_MARGIN_S,
     PHYSICS_DT_S,
 )
@@ -45,7 +44,6 @@ from swingup_plan import (
 )
 from template_model import pack_state
 from template_simulator import ROLLOUT_STEP_S
-from utils import pendulum_folder_name
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 # Sensor noise the settings file assumes, about that of a 16-bit encoder.
@@ -143,13 +141,11 @@ class Command(ctypes.Structure):
 
 
 def _controller_inputs(
-    params: SimulationParams, enforce_deadline: Optional[bool], sensors: Optional[Sensors] = None,
+    params: SimulationParams, enforce_deadline: bool, sensors: Optional[Sensors] = None,
 ) -> tuple[_ProblemData, _ControllerSettings, Optional[np.ndarray], Any]:
     if not (params.compensate_solve_time and params.soft_state_bounds):
         raise ValueError("The C++ controller needs compensate_solve_time and soft_state_bounds.")
     substeps, iterations = solver_settings(params)
-    if enforce_deadline is None:
-        enforce_deadline = params.n_links <= DEADLINE_DEFAULT_MAX_LINKS["chain"]
     answer_delay = 0.0 if sensors is None else sensors.answer_delay_s
     settings = _ControllerSettings(
         interval_s=params.t_step, physics_step_s=PHYSICS_DT_S, rollout_step_s=ROLLOUT_STEP_S,
@@ -175,7 +171,7 @@ class NativeController:
     """
 
     def __init__(
-        self, params: SimulationParams, enforce_deadline: Optional[bool] = None, sensors: Optional[Sensors] = None,
+        self, params: SimulationParams, enforce_deadline: bool = True, sensors: Optional[Sensors] = None,
         plan: Optional[tuple[np.ndarray, np.ndarray]] = None,
     ) -> None:
         self._library = load_library()
@@ -317,7 +313,7 @@ def _as_dict(structure: ctypes.Structure) -> dict[str, Any]:
 
 
 def build_runtime_config(
-    params: SimulationParams, enforce_deadline: Optional[bool] = None, sensors: Sensors = Sensors(DEFAULT_READING_STD),
+    params: SimulationParams, enforce_deadline: bool = True, sensors: Sensors = Sensors(DEFAULT_READING_STD),
 ) -> dict[str, Any]:
     """Return everything the native runtime needs to build the controller and simulate a run."""
     problem, settings, lqr, plan = _controller_inputs(params, enforce_deadline, sensors)
@@ -336,13 +332,13 @@ def build_runtime_config(
         "balance_rate_rad_s": CONVERGENCE_RATE_THRESHOLD_RAD_S,
         "balance_cart_position_m": CONVERGENCE_CART_POSITION_THRESHOLD_M,
         "system_label": params.system_label,
-        "output_folder_name": pendulum_folder_name(int(params.n_links)),
+        "output_folder_name": f"{params.n_links}_link",
     }
 
 
 def write_runtime_config(params: SimulationParams, path: Optional[Path] = None) -> Path:
     """Write the native runtime's settings and return where they are."""
-    target = path or PROJECT_ROOT / params.code_export_directory / "runtime_config.json"
+    target = path or PROJECT_ROOT / "build" / "runtime" / f"{params.n_links}_link.json"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(build_runtime_config(params), indent=1, allow_nan=False) + "\n", encoding="utf-8")
     return target
