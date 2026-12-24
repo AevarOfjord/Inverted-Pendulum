@@ -3,7 +3,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -96,22 +96,22 @@ def build_robustness_table(directory: Path) -> str:
     return "\n".join(lines)
 
 
-def build_sensor_noise_table(directory: Path) -> str:
-    """Build the success-rate table over sensor noise from the benchmark results."""
+def _build_condition_table(directory: Path, key: str, label: Callable[[Any], str]) -> str:
+    """Build a success-rate table with one column for every value of ``key``."""
     payloads = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(directory.glob("*_link.json"))]
-    levels = sorted({row["sensor_noise"] for payload in payloads for row in payload["summary"]})
+    values = list(dict.fromkeys(row[key] for payload in payloads for row in payload["summary"]))
     lines = [
-        "| Links | " + " | ".join(f"noise {level:.0e}" for level in levels) + " | Median solve [ms] | Late solves |",
-        "| ---: | " + " | ".join("---:" for _ in levels) + " | ---: | ---: |",
+        "| Links | " + " | ".join(label(value) for value in values) + " | Median solve [ms] | Late solves |",
+        "| ---: | " + " | ".join("---:" for _ in values) + " | ---: | ---: |",
     ]
     for payload in payloads:
-        rows = {row["sensor_noise"]: row for row in payload["summary"]}
+        rows = {row[key]: row for row in payload["summary"]}
         cells = []
-        for level in levels:
-            if level not in rows:
+        for value in values:
+            if value not in rows:
                 cells.append("")
                 continue
-            row = rows[level]
+            row = rows[value]
             swaying = row["outcomes"].get("upright_outside_band", 0)
             cells.append(f"{row['successes']}/{row['trials']}" + (f" (+{swaying} swaying)" if swaying else ""))
         solve_ms = max(row["median_solve_ms"] for row in payload["summary"])
@@ -119,6 +119,16 @@ def build_sensor_noise_table(directory: Path) -> str:
         solves = sum(row["solves"] for row in payload["summary"])
         lines.append(f"| {payload['n_links']} | " + " | ".join(cells) + f" | {solve_ms:.1f} | {late} of {solves} |")
     return "\n".join(lines)
+
+
+def build_sensor_noise_table(directory: Path) -> str:
+    """Build the success-rate table over sensor noise from the benchmark results."""
+    return _build_condition_table(directory, "sensor_noise", lambda level: f"noise {level:.0e}")
+
+
+def build_realism_table(directory: Path) -> str:
+    """Build the success-rate table over the flaws of a real chain from the benchmark results."""
+    return _build_condition_table(directory, "flaws", str)
 
 
 def build_published_runs_table(data_directory: Path) -> str:
@@ -210,6 +220,9 @@ def main() -> None:
     _patch_markdown_file(readme_path, "ROBUSTNESS_TABLE", build_robustness_table(PROJECT_ROOT / "data" / "robustness"))
     _patch_markdown_file(
         readme_path, "SENSOR_NOISE_TABLE", build_sensor_noise_table(PROJECT_ROOT / "data" / "robustness" / "sensor_noise"),
+    )
+    _patch_markdown_file(
+        readme_path, "REALISM_TABLE", build_realism_table(PROJECT_ROOT / "data" / "robustness" / "realism"),
     )
     _patch_markdown_file(readme_path, "PUBLISHED_RUNS_TABLE", build_published_runs_table(PROJECT_ROOT / "data"))
 

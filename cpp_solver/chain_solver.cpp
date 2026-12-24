@@ -41,6 +41,7 @@ typedef std::vector<double, AlignedAllocator<double>> Buffer;
 struct SolverBase {
     virtual ~SolverBase() = default;
     virtual void set_mass_scale(const double* scale) = 0;
+    virtual void set_joint_friction(const double* damping_scale, const double* dry, double speed) = 0;
     virtual void set_lqr(const double* factors) = 0;
     virtual int solve(const double* x0, int max_iterations, double budget_s, Stats* stats) = 0;
     virtual void rollout(const double* x0, const double* u, int intervals, double interval, int substeps, double* out) = 0;
@@ -48,6 +49,7 @@ struct SolverBase {
     virtual void mass_sensitivity(const double* x0, double u, double interval, int substeps, double* out) = 0;
     virtual double* states() = 0;
     virtual double* inputs() = 0;
+    virtual const double* feedback() = 0;
 };
 
 // Columns of fixed-size matrices are padded to whole registers.
@@ -111,9 +113,9 @@ class Solver final : public SolverBase {
           P((H + 1) * MAT), p((H + 1) * NP), Pc(H * NP), K(H * NP), inv_huu(H), kff(H), PB(H * NP),
           dx((H + 1) * NP), du(H), qd((H + 1) * NP), qg((H + 1) * NP), rd(H), rg(H), weights(H * NP),
           soft(2 * NB * H), hard(2 * H) {
-        for (int i = 0; i < N; ++i) scale[i] = 1.0;
+        for (int i = 0; i < N; ++i) scale[i] = damping_scale[i] = 1.0;
         lqr.assign(NX * NX * (N + 1), 0.0);
-        model.set(d.model, scale);
+        model.set(d.model, scale, damping_scale);
         bounds[0] = d.cart_position_bound;
         bounds[1] = d.cart_velocity_bound;
         index[0] = 0;
@@ -135,11 +137,18 @@ class Solver final : public SolverBase {
 
     double* states() override { return xs.data(); }
     double* inputs() override { return us.data(); }
+    const double* feedback() override { return K.data(); }
 
     void set_mass_scale(const double* values) override {
         for (int i = 0; i < N; ++i) scale[i] = values[i];
-        model.set(d.model, scale);
+        model.set(d.model, scale, damping_scale);
         update_terminal();
+    }
+
+    void set_joint_friction(const double* values, const double* dry, double speed) override {
+        for (int i = 0; i < N; ++i) damping_scale[i] = values[i];
+        model.set(d.model, scale, damping_scale);
+        model.set_dry_friction(dry, speed);
     }
 
     // Cholesky factor of the LQR cost-to-go for nominal masses, then its derivative by each scale.
@@ -747,7 +756,7 @@ class Solver final : public SolverBase {
     const ProblemData d;
     const int H;
     Model model;
-    double scale[N];
+    double scale[N], damping_scale[N];
     double bounds[NB];
     int index[NB];
     std::vector<double> lqr;
@@ -784,9 +793,13 @@ int chain_simd_width() { return kWidth; }
 void* chain_create(int n_links, const ProblemData* data) { return create(n_links, *data); }
 void chain_destroy(void* solver) { delete static_cast<SolverBase*>(solver); }
 void chain_set_mass_scale(void* solver, const double* scale) { static_cast<SolverBase*>(solver)->set_mass_scale(scale); }
+void chain_set_joint_friction(void* solver, const double* damping_scale, const double* dry, double speed) {
+    static_cast<SolverBase*>(solver)->set_joint_friction(damping_scale, dry, speed);
+}
 void chain_set_lqr(void* solver, const double* factors) { static_cast<SolverBase*>(solver)->set_lqr(factors); }
 double* chain_states(void* solver) { return static_cast<SolverBase*>(solver)->states(); }
 double* chain_inputs(void* solver) { return static_cast<SolverBase*>(solver)->inputs(); }
+const double* chain_feedback(void* solver) { return static_cast<SolverBase*>(solver)->feedback(); }
 int chain_solve(void* solver, const double* x0, int max_iterations, double budget_s, Stats* stats) {
     return static_cast<SolverBase*>(solver)->solve(x0, max_iterations, budget_s, stats);
 }
