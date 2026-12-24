@@ -2,7 +2,7 @@
 
 The controller solves a nonlinear MPC problem every 20 ms. One design covers every link count. Only the integrator, the horizon and the weights change with chain length.
 
-Two solvers can solve that problem. The default is the project's own [chain solver](chain_solver.md). The acados solver described below under Solver Settings is the reference it was built against, and the C++ runtime still uses it. Timing remarks on this page are about acados unless they say otherwise.
+Two solvers can solve that problem. The default is the project's own [chain solver](chain_solver.md). The acados solver described below under Solver Settings is the reference it was built against, and is still available. Timing remarks on this page are about acados unless they say otherwise.
 
 ## What Happens In One Control Interval
 
@@ -13,9 +13,9 @@ A solve takes time, and the pendulum keeps moving while it runs. The controller 
 3. Solve the MPC problem from that predicted state.
 4. Apply the result during interval `k+1`.
 
-The solver therefore has the whole interval to finish. If it finishes late in `Real Time Feasible` mode, its result is thrown away and the cart gets the force that the previous solve planned for that interval. The next solve then also starts from that previous plan, because a plan built on a force the cart never received is a poor starting point. The simulation, the robustness benchmark and the C++ runtime all delay commands by one interval in this way. The C++ runtime does not enforce the deadline. Set `compensate_solve_time` to `false` to get the older behavior, where a command takes effect the instant the state is measured.
+The solver therefore has the whole interval to finish. If it finishes late in `Real Time Feasible` mode, its result is thrown away and the cart gets the force that the previous solve planned for that interval. The next solve then also starts from that previous plan, because a plan built on a force the cart never received is a poor starting point. The simulation, the robustness benchmark and the C++ runtime all delay commands by one interval in this way. Set `compensate_solve_time` to `false` to get the older behavior, where a command takes effect the instant the state is measured.
 
-The time charged to the controller covers the mass estimate, the prediction, the solve and any recovery. It does not cover the Python code that shifts the previous solution between solves. The C++ runtime is the better reference for total loop time.
+The time charged to the controller covers the mass estimate, the prediction, the solve and any recovery. It does not cover the Python code that shifts the previous solution between solves. In the C++ controller it covers everything.
 
 ## Solver Settings (acados)
 
@@ -70,7 +70,6 @@ The time charged to the controller covers the mass estimate, the prediction, the
 - **5 links need precise sensors.** With 1 to 4 links, noise of 1e-4 rad per reading (about a 14-bit encoder) is no problem. With 5 links, noise of 3e-5 rad (16 bits) works, while at 1e-4 rad the chain stays upright but sways outside the balance band. That is close to what linear analysis allows, see [robustness.md](robustness.md#with-sensor-noise).
 - **The state estimate is used only in the sensor noise benchmark.** `make run-N`, the sweeps and the C++ runtime still give the controller the exact state. To control from readings, pass `reading_std` to `attach_controller_models()` and call `control_from_readings()` once per interval.
 - **Only link masses are estimated.** Wrong lengths, friction or cart mass would be mistaken for wrong link masses.
-- **The C++ runtime does not estimate masses yet.** It simulates the nominal masses and runs the solver with them.
 
 ## Cache Behavior
 

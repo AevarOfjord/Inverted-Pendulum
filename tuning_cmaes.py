@@ -523,7 +523,6 @@ def evaluate_weight_candidate(
             print_summary=False,
             quiet=True,
             solver_cache_root=solver_cache_root,
-            runtime_metadata_directory=output_directory / _variant_label(index),
             force_deadline=force_deadline,
         )
         objective_score, details = _single_variant_objective(

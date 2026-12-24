@@ -307,7 +307,6 @@ def _run_showdown_candidates(
                 save_csv=False,
                 collect_aux=False,
                 solver_cache_root=SWEEP_SOLVER_CACHE_ROOT,
-                runtime_metadata_directory=job_dir / "c_generated_code_showdown",
                 force_deadline=(mode == "feasible"),
                 native_output_already_suppressed=False,
             )
