@@ -7,6 +7,7 @@ The design is explained in the [overview](README.md). When the rig is built, con
 ## Safety
 
 - The cart weighs about 2.5 kg with the motor's inertia, moves at up to 2 m/s and pushes with 60 N. In simulation the tip of the second link reaches 3.5 m/s in a normal swing-up, and it can be faster when a run fails. Keep everyone out of the plane of the links, and put a clear polycarbonate screen in front if others can come near.
+- The belt runs into both pulleys with nothing in front of them, and the cart meets the bumpers and limit switch cams with up to 60 N. Cover the pulleys before the first powered run, and keep hands off the track while the motor supply is on.
 - An emergency stop cuts the motor supply. **The cart then coasts**, so the bumpers must stop it: about 6 J at 2 m/s and 10 J at the trip speed of 2.6 m/s.
 - The microcontroller limits are the second line of defense. They are software and not a certified safety system.
 - Mains wiring must be enclosed and earthed. Buy a power supply with covered terminals or a ready cable if you are not used to this.
@@ -46,10 +47,13 @@ STEP files are in [`hardware/cad/step/`](../../hardware/cad/step). `hardware/cad
 | Part | Material | Process |
 | --- | --- | --- |
 | `cart_plate`, `motor_plate`, `idler_plate` | 8 mm aluminium | milled or water-jet cut, then drilled and tapped |
-| `link_1`, `link_2` | 6 and 5 mm aluminium | milled or water-jet cut, center hole reamed |
+| `stand_upright`, `stand_base`, `stand_gusset`, two of each | 10 mm aluminium | milled or water-jet cut, then drilled and tapped |
+| `bumper_bracket`, one as drawn and one mirrored | aluminium | milled |
+| `switch_cam`, one as drawn and one mirrored | printed or aluminium | |
+| `link_1`, `link_2` | 8 and 5 mm aluminium | milled or water-jet cut, center hole reamed |
 | `bearing_housing`, `hub_1`, `hub_2` | aluminium | turned; bearing seats 26 mm H7 |
 | `joint_2_housing`, `end_weight_1`, `end_weight_2` | steel | turned; bearing seats 13 mm H7 |
-| `shaft_1`, `shaft_2` | ground h6 steel, 10 mm with 6 mm bore, and 6 mm | cut; file flats for the set screws |
+| `shaft_1`, `shaft_2` | ground h6 steel with a yield strength of at least 415 MPa, such as 42CrMo4 (4140); 10 mm with 6 mm bore, and 6 mm | cut; file flats for the set screws |
 | `belt_clamp`, `belt_clamp_plate` | aluminium; the grooved plate can be printed | milled |
 | `slip_ring_bracket` | printed or 4 mm aluminium | |
 
@@ -59,16 +63,16 @@ Without a lathe and mill, an online machining service can work from the STEP fil
 
 ## Assembly
 
-1. Clamp the beam to the front edge of a heavy bench, wide face forward. The links swing in front of it and reach 0.52 m below joint 1, so leave at least 0.6 m free below. Level the beam within 1 mm over its length.
+1. Bolt the two stands to the back of the beam at ±0.7 m, and screw their bases to the front edge of a heavy bench, wide face of the beam forward. The stands leave room for the belt and the motor plates, which reach 180 mm below the top of the beam. The links swing in front of it and reach 0.52 m below joint 1, so leave at least 0.6 m free below. Level the beam within 1 mm over its length.
 2. Screw the rail into the slot 20 mm below the top edge. Align it with a straight edge while a carriage slides along, and tighten from the middle outwards. The carriage must run freely over the whole length.
 3. Fit the cart plate on the two carriages, 90 mm apart.
 4. Bolt the motor plate at +0.93 m and the slotted idler plate at -0.93 m, behind the beam on 30 mm spacers. Use the bare motor as a drill template for the pulley: its output face has M3 holes on a 31 mm circle and a 3 mm locating pin. The pin only centers and must not carry load.
 5. Lay the belt around both pulleys and clamp both ends under the cart. Move the idler until each strand pulls with about 80 N. A free strand of length L (m) then hums at `sqrt(80 / belt mass per meter) / (2 L)` Hz.
 6. Press the bearings into the housing, slide the shaft through, and preload lightly with a thin spring washer. The joint must spin freely with no play that you can feel at the link tip.
 7. Mount the E5 disc with its centering tool. Off-center mounting causes an angle error once per turn.
-8. For one link, fit `end_weight_1`. For two links, fit `joint_2_housing`, the AMT22, shaft 2, link 2 and `end_weight_2`, and run the six encoder wires through the hollow shaft to the slip ring.
-9. Mount bumpers so that the cart touches them at ±0.75 m.
-10. Mount both limit switches on the cart and a cam at each end of the beam. Each switch must click at ±0.70 m **and stay pressed until the bumper**. Switches and cams are not in the drawings.
+8. For one link, fit `end_weight_1`. For two links, fit `joint_2_housing`, the AMT22, shaft 2, link 2 and `end_weight_2`, and run the six encoder wires through the hollow shaft to the slip ring. The cross hole of shaft 1 points sideways when the link hangs, in line with the hole in `hub_1`. Secure the screws of the links and end weights with thread locker.
+9. Mount the bumpers on their brackets so that the cart touches them at ±0.75 m. Nothing there may stand more than 37 mm in front of the beam, because the encoder of joint 2 swings past at 39 mm.
+10. Mount both limit switches on the cart and a cam at each end of the beam. Each switch must click at ±0.70 m **and stay pressed until the bumper**. The holes for the switches are not in the cart plate drawing, so drill them to suit yours.
 11. Weigh every moving part before it goes on. You need the numbers in the [bring-up](bring_up.md#4-measure).
 
 ## Wiring

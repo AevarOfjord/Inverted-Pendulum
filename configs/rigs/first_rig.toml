@@ -36,17 +36,17 @@ max_swingup_time = 10.0        # s
 # its center of mass and inertia is about that center.  From hardware/cad/mass_properties.json.
 [[one_link]]
 length = 0.25
-mass = 0.2517
-com = 0.1424
-inertia = 0.0031506
+mass = 0.2839
+com = 0.1408
+inertia = 0.0034152
 damping = 5.0e-4               # ESTIMATE: N m per rad/s
 dry_friction = 1.0e-3          # ESTIMATE: N m, bearings only; one link needs no slip ring
 
 [[two_links]]
 length = 0.25
-mass = 0.3556
-com = 0.1717
-inertia = 0.0040214
+mass = 0.3878
+com = 0.1681
+inertia = 0.0043364
 damping = 5.0e-4               # ESTIMATE
 dry_friction = 3.0e-3          # ESTIMATE: N m, bearings and slip ring
 
