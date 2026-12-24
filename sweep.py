@@ -435,7 +435,6 @@ def _run_sweep_job(
                 save_csv=False,
                 collect_aux=False,
                 solver_cache_root=SWEEP_SOLVER_CACHE_ROOT,
-                runtime_metadata_directory=job_dir / "c_generated_code",
                 sweep_abort_state=sweep_abort_state,
                 sweep_early_abort_grace_s=sweep_early_abort_grace_s,
                 sweep_early_abort_cap_s=sweep_early_abort_cap_s,
@@ -1034,7 +1033,6 @@ def _revalidate_top_candidates(
                 save_csv=False,
                 collect_aux=False,
                 solver_cache_root=SWEEP_SOLVER_CACHE_ROOT,
-                runtime_metadata_directory=job_dir / "c_generated_code_revalidated",
                 force_deadline=force_deadline,
                 native_output_already_suppressed=False,
             )

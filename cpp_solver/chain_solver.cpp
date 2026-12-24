@@ -20,33 +20,11 @@
 #include <vector>
 
 #include "chain_model.hpp"
+#include "chain_solver.h"
 
-using chain::kWidth;
-using chain::Vec;
+using namespace chain;
 
 namespace {
-
-// Must match chain_solver.py: ProblemData.
-struct ProblemData {
-    chain::ModelData model;
-    int horizon, substeps;
-    double dt;
-    double energy_scale;
-    // Weights: energy, upright, link rate, cart position, cart velocity.
-    double stage_weights[5], terminal_weights[5];
-    double input_weight, terminal_lqr_scale, damping_term;
-    double force_limit, cart_position_bound, cart_velocity_bound, rate_bound;
-    double cart_slack_linear, cart_slack_quadratic, slack_linear, slack_quadratic;
-    double tolerance;
-    int max_qp_iterations;
-};
-
-enum Status { kConverged = 0, kNotFinite = 1, kMaxIterations = 2, kQpFailed = 4 };
-
-struct Stats {
-    double cost, defect, step, seconds;
-    int sqp_iterations, qp_iterations, riccati_sweeps, line_search_trials;
-};
 
 template <typename T>
 struct AlignedAllocator {
@@ -67,6 +45,7 @@ struct SolverBase {
     virtual int solve(const double* x0, int max_iterations, double budget_s, Stats* stats) = 0;
     virtual void rollout(const double* x0, const double* u, int intervals, double interval, int substeps, double* out) = 0;
     virtual void one_step_sensitivity(const double* x0, double u, double interval, int substeps, double* out) = 0;
+    virtual void mass_sensitivity(const double* x0, double u, double interval, int substeps, double* out) = 0;
     virtual double* states() = 0;
     virtual double* inputs() = 0;
 };
@@ -183,12 +162,22 @@ class Solver final : public SolverBase {
         Vec x[NX], S[NX][NX];
         for (int i = 0; i < NX; ++i) x[i] = chain::broadcast(x0[i]);
         identity(S);
-        for (int s = 0; s < substeps; ++s) model.step_with_sensitivity(x, S, chain::broadcast(u), interval / substeps);
+        for (int s = 0; s < substeps; ++s) model.template step_with_sensitivity<chain::ByStateAndForce>(x, S, chain::broadcast(u), interval / substeps);
         for (int i = 0; i < NX; ++i) {
             out[i] = x[i][0];
             out[NX + i * (NX + 1)] = i == 0 ? 1.0 : 0.0;
             for (int j = 0; j < NX; ++j) out[NX + i * (NX + 1) + 1 + j] = S[i][j][0];
         }
+    }
+
+    // Writes d(end state)/d(mass scales) row by row.
+    void mass_sensitivity(const double* x0, double u, double interval, int substeps, double* out) override {
+        Vec x[NX], S[NX][NX] = {};
+        for (int i = 0; i < NX; ++i) x[i] = chain::broadcast(x0[i]);
+        for (int s = 0; s < substeps; ++s)
+            model.template step_with_sensitivity<chain::ByMassScale>(x, S, chain::broadcast(u), interval / substeps);
+        for (int i = 0; i < NX; ++i)
+            for (int j = 0; j < N; ++j) out[i * N + j] = S[i][j][0];
     }
 
     int solve(const double* x0, int max_iterations, double budget_s, Stats* stats) override {
@@ -256,7 +245,7 @@ class Solver final : public SolverBase {
             Vec x[NX], u, S[NX][NX];
             gather(batch, xs, us, x, u);
             identity(S);
-            for (int s = 0; s < d.substeps; ++s) model.step_with_sensitivity(x, S, u, h);
+            for (int s = 0; s < d.substeps; ++s) model.template step_with_sensitivity<chain::ByStateAndForce>(x, S, u, h);
             for (int lane = 0; lane < kWidth && batch * kWidth + lane < H; ++lane) {
                 const int k = batch * kWidth + lane;
                 double* a = &A[k * MAT];
@@ -807,6 +796,9 @@ void chain_rollout(void* solver, const double* x0, const double* u, int interval
 }
 void chain_sensitivity(void* solver, const double* x0, double u, double interval, int substeps, double* out) {
     static_cast<SolverBase*>(solver)->one_step_sensitivity(x0, u, interval, substeps, out);
+}
+void chain_mass_sensitivity(void* solver, const double* x0, double u, double interval, int substeps, double* out) {
+    static_cast<SolverBase*>(solver)->mass_sensitivity(x0, u, interval, substeps, out);
 }
 
 }  // extern "C"

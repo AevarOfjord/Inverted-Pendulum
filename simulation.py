@@ -96,7 +96,6 @@ def build_controller(
     params: SimulationParams,
     verbose: bool = True,
     cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     force_deadline: Optional[bool] = None,
     reading_std: Optional[float] = None,
 ) -> Any:
@@ -108,8 +107,7 @@ def build_controller(
         mpc = build_chain_solver(params, force_deadline=force_deadline)
     elif params.solver_backend == "acados":
         mpc = template_mpc(
-            params, verbose=verbose, cache_root=cache_root,
-            runtime_metadata_directory=runtime_metadata_directory, force_deadline=force_deadline,
+            params, verbose=verbose, cache_root=cache_root, force_deadline=force_deadline,
         )
     else:
         raise ValueError(f"Unknown solver backend {params.solver_backend!r}: use 'chain' or 'acados'.")
@@ -128,7 +126,6 @@ def initialize_closed_loop_with_params(
     params: SimulationParams,
     verbose: bool = True,
     solver_cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     force_deadline: Optional[bool] = None,
 ) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state from a full params object."""
@@ -136,7 +133,6 @@ def initialize_closed_loop_with_params(
         params,
         verbose=verbose,
         cache_root=solver_cache_root,
-        runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
     simulator = build_plant(mpc, params)
@@ -152,7 +148,6 @@ def initialize_closed_loop(
     code_export_directory_override: Optional[str] = None,
     verbose: bool = True,
     solver_cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     force_deadline: Optional[bool] = None,
 ) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state.
@@ -169,18 +164,19 @@ def initialize_closed_loop(
         params,
         verbose=verbose,
         solver_cache_root=solver_cache_root,
-        runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
 
 
 def prepare_runtime_assets(n_links: int) -> None:
-    """Generate/update acados code and the native runtime manifest for one link count."""
+    """Write the settings file the native C++ runtime reads for one link count."""
+    from native_controller import write_runtime_config
+
     params = get_default_parameters(n_links)
-    template_mpc(params)
-    runtime_config_path = PROJECT_ROOT / params.code_export_directory / "runtime_config.json"
-    print(f"Prepared runtime assets for {params.system_label}")
-    print(f"Runtime config written to {runtime_config_path}")
+    if params.solver_backend == "acados":
+        template_mpc(params)
+    path = write_runtime_config(params)
+    print(f"Runtime config for {params.system_label} written to {path}")
 
 
 # ---------------------------------------------------------------------------
@@ -307,12 +303,9 @@ def _recover_from_failed_solve(
     return fallback_guess[1]
 
 
-# N5: Solver failure behavior differs between Python and C++ runtimes.
-# Python: _timed_make_step raises RuntimeError on unrecoverable failure;
-#   sweep.py catches this and logs a "failed" row in the sweep CSV.
-# C++:    pendulum_runtime.cpp hard-exits (non-zero exit code) when
-#   reset_full_guess_on_failure is false.  Both behaviors are intentional
-#   and documented here so sweep analysis can interpret missing C++ rows.
+# cpp_solver/controller.cpp mirrors this function and compute_control: change them together.
+# On an unrecoverable failure this one raises RuntimeError, which sweep.py logs as a
+# "failed" row, while the C++ controller returns the planned force and sets `failed`.
 def _timed_make_step(
     mpc: Any, x_current: np.ndarray, params: Optional[SimulationParams] = None, time_used_s: float = 0.0,
 ) -> Tuple[np.ndarray, float, bool]:
@@ -793,7 +786,6 @@ def execute_closed_loop(
     save_csv: bool = True,
     collect_aux: bool = True,
     solver_cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     sweep_abort_state: Optional[Any] = None,
     sweep_early_abort_grace_s: Optional[float] = None,
     sweep_early_abort_cap_s: Optional[float] = None,
@@ -813,7 +805,6 @@ def execute_closed_loop(
         params,
         verbose=not quiet,
         solver_cache_root=solver_cache_root,
-        runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
 

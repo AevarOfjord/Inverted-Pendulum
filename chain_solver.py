@@ -34,7 +34,8 @@ from template_simulator import ROLLOUT_STEP_S
 
 SOURCE_DIRECTORY = Path(__file__).resolve().parent / "cpp_solver"
 BUILD_DIRECTORY = Path(__file__).resolve().parent / "c_generated_code" / "chain_solver"
-SOURCES = ("simd.hpp", "chain_model.hpp", "chain_solver.cpp")
+HEADERS = ("simd.hpp", "chain_model.hpp", "chain_solver.h", "controller.hpp")
+SOURCES = ("chain_solver.cpp", "controller.cpp")
 # Arm compilers spell "tune for this CPU" differently.
 NATIVE_FLAG = "-mcpu=native" if platform.machine().lower() in ("arm64", "aarch64") else "-march=native"
 COMPILER_FLAGS = ("-std=c++17", "-O3", NATIVE_FLAG, "-fPIC", "-shared")
@@ -45,6 +46,9 @@ LONG_CHAIN_PREDICTION_STEP_S = 0.005
 # Iterations per control interval, stopped earlier on convergence or when time runs out.
 MAX_SQP_ITERATIONS = 3
 MAX_SQP_ITERATIONS_8_LINKS = 6
+# Added to the Hessian, and the (linear, quadratic) penalty on breaking a soft limit.
+DAMPING_TERM = 1.0e-2
+SLACK = (100.0, 50.0)
 
 _Links = ctypes.c_double * 8
 _Weights = ctypes.c_double * 5
@@ -52,7 +56,7 @@ _DOUBLES = ctypes.POINTER(ctypes.c_double)
 
 
 class _ProblemData(ctypes.Structure):
-    """Must match ProblemData in cpp_solver/chain_solver.cpp."""
+    """Must match ProblemData in cpp_solver/chain_solver.h."""
 
     _fields_ = [
         *((name, ctypes.c_double) for name in ("cart_mass", "cart_damping", "gravity", "regularization")),
@@ -71,7 +75,7 @@ class _ProblemData(ctypes.Structure):
 
 
 class SolveStats(ctypes.Structure):
-    """What the last solve did.  Must match Stats in cpp_solver/chain_solver.cpp."""
+    """What the last solve did.  Must match Stats in cpp_solver/chain_solver.h."""
 
     _fields_ = [
         *((name, ctypes.c_double) for name in ("cost", "defect", "step", "seconds")),
@@ -93,7 +97,7 @@ def load_library() -> ctypes.CDLL:
     """Compile the solver if needed and load it."""
     compiler = os.environ.get("CXX") or shutil.which("c++") or shutil.which("g++") or shutil.which("clang++")
     digest = hashlib.sha256(repr((COMPILER_FLAGS, compiler, _cpu_identity())).encode())
-    for name in SOURCES:
+    for name in (*HEADERS, *SOURCES):
         digest.update((SOURCE_DIRECTORY / name).read_bytes())
     path = BUILD_DIRECTORY / f"libchain_solver_{digest.hexdigest()[:16]}.so"
     if not path.exists():
@@ -102,7 +106,7 @@ def load_library() -> ctypes.CDLL:
         BUILD_DIRECTORY.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=BUILD_DIRECTORY) as scratch:
             built = Path(scratch) / path.name
-            command = [compiler, *COMPILER_FLAGS, "-o", str(built), str(SOURCE_DIRECTORY / SOURCES[-1])]
+            command = [compiler, *COMPILER_FLAGS, "-o", str(built), *(str(SOURCE_DIRECTORY / name) for name in SOURCES)]
             result = subprocess.run(command, capture_output=True, text=True)
             if result.returncode != 0:
                 raise RuntimeError(f"Compiling the chain solver failed:\n{result.stderr}")
@@ -121,12 +125,13 @@ def load_library() -> ctypes.CDLL:
         "chain_solve": (ctypes.c_int, [pointer, _DOUBLES, ctypes.c_int, number, ctypes.POINTER(SolveStats)]),
         "chain_rollout": (None, [pointer, _DOUBLES, _DOUBLES, ctypes.c_int, number, ctypes.c_int, _DOUBLES]),
         "chain_sensitivity": (None, [pointer, _DOUBLES, number, number, ctypes.c_int, _DOUBLES]),
+        "chain_mass_sensitivity": (None, [pointer, _DOUBLES, number, number, ctypes.c_int, _DOUBLES]),
     }
     for name, (result_type, argument_types) in signatures.items():
         function = getattr(library, name)
         function.restype, function.argtypes = result_type, argument_types
     if library.chain_problem_size() != ctypes.sizeof(_ProblemData):
-        raise RuntimeError("chain_solver.py and cpp_solver/chain_solver.cpp disagree on ProblemData.")
+        raise RuntimeError("chain_solver.py and cpp_solver/chain_solver.h disagree on ProblemData.")
     return library
 
 
@@ -157,6 +162,24 @@ def _problem_data(params: SimulationParams, substeps: int, damping_term: float, 
     )
 
 
+def solver_settings(params: SimulationParams) -> tuple[int, int]:
+    """Return the project's (prediction steps per interval, solver iterations) for this link count."""
+    n_links = int(params.n_links)
+    step = PREDICTION_STEP_S if n_links <= EXPLICIT_INTEGRATOR_MAX_LINKS else LONG_CHAIN_PREDICTION_STEP_S
+    return max(1, round(params.t_step / step)), MAX_SQP_ITERATIONS if n_links < 8 else MAX_SQP_ITERATIONS_8_LINKS
+
+
+def terminal_lqr_factors(params: SimulationParams) -> np.ndarray:
+    """Return the terminal cost factor for nominal masses, then its derivative by each mass scale."""
+    symbolic = build_symbolic_model(params)
+    scale = symbolic["p"] if symbolic["p"].numel() else ca.SX.sym("scale", int(params.n_links))
+    dynamics = ca.Function("f_expl", [symbolic["x"], symbolic["u"], scale], [symbolic["f_expl"]])
+    factors, slopes = upright_lqr_factors(symbolic["params"], dynamics)
+    if not params.estimate_link_masses:
+        slopes = np.zeros_like(slopes)
+    return np.ascontiguousarray(np.concatenate((factors[None], slopes)), dtype=float)
+
+
 def _pointer(array: np.ndarray) -> Any:
     return array.ctypes.data_as(_DOUBLES)
 
@@ -166,7 +189,7 @@ class ChainSolver:
 
     def __init__(
         self, params: SimulationParams, *, substeps: int, max_iterations: int, deadline_s: float = 0.0,
-        damping_term: float = 1.0e-2, slack: tuple[float, float] = (100.0, 50.0),
+        damping_term: float = DAMPING_TERM, slack: tuple[float, float] = SLACK,
     ) -> None:
         if not params.soft_state_bounds:
             raise ValueError("The chain solver only supports soft_state_bounds=True.")
@@ -186,14 +209,7 @@ class ChainSolver:
         self.stats = SolveStats()
         self.max_iterations = max_iterations
         if params.terminal_lqr_scale > 0.0:
-            symbolic = build_symbolic_model(params)
-            scale = symbolic["p"] if symbolic["p"].numel() else ca.SX.sym("scale", self.n_links)
-            dynamics = ca.Function("f_expl", [symbolic["x"], symbolic["u"], scale], [symbolic["f_expl"]])
-            factors, slopes = upright_lqr_factors(symbolic["params"], dynamics)
-            if not params.estimate_link_masses:
-                slopes = np.zeros_like(slopes)
-            stacked = np.ascontiguousarray(np.concatenate((factors[None], slopes)), dtype=float)
-            self._library.chain_set_lqr(self._handle, _pointer(stacked))
+            self._library.chain_set_lqr(self._handle, _pointer(terminal_lqr_factors(params)))
         self.set_mass_scale(np.ones(self.n_links))
 
         # State used by the control loop in simulation.py, as in AcadosSolverWrapper.
@@ -275,6 +291,13 @@ class ChainSolver:
         """Return the largest violation of the shooting equalities."""
         return float(self.stats.defect)
 
+    def mass_sensitivity(self, state: np.ndarray, force: float, interval_s: float, steps: int) -> np.ndarray:
+        """Return the derivative of the state one interval later by the mass scales."""
+        start = np.ascontiguousarray(state, dtype=float).reshape(-1)
+        result = np.empty((self.nx, self.n_links))
+        self._library.chain_mass_sensitivity(self._handle, _pointer(start), float(force), interval_s, steps, _pointer(result))
+        return result
+
     def options_set(self, field: str, value: Any) -> None:
         if field != "max_iter":
             raise ValueError(f"The chain solver has no run-time option {field!r}.")
@@ -340,10 +363,9 @@ class NativeRk4Model:
 def build_chain_solver(params: SimulationParams, force_deadline: Optional[bool] = None) -> ChainSolver:
     """Build the solver with the project's settings for this link count."""
     n_links = int(params.n_links)
-    step = PREDICTION_STEP_S if n_links <= EXPLICIT_INTEGRATOR_MAX_LINKS else LONG_CHAIN_PREDICTION_STEP_S
-    iterations = MAX_SQP_ITERATIONS if n_links < 8 else MAX_SQP_ITERATIONS_8_LINKS
+    substeps, iterations = solver_settings(params)
     enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS["chain"] if force_deadline is None else force_deadline
     return ChainSolver(
-        params, substeps=max(1, round(params.t_step / step)), max_iterations=iterations,
+        params, substeps=substeps, max_iterations=iterations,
         deadline_s=float(params.t_step) if enforce else 0.0,
     )

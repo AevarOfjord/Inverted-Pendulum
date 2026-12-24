@@ -141,7 +141,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--prepare-runtime",
         action="store_true",
-        help="Generate/update the acados assets and native runtime manifest.",
+        help="Write the settings file of the native C++ runtime (and generate acados code with PENDULUM_SOLVER=acados).",
     )
     parser.add_argument(
         "--horizon-override",
@@ -346,6 +346,12 @@ def parse_args() -> argparse.Namespace:
         help="Parallel trials for --robustness. Stay below the core count: contention makes solves late.",
     )
     parser.add_argument(
+        "--robustness-controller",
+        choices=("chain", "acados", "native"),
+        default=None,
+        help="What --robustness tests: a solver under the Python controller, or the complete C++ controller (native).",
+    )
+    parser.add_argument(
         "--robustness-first-seed",
         type=int,
         default=1000,
@@ -465,6 +471,7 @@ if __name__ == "__main__":
             trials=arguments.robustness_trials,
             workers=arguments.robustness_workers,
             first_seed=arguments.robustness_first_seed,
+            backend=arguments.robustness_controller,
             output_directory=arguments.output_dir,
             mass_errors=(SENSOR_NOISE_MASS_ERROR,) if with_noise else MASS_ERRORS,
             sensor_noises=SENSOR_NOISE_LEVELS if with_noise else (None,),
