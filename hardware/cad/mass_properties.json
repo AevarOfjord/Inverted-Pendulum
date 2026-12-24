@@ -1,0 +1,41 @@
+{
+ "units": "kg, m, kg m^2; com is measured from the joint, inertia is about the centre of mass",
+ "cart_mass_without_motor": 1.66,
+ "one_link_build": [
+  {
+   "mass": 0.2517,
+   "com": 0.1424,
+   "inertia": 0.0031506
+  }
+ ],
+ "two_link_build": [
+  {
+   "mass": 0.3556,
+   "com": 0.1717,
+   "inertia": 0.0040214
+  },
+  {
+   "mass": 0.2038,
+   "com": 0.1532,
+   "inertia": 0.0019568
+  }
+ ],
+ "part_mass_kg": {
+  "cart_plate": 0.534,
+  "bearing_housing": 0.0902,
+  "belt_clamp": 0.1041,
+  "belt_clamp_plate": 0.0159,
+  "slip_ring_bracket": 0.0277,
+  "shaft_1": 0.0356,
+  "hub_1": 0.0216,
+  "link_1": 0.0945,
+  "end_weight_1": 0.094,
+  "end_weight_2": 0.0983,
+  "joint_2_housing": 0.1712,
+  "shaft_2": 0.0109,
+  "hub_2": 0.0168,
+  "link_2": 0.0719,
+  "motor_plate": 0.4018,
+  "idler_plate": 0.3954
+ }
+}
