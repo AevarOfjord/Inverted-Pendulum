@@ -49,6 +49,8 @@ make robust-5 ROBUST_TRIALS=20 ROBUST_WORKERS=3
 make robust-noise-5                             # 50 starts per noise level
 ```
 
+`python main.py --links 3 --robustness --robustness-controller native` tests the complete C++ controller instead of the Python one, from the same starts. Its results go to `data/robustness/native/`.
+
 Results are saved in `data/robustness/<N>_link.json` and `data/robustness/sensor_noise/<N>_link.json`, with every trial listed. `make update` refreshes the README table from them.
 
 Solve times depend on the machine and on what else it is doing. Keep `ROBUST_WORKERS` below the number of physical cores, or trials will slow each other down and solves will be counted as late. Each file records the machine it was made on.

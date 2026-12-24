@@ -19,8 +19,8 @@ The repo has two execution layers. They share the generated acados artifacts whe
 ┌────────────────────────────────────────────────────────────┐
 │ Native runtime                                            │
 │ cpp_runtime/src/pendulum_runtime.cpp                      │
-│ Loads generated solver/simulator libraries directly       │
-│ Runs the same closed-loop logic without Python loop cost  │
+│ Reads runtime_config.json, runs cpp_solver/controller.cpp │
+│ Same closed-loop logic, without Python or acados          │
 └────────────────────────────────────────────────────────────┘
 ```
 
@@ -44,7 +44,8 @@ The repo has two execution layers. They share the generated acados artifacts whe
 | `metrics.py` | convergence, timing, and trajectory summary metrics |
 | `defaults_updater.py` | writes selected timing and weight settings into `configs/profiles.json` |
 | `scripts/update_readme.py` | refreshes the robustness, published-run and sweep tables in maintained docs |
-| `cpp_runtime/` | native runtime that reuses generated solver artifacts |
+| `cpp_solver/controller.hpp`, `native_controller.py` | the complete controller in C++, its settings file and its Python binding |
+| `cpp_runtime/` | native closed-loop program around the C++ controller |
 
 ## Execution Flows
 
@@ -157,7 +158,7 @@ A command computed during one control interval is applied in the next, and the c
 - the Python path is the orchestration and reporting path
 - the native C++ path is the timing-sensitive execution path
 
-The Python path uses the [chain solver](docs/chain_solver.md) by default, and the native runtime uses the generated acados solver. Both solve the same control problem. Set `PENDULUM_SOLVER=acados` to run the Python path on the same generated artifacts as the native runtime.
+The Python path uses the [chain solver](docs/chain_solver.md) by default, and the native runtime always does. Set `PENDULUM_SOLVER=acados` to run the Python path on acados instead.
 
 ### Feasible-First Ranking
 

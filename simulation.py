@@ -303,12 +303,9 @@ def _recover_from_failed_solve(
     return fallback_guess[1]
 
 
-# N5: Solver failure behavior differs between Python and C++ runtimes.
-# Python: _timed_make_step raises RuntimeError on unrecoverable failure;
-#   sweep.py catches this and logs a "failed" row in the sweep CSV.
-# C++:    pendulum_runtime.cpp hard-exits (non-zero exit code) when
-#   reset_full_guess_on_failure is false.  Both behaviors are intentional
-#   and documented here so sweep analysis can interpret missing C++ rows.
+# cpp_solver/controller.cpp mirrors this function and compute_control: change them together.
+# On an unrecoverable failure this one raises RuntimeError, which sweep.py logs as a
+# "failed" row, while the C++ controller returns the planned force and sets `failed`.
 def _timed_make_step(
     mpc: Any, x_current: np.ndarray, params: Optional[SimulationParams] = None, time_used_s: float = 0.0,
 ) -> Tuple[np.ndarray, float, bool]:
