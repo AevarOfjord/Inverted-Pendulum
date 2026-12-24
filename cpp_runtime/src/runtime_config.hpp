@@ -16,6 +16,7 @@ struct RuntimeConfig {
     int n_links = 0;
     chain::ProblemData problem = {};
     chain::ControllerSettings controller = {};
+    chain::EstimatorSettings estimator = {};  // for a controller that reads encoders
     std::vector<double> lqr_factors, plan_states, plan_forces;  // the last two are empty without a plan
     std::vector<double> initial_state;
     double max_swingup_time_s = 0.0, balance_hold_time_s = 0.0, cart_position_limit = 0.0;
@@ -78,7 +79,20 @@ inline RuntimeConfig load_runtime_config(const std::filesystem::path& path) {
         READ(interval_s); READ(physics_step_s); READ(rollout_step_s); READ(deadline_s); READ(deadline_margin_s);
         READ(prior_std); READ(min_scale); READ(max_scale); READ(position_std); READ(rate_std);
         READ(plan_max_angle); READ(plan_max_rate); READ(max_iterations); READ(estimate_masses);
+        READ(correction_max_angle); READ(correction_max_rate); READ(answer_delay_s); READ(compensate_friction);
 #undef READ
+        const nlohmann::json& e = j.at("estimator");
+        chain::EstimatorSettings& f = config.estimator;
+#define READ(name) e.at(#name).get_to(f.name)
+        READ(tick_s); READ(reading_std); READ(offset_std); READ(initial_rate_std); READ(cart_rate_drift);
+        READ(link_rate_drift); READ(surprise_limit); READ(push_std); READ(cart_friction_curve_error);
+        READ(relinearization_step); READ(ticks); READ(linearization_ticks); READ(relinearized_intervals);
+        READ(max_linearizations);
+#undef READ
+        read_array(e, "prior", f.prior);
+        read_array(e, "prior_std", f.prior_std);
+        read_array(e, "lower", f.lower);
+        read_array(e, "upper", f.upper);
         if (!j.at("lqr_factors").is_null()) j.at("lqr_factors").get_to(config.lqr_factors);
         if (!j.at("plan").is_null()) {
             j.at("plan").at("states").get_to(config.plan_states);
@@ -102,6 +116,10 @@ inline RuntimeConfig load_runtime_config(const std::filesystem::path& path) {
         !(config.controller.physics_step_s > 0.0) || config.controller.max_iterations < 1) {
         throw std::runtime_error("Runtime config: horizon, steps and intervals must be positive");
     }
+    if (config.estimator.ticks < 1 || config.estimator.linearization_ticks < 1 ||
+        !(config.estimator.tick_s > 0.0) || !(config.estimator.reading_std > 0.0)) {
+        throw std::runtime_error("Runtime config: the estimator's ticks and reading_std must be positive");
+    }
     require_size(config.initial_state, nx, "initial_state");
     if (!config.lqr_factors.empty()) require_size(config.lqr_factors, nx * nx * (n + 1), "lqr_factors");
     if (!config.plan_states.empty() || !config.plan_forces.empty()) {
@@ -111,9 +129,10 @@ inline RuntimeConfig load_runtime_config(const std::filesystem::path& path) {
     return config;
 }
 
-inline std::unique_ptr<chain::Controller> make_controller(const RuntimeConfig& config) {
+// The controller for a measured state, or with `from_readings` the one for encoder readings.
+inline std::unique_ptr<chain::Controller> make_controller(const RuntimeConfig& config, bool from_readings = false) {
     const auto data = [](const std::vector<double>& values) { return values.empty() ? nullptr : values.data(); };
     return std::make_unique<chain::Controller>(config.n_links, config.problem, config.controller,
                                                data(config.lqr_factors), data(config.plan_states),
-                                               data(config.plan_forces));
+                                               data(config.plan_forces), from_readings ? &config.estimator : nullptr);
 }
