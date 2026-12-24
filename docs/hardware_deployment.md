@@ -127,7 +127,8 @@ For higher-link deployment claims, the current bottlenecks are:
 
 - worst-case SQP latency spikes during transients
 - tighter solver/runtime margins as link count increases
-- sensor precision: 5 links need position readings with noise of about 3e-5 rad or less, and sensor bias has not been tested
+- sensor precision: 5 links need joint angle readings with noise of about 3e-5 rad or less
+- firmware compensation of cart friction, if any, has to stay below the real friction (see [solver_design.md](solver_design.md#limits))
 - state estimation from sensor readings runs only in the Python benchmark, not yet in the C++ runtime
 - the lack of physical hardware validation
 

@@ -15,7 +15,7 @@ The same starts are used for every mass error, so the columns can be compared di
 
 ## With Sensor Noise
 
-`make robust-noise-N` replaces the exact state by simulated sensors. The cart position and each link angle are read once per millisecond, and every reading gets independent Gaussian noise. Rates are not measured. The controller has to work out the rest, as described in [solver_design.md](solver_design.md). Link masses are off by up to 5% in every trial. The controller is told how large the noise is, as it would be from a sensor's data sheet, but not the masses.
+`make robust-noise-N` replaces the exact state by simulated sensors. The cart position and each joint angle (each link relative to the one below) are read once per millisecond, and every reading gets independent Gaussian noise. Rates are not measured. The controller has to work out the rest, as described in [solver_design.md](solver_design.md). Link masses are off by up to 5% in every trial. The controller is told how large the noise is, as it would be from a sensor's data sheet, but not the masses.
 
 The noise levels are standard deviations in radians, and in meters for the cart:
 
@@ -37,6 +37,24 @@ Long chains hit a physical limit here. Each link makes the chain amplify small e
 
 A longer chain therefore needs better sensors, not only a better controller.
 
+## With The Flaws Of A Real Machine
+
+`make robust-real-N` adds what separates a real machine from the model. The controller knows none of it and has to find out from the encoders while it swings the chain up. Every trial draws the actual sizes at random, up to these limits:
+
+| Case | What it adds |
+| --- | --- |
+| friction | damping off by up to 30%, up to 3 N of dry friction on the cart, up to 0.5 mN m in every joint |
+| encoder offsets | zero points of the joint encoders off by up to 3 mrad (0.17 degrees) either way |
+| late motor | the force follows the command with a time constant of 1 ms, after a pure delay of 0 or 1 ms |
+| push | 0.05 N s on a random link, spread over 0.1 s |
+| all but push, all | the above together |
+
+Sensor noise is 3e-5 in every case, and masses are off by up to 5%. The sizes are engineering estimates for a small rig, not measurements of one.
+
+In a trial with a push the chain first has to balance for one second. Then it is pushed, and has to begin the unbroken 3 second hold within 5 seconds.
+
+Dry friction fades out below a threshold speed, which is drawn too: 0.005 to 0.03 m/s for the cart and 0.035 to 0.14 rad/s for the joints. The simulated friction follows a different curve around zero speed than the controller assumes, because nobody would know the exact one.
+
 ## Tuning And Reported Seeds
 
 Published results use seeds from 1000 up. Tune only on lower seeds (`--robustness-first-seed 0`). Otherwise the published rate measures how well the controller was fitted to those starts.
@@ -47,14 +65,15 @@ Published results use seeds from 1000 up. Tune only on lower seeds (`--robustnes
 make robust-3                                   # 50 starts per mass error
 make robust-5 ROBUST_TRIALS=20 ROBUST_WORKERS=3
 make robust-noise-5                             # 50 starts per noise level
+make robust-real-5                              # 50 starts per flaw
 ```
 
 `python main.py --links 3 --robustness --robustness-controller native` tests the complete C++ controller instead of the Python one, from the same starts. Its results go to `data/robustness/native/`.
 
-Results are saved in `data/robustness/<N>_link.json` and `data/robustness/sensor_noise/<N>_link.json`, with every trial listed. `make update` refreshes the README table from them.
+Results are saved in `data/robustness/<N>_link.json`, and in `sensor_noise/` and `realism/` beside it, with every trial listed. `make update` refreshes the README tables from them.
 
 Solve times depend on the machine and on what else it is doing. Keep `ROBUST_WORKERS` below the number of physical cores, or trials will slow each other down and solves will be counted as late. Each file records the machine it was made on.
 
 ## What It Does Not Cover
 
-Joint friction errors, link length errors, sensor bias (such as a misaligned zero angle), sensor delay, force actuator lag and external pushes are not simulated.
+Link length errors, a bent or flexible link, encoder errors that change with the angle, readings that arrive late, friction that is larger at standstill than in motion, backlash, and a cart mass that is off are not simulated.
