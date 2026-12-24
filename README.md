@@ -52,11 +52,11 @@ Here the controller does not get the state. It reads the cart position and the l
 <!-- SENSOR_NOISE_TABLE_START -->
 | Links | noise 1e-05 | noise 3e-05 | noise 1e-04 | noise 3e-04 | noise 1e-03 | Median solve [ms] | Late solves |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 3.7 | 0 of 83396 |
-| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 5.0 | 0 of 79085 |
-| 3 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 6.2 | 0 of 64938 |
-| 4 | 50/50 | 50/50 | 50/50 | 44/50 (+6 swaying) | 0/50 (+47 swaying) | 6.4 | 36 of 74905 |
-| 5 | 48/50 | 50/50 | 0/50 (+50 swaying) | 0/50 (+40 swaying) | 0/50 (+5 swaying) | 15.3 | 1092 of 75527 |
+| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.6 | 3 of 83413 |
+| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.9 | 3 of 79065 |
+| 3 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 1.2 | 5 of 64914 |
+| 4 | 50/50 | 50/50 | 50/50 | 46/50 (+4 swaying) | 0/50 (+50 swaying) | 1.7 | 3 of 75454 |
+| 5 | 50/50 | 50/50 | 0/50 (+50 swaying) | 0/50 (+50 swaying) | 0/50 (+39 swaying) | 2.5 | 5 of 80322 |
 <!-- SENSOR_NOISE_TABLE_END -->
 
 Run these yourself with `make robust-N` and `make robust-noise-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
