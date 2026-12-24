@@ -37,6 +37,13 @@ A general solver has to work for any model. This one uses what is special about 
 
 Up to 7 links get at most 3 iterations per control interval, and 8 links get 6. When the deadline is enforced the loop also stops if another iteration would not fit.
 
+## Joint Friction And Feedback
+
+Two things exist only here and not in the acados version:
+
+- `set_joint_friction()` adds damping and dry friction in the joints to the prediction. The state estimator supplies the values.
+- `feedback` holds how the first force changes with the start state. It comes out of the Riccati sweep for free, and corrects the force when a newer estimate arrives (see [solver_design.md](solver_design.md)).
+
 ## Limits
 
 - Limits on the cart and link rates must be soft (`soft_state_bounds`), as in every profile here.

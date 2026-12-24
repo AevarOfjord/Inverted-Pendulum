@@ -76,10 +76,6 @@ class AcadosSolverWrapper:
         # LinkMassEstimator, or None to trust the nominal masses.
         self.mass_estimator: Any = None
         self._mass_scale: np.ndarray | None = None
-        # StateEstimator and BalanceFeedback, or None when the state is measured exactly.
-        # The state estimator also estimates the masses and replaces mass_estimator.
-        self.state_estimator: Any = None
-        self.balance_feedback: Any = None
         self.deadline_terminated: bool = False
 
     def set(self, stage: int, field: str, value: Any) -> None:
@@ -100,11 +96,7 @@ class AcadosSolverWrapper:
         """Forget the previous run, including the link masses learned in it."""
         self.reset()
         self.command_state = None
-        if self.balance_feedback is not None:
-            self.balance_feedback.reset()
-        if self.state_estimator is not None:
-            self.set_mass_scale(np.ones(self.state_estimator.n_links))
-        elif self.mass_estimator is not None:
+        if self.mass_estimator is not None:
             self.mass_estimator.reset()
             self.set_mass_scale(self.mass_estimator.scale)
 
