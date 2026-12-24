@@ -100,7 +100,7 @@ These files are in `data/robustness/native/realism/`. The Python controller has 
 
 ### Using The Controller On Hardware
 
-The [first rig](hardware/README.md) still runs the Python controller.
+The [rig software](../rig/controller.py) runs this controller through `NativeController`, and is an example of the calls below.
 
 With encoders that read only positions:
 
