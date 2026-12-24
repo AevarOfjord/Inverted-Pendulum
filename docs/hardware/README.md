@@ -65,13 +65,13 @@ A success means no safety stop and all links within 0.1 rad of upright for the l
 | | 1 link | 2 links |
 | --- | ---: | ---: |
 | Successes | 50 of 50 | 50 of 50 |
-| Upright after | 1.1 s | 1.4 s |
-| Worst tilt in the last 5 s | 0.0005 rad | 0.041 rad |
-| Worst distance from the center in the last 5 s | 0.015 m | 0.044 m |
-| Largest travel | 0.42 m | 0.60 m |
-| Highest speed | 1.1 m/s | 2.1 m/s |
-| Highest mechanical power | 51 W | 138 W |
-| Late solves | 3 | 3 |
+| Upright after (median) | 1.1 s | 1.3 s |
+| Worst tilt in the last 5 s | 0.0007 rad | 0.056 rad |
+| Worst distance from the center in the last 5 s | 0.018 m | 0.056 m |
+| Largest travel | 0.42 m | 0.48 m |
+| Highest speed | 1.2 m/s | 1.7 m/s |
+| Highest mechanical power | 55 W | 65 W |
+| Late solves | 2 | 2 |
 
 With two links the pendulum sways slightly the whole time, because joint friction grips and lets go. The files are in [`data/rig/`](../../data/rig).
 
@@ -97,6 +97,7 @@ The first drawings failed three of these. Shaft 1 would have bent for good, beca
 
 - **Cart friction needs a fast inner loop.** With 1 N of unknown friction, one link wandered 0.39 m. With 3 N, two links hit the safety limits. The firmware now makes the cart follow the speed the model expects, which gives the same result from 3 to 8 N.
 - **The link masses are fixed.** That inner loop hides the force the links exert, so the mass estimate has nothing to learn from and drifts. Weigh the links instead.
+- **Friction, encoder offsets and motor delay are not learned either**, for the same reason. The controller can learn them, but only when it is the one that sees and cancels the friction (see [solver_design.md](../solver_design.md)). On the rig, letting it learn joint offsets made the cart wander, and letting it learn joint friction with two links made some runs fail.
 - **The swing-up plan is computed for the rig**, in about 0.2 s at start. The stored plans are for the default masses.
 
 ## Safety Layers
