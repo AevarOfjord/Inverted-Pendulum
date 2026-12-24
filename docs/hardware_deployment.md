@@ -43,7 +43,7 @@ If the unconstrained run is also deadline-safe and scores better, it can be prom
 | 1 to 7 | real-time in simulation, with high success rates from random starts and with masses off by up to 5% |
 | 8 | real-time in simulation, balances in most trials (144 of 150) |
 
-The measured rates are in the [README](../README.md). They are for the [chain solver](chain_solver.md) in the Python-side simulation. The native runtime uses acados, which is too slow for 6 or more links.
+The measured rates are in the [README](../README.md). They are for the Python controller. The C++ controller below is tested on the same starts, see [Native Runtime](#native-runtime).
 
 ## Runtime Paths
 
@@ -59,30 +59,66 @@ Use this for the standard workflow:
 
 Use this when you want the compiled runtime path:
 
-- execute the C++ binary against already-generated runtime assets
+- write the settings file from the current profile
+- execute the C++ binary
 - then run the Python postprocessor on the native outputs
 
 This is the closer path to eventual hardware integration because it removes Python from the control loop.
 
 ## Native Runtime
 
-The native runtime in [`cpp_runtime/src/pendulum_runtime.cpp`](../cpp_runtime/src/pendulum_runtime.cpp):
+The whole controller is one C++ class, `chain::Controller` in [`cpp_solver/controller.hpp`](../cpp_solver/controller.hpp). It holds the link mass estimate, the prediction over the computing time, the [solver](chain_solver.md), recovery from failed solves and the deadline. It needs a C++17 compiler (GCC or Clang) and nothing else, no Python and no acados.
 
-- loads the generated acados solver and simulator libraries directly
-- uses the same generated artifacts as the Python path
-- is the correct path for timing-sensitive execution
+The program in [`cpp_runtime/src/pendulum_runtime.cpp`](../cpp_runtime/src/pendulum_runtime.cpp) runs it against a simulated pendulum.
+
+Results of the [robustness benchmark](robustness.md) with this controller, 20 ms deadline enforced, three trials at a time on a server CPU. The times cover the whole control step, and the median is the one of the slowest mass-error column:
+
+| Links | Exact masses | ±2% | ±5% | Median step | Worst step | Late |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 50/50 | 50/50 | 50/50 | 0.06 ms | 2.4 ms | 0 of 50063 |
+| 2 | 50/50 | 50/50 | 50/50 | 0.13 ms | 2.4 ms | 0 of 47366 |
+| 3 | 50/50 | 50/50 | 50/50 | 0.19 ms | 2.2 ms | 0 of 38880 |
+| 4 | 50/50 | 50/50 | 50/50 | 0.39 ms | 3.4 ms | 0 of 40560 |
+| 5 | 50/50 | 50/50 | 50/50 | 0.69 ms | 5.1 ms | 0 of 41334 |
+| 6 | 50/50 | 50/50 | 50/50 | 1.64 ms | 9.5 ms | 0 of 40996 |
+| 7 | 50/50 | 50/50 | 50/50 | 3.09 ms | 12.7 ms | 0 of 40494 |
+| 8 | 50/50 | 48/50 | 49/50 | 7.43 ms | 23.6 ms | 29 of 42623 |
+
+These are simulations with an exactly known state. The files are in `data/robustness/native/`.
+
+### Using The Controller On Hardware
+
+```cpp
+const RuntimeConfig config = load_runtime_config("runtime_config.json");
+auto controller = make_controller(config);
+double force = 0.0;
+// once per control interval (20 ms):
+apply(force);                                       // hold for the whole interval
+read(state);                                        // measured at the start of the interval
+const chain::Command next = controller->compute(state, force);
+force = next.force;                                 // for the next interval
+```
+
+- `state` is the cart position (m), the absolute link angles (rad, 0 is upright), the cart velocity and the link rates.
+- The second argument must be the force the cart really gets during this interval.
+- `compute()` does not allocate memory or throw. If the solve is late, it returns the force that was already planned for the next interval and sets `late`. If the state is not a number, or no solve works, it does the same and sets `failed`.
+- The controller does not stop the motor. Travel limits, repeated `failed` flags and emergency stops belong to the program around it.
+- Everything physical comes from `runtime_config.json`: masses, lengths, centers of mass, inertias, damping, force and track limits. `python main.py --prepare-runtime --links N` writes it from the current profile.
+- Python can call the same C++ code through `NativeController` in [`native_controller.py`](../native_controller.py).
 
 Build commands:
 
 ```bash
-make build-native
-make build-native-fresh
+make build-native          # compile
+make prepare-runtime-all   # write the settings files
+make build-native-fresh    # both
 ```
 
 Example run:
 
 ```bash
 make run-native-4
+./cpp_runtime/build/pendulum_runtime --links 4 --mass-scale 1.05,0.95,1.02,0.97   # masses the controller does not know
 ```
 
 ## What Would Need To Improve Next
@@ -93,7 +129,6 @@ For higher-link deployment claims, the current bottlenecks are:
 - tighter solver/runtime margins as link count increases
 - sensor precision: 5 links need position readings with noise of about 3e-5 rad or less, and sensor bias has not been tested
 - state estimation from sensor readings runs only in the Python benchmark, not yet in the C++ runtime
-- mass estimation runs only in the Python controller, not yet in the C++ runtime
 - the lack of physical hardware validation
 
 Likely future levers include:

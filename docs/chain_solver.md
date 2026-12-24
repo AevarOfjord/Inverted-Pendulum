@@ -1,6 +1,6 @@
 # The Chain Solver
 
-`chain_solver.py` and `cpp_solver/` hold a solver written for this one problem. It is the default for simulated runs, sweeps and the robustness benchmark. The acados solver is still in the repo and solves the same problem, so the two can be compared at any time:
+`chain_solver.py` and `cpp_solver/` hold a solver written for this one problem. It is the default for simulated runs, sweeps and the robustness benchmark, and the native C++ runtime uses it too. The acados solver is still in the repo and solves the same problem, so the two can be compared at any time:
 
 ```bash
 make robust-5                          # chain solver
@@ -41,5 +41,4 @@ Up to 7 links get at most 3 iterations per control interval, and 8 links get 6. 
 
 - Limits on the cart and link rates must be soft (`soft_state_bounds`), as in every profile here.
 - Solver options in `configs/profiles.json` such as `qp_solver` or `nlp_solver_max_iter` only affect acados. Weights, horizon and interval affect both.
-- The native C++ runtime (`cpp_runtime/`) still loads the generated acados solver.
 - Speed was measured on an x86 server. The code also builds without AVX and gives the same answers, but it has not been run on an Arm Mac.

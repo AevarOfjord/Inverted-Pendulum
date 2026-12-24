@@ -1,6 +1,6 @@
 # Launch Overview
 
-This project explores nonlinear MPC swing-up and balance for `1..8` linked inverted pendulums on a cart. It combines one symbolic dynamics stack, acados-generated solvers, a native C++ runtime, and an automated sweep plus CMA-ES tuning pipeline to study what remains real-time safe as the chain gets harder.
+This project explores nonlinear MPC swing-up and balance for `1..8` linked inverted pendulums on a cart. It combines one symbolic dynamics stack, a solver written for this problem, a native C++ runtime, and an automated sweep plus CMA-ES tuning pipeline to study what remains real-time safe as the chain gets harder.
 
 ## Key Achievements
 
@@ -9,7 +9,7 @@ This project explores nonlinear MPC swing-up and balance for `1..8` linked inver
 - the repo cleanly separates **Real Time Feasible** results from **Non Real Time Feasible** results instead of hiding the real-time tradeoff
 - timing selection is automated through control-interval and horizon sweeps with serial revalidation of the best candidates
 - weight tuning is automated through CMA-ES and then checked again in a second timing sweep plus showdown stage
-- the same generated acados artifacts can be executed through Python or through a native C++ runtime
+- the same solver runs under Python and in a native C++ runtime that needs neither Python nor acados
 
 ## What Scales, And What Does Not
 
@@ -22,7 +22,6 @@ What scales:
 
 What does not scale cleanly yet:
 
-- the native runtime beyond 5 links, because it does not use the [chain solver](chain_solver.md) yet
 - fully reliable 8-link behavior
 
 ## Real Time Feasible vs Non Real Time Feasible
@@ -62,7 +61,7 @@ In plain terms:
 
 The native runtime:
 
-- loads the same generated acados artifacts directly
+- runs the same controller as the Python path, including the mass estimate, deadline handling and recovery
 - removes Python from the control loop
 - is the right path for timing-sensitive execution and eventual hardware integration work
 
@@ -72,7 +71,7 @@ It does **not** by itself make the project hardware-validated. It just gives the
 
 - `1..7` links are reliable in simulation in real time, from random starts and with moderately wrong masses
 - `8` links balance in most trials, but not all
-- the native runtime still uses acados, which is too slow for `6..8` links
+- the native runtime needs the full state, because the estimator for noisy position readings is still Python only
 - control from noisy position readings works for 1 to 5 links, but 5 links need sensors of about 16 bits or better
 - there is no hardware validation yet
 
@@ -98,6 +97,6 @@ For the maintained command list, run `make help`.
 
 - one nonlinear MPC stack reused across a wide link-count range
 - explicit real-time-versus-quality separation instead of sweeping that tradeoff under the rug
-- acados + CasADi + native runtime as the core technical stack
+- CasADi, a purpose-built solver and a native C++ runtime as the core technical stack
 - automated sweep, CMA-ES, and showdown pipeline instead of one-off manual tuning
 - measured success rates over random starts and wrong masses, not only one tuned run, with clear current limits
