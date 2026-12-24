@@ -39,9 +39,11 @@ int chain_simd_width();
 void* chain_create(int n_links, const chain::ProblemData* data);  // null for an unsupported link count
 void chain_destroy(void* solver);
 void chain_set_mass_scale(void* solver, const double* scale);
+void chain_set_joint_friction(void* solver, const double* damping_scale, const double* dry, double speed);
 void chain_set_lqr(void* solver, const double* factors);
 double* chain_states(void* solver);
 double* chain_inputs(void* solver);
+const double* chain_feedback(void* solver);  // derivative of the first force by the start state
 int chain_solve(void* solver, const double* x0, int max_iterations, double budget_s, chain::Stats* stats);
 void chain_rollout(void* solver, const double* x0, const double* u, int intervals, double interval, int substeps,
                    double* out);

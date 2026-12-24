@@ -38,7 +38,7 @@ HEADERS = ("simd.hpp", "chain_model.hpp", "chain_solver.h", "controller.hpp")
 SOURCES = ("chain_solver.cpp", "controller.cpp")
 # Arm compilers spell "tune for this CPU" differently.
 NATIVE_FLAG = "-mcpu=native" if platform.machine().lower() in ("arm64", "aarch64") else "-march=native"
-COMPILER_FLAGS = ("-std=c++17", "-O3", NATIVE_FLAG, "-fPIC", "-shared")
+COMPILER_FLAGS = ("-std=c++17", "-O3", NATIVE_FLAG, "-fno-math-errno", "-fPIC", "-shared")
 
 # Longest Runge-Kutta step of the prediction.  Six or more links whip around faster.
 PREDICTION_STEP_S = 0.01
@@ -119,9 +119,11 @@ def load_library() -> ctypes.CDLL:
         "chain_create": (pointer, [ctypes.c_int, ctypes.POINTER(_ProblemData)]),
         "chain_destroy": (None, [pointer]),
         "chain_set_mass_scale": (None, [pointer, _DOUBLES]),
+        "chain_set_joint_friction": (None, [pointer, _DOUBLES, _DOUBLES, number]),
         "chain_set_lqr": (None, [pointer, _DOUBLES]),
         "chain_states": (_DOUBLES, [pointer]),
         "chain_inputs": (_DOUBLES, [pointer]),
+        "chain_feedback": (_DOUBLES, [pointer]),
         "chain_solve": (ctypes.c_int, [pointer, _DOUBLES, ctypes.c_int, number, ctypes.POINTER(SolveStats)]),
         "chain_rollout": (None, [pointer, _DOUBLES, _DOUBLES, ctypes.c_int, number, ctypes.c_int, _DOUBLES]),
         "chain_sensitivity": (None, [pointer, _DOUBLES, number, number, ctypes.c_int, _DOUBLES]),
@@ -203,6 +205,8 @@ class ChainSolver:
         # Views of the solver's own memory: writing to them sets the next guess.
         self.states = np.ctypeslib.as_array(self._library.chain_states(self._handle), (self.N + 1, self.nx))
         self.inputs = np.ctypeslib.as_array(self._library.chain_inputs(self._handle), (self.N,))
+        # How the first force of the last solution changes with the state it starts from.
+        self.feedback = np.ctypeslib.as_array(self._library.chain_feedback(self._handle), (self.nx,))
         self.states[:] = 0.0
         self.inputs[:] = 0.0
         self._start = np.zeros(self.nx)
@@ -228,7 +232,7 @@ class ChainSolver:
         self.mass_estimator: Any = None
         self.command_state: Optional[np.ndarray] = None
         self.state_estimator: Any = None
-        self.balance_feedback: Any = None
+        self.expected_state: Any = None  # state and acting force expected at the end of the running interval
         self.deadline_terminated = False
 
     def __del__(self) -> None:
@@ -269,10 +273,10 @@ class ChainSolver:
         """Forget the previous run, including the link masses learned in it."""
         self.reset()
         self.command_state = None
-        if self.balance_feedback is not None:
-            self.balance_feedback.reset()
+        self.expected_state = None
         if self.state_estimator is not None:
             self.set_mass_scale(np.ones(self.n_links))
+            self.set_joint_friction(np.ones(self.n_links), np.zeros(self.n_links), 1.0)
         elif self.mass_estimator is not None:
             self.mass_estimator.reset()
             self.set_mass_scale(self.mass_estimator.scale)
@@ -283,6 +287,11 @@ class ChainSolver:
         self._library.chain_set_mass_scale(self._handle, _pointer(values))
         if getattr(self, "recovery_model", None) is not None:
             self.recovery_model.mass_scale = values.copy()
+
+    def set_joint_friction(self, damping_scale: np.ndarray, dry_friction_nm: np.ndarray, speed_rad_s: float) -> None:
+        """Make the solver plan with this relative joint damping, and dry friction developed above ``speed_rad_s``."""
+        damping, dry = (np.ascontiguousarray(values, dtype=float) for values in (damping_scale, dry_friction_nm))
+        self._library.chain_set_joint_friction(self._handle, _pointer(damping), _pointer(dry), speed_rad_s)
 
     def get_cost(self) -> float:
         return float(self.stats.cost)
@@ -347,12 +356,6 @@ class NativeRk4Model:
     def advance(self, state: np.ndarray, force: float, duration_s: float) -> np.ndarray:
         """Return the state after holding one force for the given duration."""
         return self.advance_function(duration_s)(state, force, self.mass_scale)
-
-    def tick_states(self, state: np.ndarray, force: Any, duration_s: float) -> np.ndarray:
-        """Return the state after every physics tick, under one force or one force per tick."""
-        ticks = max(1, round(duration_s / PHYSICS_DT_S))
-        forces = np.broadcast_to(np.asarray(force, dtype=float).reshape(-1), (ticks,))
-        return self._simulate(state, forces, PHYSICS_DT_S, 1, self.mass_scale)[1:]
 
     def rollout(self, state: np.ndarray, forces: np.ndarray, interval_s: float) -> np.ndarray:
         """Return the states reached under a force sequence, including the start."""

@@ -98,6 +98,6 @@ The program takes "hanging still" as straight down. Friction makes that wrong by
 
 ## 6. Two Links
 
-Go on only when one link succeeds ten times in a row for 20 seconds. Then fit joint 2 and link 2, and repeat step 2 for joint 2, step 4 and step 5 with `--links 2`. The simulated rig uses 0.61 m to one side, only 9 cm from the limit switch, so expect more safety stops.
+Go on only when one link succeeds ten times in a row for 20 seconds. Then fit joint 2 and link 2, and repeat step 2 for joint 2, step 4 and step 5 with `--links 2`. The simulated rig uses up to 0.47 m to one side, and the limit switch sits at 0.70 m.
 
 Keep the logs. The columns hold every reading, force and estimate, which shows where the machine and the model differ.

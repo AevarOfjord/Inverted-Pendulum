@@ -14,8 +14,8 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 - [its own solver](docs/chain_solver.md), written for this problem and checked against acados and IPOPT
 - commands computed one interval ahead, so the solver has the whole interval to finish
 - link masses estimated from the motion while the controller runs
-- a state estimator that needs only noisy position readings, for control with realistic sensors
-- a robustness benchmark over random starts, unknown mass errors and sensor noise
+- a state estimator that needs only encoder readings, and learns friction, encoder offsets and motor delay while the chain swings up
+- a robustness benchmark over random starts, unknown mass errors, sensor noise, friction, motor delay and pushes
 - CMA-ES tuning of stage and terminal weights at the selected timing pair
 - [a native C++ controller](docs/hardware_deployment.md#native-runtime) with no dependencies, for timing-sensitive use
 - canonical per-link outputs under `data/<N> Pendulum(s)/Results/` plus cross-system artifacts in `data/`
@@ -25,7 +25,8 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 - **1 to 7 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
 - **8 links**: balances in 144 of 150 trials under the same conditions.
 - **Hardware**: not built or tested yet. There is a [design for a first rig](docs/hardware/README.md) with one or two links, including parts, drawings, firmware and a simulation of the complete machine.
-- **Sensors**: in simulation the controller also works from noisy position readings, but 5 links need sensors of about 16 bits or better (see [below](#with-sensor-noise)). Sensor bias, friction errors and pushes are not simulated.
+- **Sensors**: in simulation the controller also works from noisy encoder readings, but 5 links need encoders of about 16 bits or better (see [below](#with-sensor-noise)).
+- **Real-world flaws**: 1 to 5 links cope with unknown friction, encoder offsets and a slightly late motor in at least 44 of 50 simulated trials. A push is harder. 1 and 2 links always recover from the one tested, 3 links in 34 of 50 trials, 4 links in 46 and 5 links in 26 (see [below](#with-the-flaws-of-a-real-machine)).
 
 ## How Often It Works
 
@@ -34,8 +35,8 @@ Each entry counts successful swing-ups from random starts up to 0.2 rad (11 degr
 <!-- ROBUSTNESS_TABLE_START -->
 | Links | exact masses | masses off by up to 2% | masses off by up to 5% | Median solve [ms] | Late solves |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50/50 | 50/50 | 50/50 | 0.2 | 3 of 50063 |
-| 2 | 50/50 | 50/50 | 50/50 | 0.3 | 4 of 47367 |
+| 1 | 50/50 | 50/50 | 50/50 | 0.3 | 3 of 39390 |
+| 2 | 50/50 | 50/50 | 50/50 | 0.5 | 3 of 39529 |
 | 3 | 50/50 | 50/50 | 50/50 | 0.5 | 4 of 38880 |
 | 4 | 50/50 | 50/50 | 50/50 | 0.5 | 5 of 40542 |
 | 5 | 50/50 | 50/50 | 50/50 | 0.8 | 5 of 41033 |
@@ -46,21 +47,42 @@ Each entry counts successful swing-ups from random starts up to 0.2 rad (11 degr
 
 ### With Sensor Noise
 
-Here the controller does not get the state. It reads the cart position and the link angles 1000 times per second, each with random noise, and gets no rate measurements. The noise is the standard deviation of one reading, in radians for the angles and meters for the cart. For scale, the rounding error of a 16-bit encoder is about 3e-05 rad and that of a 14-bit encoder about 1e-04 rad. The masses are off by up to 5% as well.
+Here the controller does not get the state. It reads the cart position and the joint angles 1000 times per second, each with random noise, and gets no rate measurements. The noise is the standard deviation of one reading, in radians for the angles and meters for the cart. For scale, the rounding error of a 16-bit encoder is about 3e-05 rad and that of a 14-bit encoder about 1e-04 rad. The masses are off by up to 5% as well.
 
 "Swaying" counts runs that were upright at the end but moved too much for the strict balance band.
 
 <!-- SENSOR_NOISE_TABLE_START -->
 | Links | noise 1e-05 | noise 3e-05 | noise 1e-04 | noise 3e-04 | noise 1e-03 | Median solve [ms] | Late solves |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.6 | 3 of 83413 |
-| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.9 | 3 of 79065 |
-| 3 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 1.2 | 5 of 64914 |
-| 4 | 50/50 | 50/50 | 50/50 | 46/50 (+4 swaying) | 0/50 (+50 swaying) | 1.7 | 3 of 75454 |
-| 5 | 50/50 | 50/50 | 0/50 (+50 swaying) | 0/50 (+50 swaying) | 0/50 (+39 swaying) | 2.5 | 5 of 80322 |
+| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 1.7 | 4 of 65821 |
+| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 2.2 | 4 of 65747 |
+| 3 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 2.8 | 3 of 65337 |
+| 4 | 49/50 (+1 swaying) | 49/50 (+1 swaying) | 49/50 (+1 swaying) | 50/50 | 0/50 (+50 swaying) | 3.7 | 3 of 75221 |
+| 5 | 50/50 | 47/50 (+2 swaying) | 30/50 (+20 swaying) | 0/50 (+45 swaying) | 0/50 (+43 swaying) | 5.3 | 6 of 81591 |
 <!-- SENSOR_NOISE_TABLE_END -->
 
-Run these yourself with `make robust-N` and `make robust-noise-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
+### With The Flaws Of A Real Machine
+
+Here the machine also differs from the model in ways the controller is not told about. Encoder noise is 3e-05 and masses are off by up to 5% in every column. Each trial draws the sizes at random up to these limits:
+
+- **friction**: damping off by up to 30%, up to 3 N of dry friction on the cart and 0.5 mN m in every joint
+- **encoder offsets**: joint zero points off by up to 3 mrad
+- **late motor**: the force arrives 1 to 2 ms late
+- **push**: 0.05 N s on a random link while balancing, after which the chain must settle again within 5 s
+
+These sizes are engineering estimates, not measurements.
+
+<!-- REALISM_TABLE_START -->
+| Links | friction | encoder offsets | late motor | push | all but push | all | Median solve [ms] | Late solves |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 1.6 | 3 of 89642 |
+| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 2.1 | 3 of 93498 |
+| 3 | 50/50 | 50/50 | 49/50 (+1 swaying) | 34/50 | 50/50 | 43/50 | 2.9 | 8 of 89403 |
+| 4 | 50/50 | 50/50 | 46/50 (+3 swaying) | 46/50 (+1 swaying) | 46/50 (+3 swaying) | 43/50 (+2 swaying) | 4.0 | 8 of 104919 |
+| 5 | 49/50 (+1 swaying) | 48/50 (+2 swaying) | 44/50 (+1 swaying) | 26/50 (+9 swaying) | 46/50 (+2 swaying) | 12/50 (+10 swaying) | 5.3 | 15 of 106160 |
+<!-- REALISM_TABLE_END -->
+
+Run these yourself with `make robust-N`, `make robust-noise-N` and `make robust-real-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
 
 ## Terminology
 
@@ -111,6 +133,7 @@ make help
 | `make run-native-N` | execute the compiled C++ runtime, then regenerate Python-side result artifacts |
 | `make robust-N` | measure the success rate over random starts and mass errors |
 | `make robust-noise-N` | measure the success rate over a range of sensor noise levels |
+| `make robust-real-N` | measure the success rate with friction, encoder offsets, a late motor and pushes |
 | `make plan-N` | recompute the stored swing-up plan after changing the model or weights |
 | `make sweep-N` | run the timing grid and analyze it with serial revalidation of top candidates |
 | `make cmaes-N` | tune weights at the current profile timing and write the best result into `configs/profiles.json` |
@@ -130,7 +153,7 @@ For custom automation, the lower-level CLI lives behind `./.venv/bin/python main
 | `./.venv/bin/python main.py --help` | lower-level CLI for custom runs, sweeps, and reporting |
 | `configs/profiles.json` | live per-link timing, weight, and solver settings |
 | `configs/swingup_plans/` | stored swing-up plans used as the first solver guess |
-| `data/robustness/` | robustness benchmark results, one file per link count, with the sensor noise results in `sensor_noise/` |
+| `data/robustness/` | robustness benchmark results, one file per link count, with the sensor noise results in `sensor_noise/` and the real-world flaws in `realism/` |
 | `configs/default.toml` | fallback sweep grid defaults and related CLI defaults |
 | `data/<N> Pendulum(s)/Results/` | canonical published outputs for each link count |
 | `data/cross_system_comparison.png` | cross-system comparison plot built from current published outputs |
@@ -158,7 +181,7 @@ This gallery shows the published `1..7` run animations plus the combined showcas
 
 ## Published Runs
 
-One run per link count and mode, from the fixed start used by `make run-N`, with exact masses. These runs were made with the acados solver, before the project had its own, so 6 to 8 links do much better now than this table shows. These are the runs shown in the gallery. `Late solves` counts solves that took longer than the control interval. For how reliable each controller is, use the success-rate table above.
+One run per link count and mode, from the fixed start used by `make run-N`, with exact masses. These runs were made with the acados solver, before the project had its own, so 6 to 8 links do much better now than this table shows. The weights and stored plans of 1 and 2 links have changed since as well, and both now swing up sooner. These are the runs shown in the gallery. `Late solves` counts solves that took longer than the control interval. For how reliable each controller is, use the success-rate table above.
 
 <!-- PUBLISHED_RUNS_TABLE_START -->
 | Links | Mode | Interval | Horizon [s] | Balanced after [s] | P95 solve [ms] | Max solve [ms] | Late solves | Cart max [m] | Force max [N] |

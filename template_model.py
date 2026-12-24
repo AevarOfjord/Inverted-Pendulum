@@ -136,8 +136,10 @@ def _get_profile_overrides(n_links: int, *, apply_overrides: bool = True) -> Dic
             "force_limit": 80.0,
             "cart_position_limit": 1.5,
             "cart_velocity_limit": 6.0,
-            "angular_velocity_limit": 12.0,
-            "w_energy_stage": 12.0,
+            "angular_velocity_limit": 24.0,
+            # A short link with friction gets up in one whip or not at all.  A larger weight or a lower
+            # rate limit makes waiting for a better moment the cheapest plan, forever.
+            "w_energy_stage": 3.0,
             "include_energy_stage_residual": True,
             "w_upright_stage": 2.0,
             "w_angular_velocity_stage": 0.06,
