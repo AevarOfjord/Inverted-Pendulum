@@ -1,4 +1,4 @@
-"""The project's own MPC solver, a drop-in replacement for the acados one.
+"""The project's own MPC solver.
 
 The solver itself is C++ (``cpp_solver/``) and is compiled once per machine, on first use.
 Masses, weights, horizon and limits are plain run-time data, so changing them never needs
@@ -24,8 +24,7 @@ import numpy as np
 from constants import (
     CART_SLACK_LINEAR,
     CART_SLACK_QUADRATIC,
-    DEADLINE_DEFAULT_MAX_LINKS,
-    EXPLICIT_INTEGRATOR_MAX_LINKS,
+    COARSE_PREDICTION_MAX_LINKS,
     PHYSICS_DT_S,
 )
 from params_schema import SimulationParams
@@ -33,7 +32,7 @@ from template_model import build_symbolic_model, get_state_size, upright_lqr_fac
 from template_simulator import ROLLOUT_STEP_S
 
 SOURCE_DIRECTORY = Path(__file__).resolve().parent / "cpp_solver"
-BUILD_DIRECTORY = Path(__file__).resolve().parent / "c_generated_code" / "chain_solver"
+BUILD_DIRECTORY = Path(__file__).resolve().parent / "build" / "chain_solver"
 HEADERS = ("simd.hpp", "chain_model.hpp", "chain_solver.h", "controller.hpp", "state_estimator.hpp")
 SOURCES = ("chain_solver.cpp", "controller.cpp", "state_estimator.cpp")
 # Arm compilers spell "tune for this CPU" differently.
@@ -167,7 +166,7 @@ def _problem_data(params: SimulationParams, substeps: int, damping_term: float, 
 def solver_settings(params: SimulationParams) -> tuple[int, int]:
     """Return the project's (prediction steps per interval, solver iterations) for this link count."""
     n_links = int(params.n_links)
-    step = PREDICTION_STEP_S if n_links <= EXPLICIT_INTEGRATOR_MAX_LINKS else LONG_CHAIN_PREDICTION_STEP_S
+    step = PREDICTION_STEP_S if n_links <= COARSE_PREDICTION_MAX_LINKS else LONG_CHAIN_PREDICTION_STEP_S
     return max(1, round(params.t_step / step)), MAX_SQP_ITERATIONS if n_links < 8 else MAX_SQP_ITERATIONS_8_LINKS
 
 
@@ -187,7 +186,7 @@ def _pointer(array: np.ndarray) -> Any:
 
 
 class ChainSolver:
-    """Has the interface of ``template_mpc.AcadosSolverWrapper``, so the control loop accepts either."""
+    """Python handle on one solver, with its guess, its solution and what the control loop keeps between steps."""
 
     def __init__(
         self, params: SimulationParams, *, substeps: int, max_iterations: int, deadline_s: float = 0.0,
@@ -216,16 +215,11 @@ class ChainSolver:
             self._library.chain_set_lqr(self._handle, _pointer(terminal_lqr_factors(params)))
         self.set_mass_scale(np.ones(self.n_links))
 
-        # State used by the control loop in simulation.py, as in AcadosSolverWrapper.
-        self.reset_state_guess_each_step = False
-        self.reset_full_guess_on_failure = True
-        self.suppress_solver_output = False
-        self.export_directory = Path(params.code_export_directory).resolve()
+        # State used by the control loop in simulation.py.
         self.compiled_max_iter = max_iterations
         self.deadline_s = deadline_s
         self.initialized_guess = False
         self.last_successful_u: Optional[np.ndarray] = None
-        self.native_output_already_suppressed = True  # it never prints
         self.initial_plan: Any = None
         self.planned_command: Optional[np.ndarray] = None
         self.recovery_model: Any = None
@@ -363,12 +357,10 @@ class NativeRk4Model:
         return self._simulate(state, forces, interval_s, steps, self.mass_scale)
 
 
-def build_chain_solver(params: SimulationParams, force_deadline: Optional[bool] = None) -> ChainSolver:
+def build_chain_solver(params: SimulationParams, force_deadline: bool = True) -> ChainSolver:
     """Build the solver with the project's settings for this link count."""
-    n_links = int(params.n_links)
     substeps, iterations = solver_settings(params)
-    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS["chain"] if force_deadline is None else force_deadline
     return ChainSolver(
         params, substeps=substeps, max_iterations=iterations,
-        deadline_s=float(params.t_step) if enforce else 0.0,
+        deadline_s=float(params.t_step) if force_deadline else 0.0,
     )

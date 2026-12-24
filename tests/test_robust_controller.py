@@ -1,12 +1,11 @@
 """Tests for delay compensation, swing-up plans, solve recovery and the robustness benchmark."""
 from __future__ import annotations
 
-from pathlib import Path
-
 import casadi as ca
 import numpy as np
 import pytest
 
+import robustness
 import simulation
 from chain_friction import ChainUnknowns, build_chain_dynamics, model_friction_curve
 from chain_solver import build_chain_solver
@@ -23,11 +22,11 @@ from template_model import (
     get_default_parameters,
     pack_state,
 )
-from template_simulator import Rk4Model, _build_cvodes_simulator
+from template_simulator import Rk4Model
 
 
 class FakeSolver:
-    """Stands in for the acados wrapper and returns a scripted status per solve."""
+    """Stands in for the solver and returns a scripted status per solve."""
 
     def __init__(self, statuses, n_links=1, horizon=4, solution=None):
         self.N = horizon
@@ -80,14 +79,17 @@ def hanging(n_links, offset=0.0):
 
 @pytest.mark.parametrize("n_links", [1, 3])
 def test_rk4_model_matches_the_reference_integrator(n_links):
-    params = get_default_parameters(n_links).with_overrides(t_step=0.02)
-    reference = _build_cvodes_simulator(params)
-    state = hanging(n_links, 0.3)
-    reference.set_initial_state(state)
-    model = Rk4Model(params)
+    params = get_default_parameters(n_links)
+    symbolic = build_symbolic_model(params)
+    motion = ca.substitute(symbolic["f_expl"], symbolic["p"], ca.SX.ones(n_links))
+    reference = ca.integrator(
+        "reference", "cvodes", {"x": symbolic["x"], "p": symbolic["u"], "ode": motion}, 0.0, params.t_step,
+        {"abstol": 1.0e-9, "reltol": 1.0e-9},
+    )
+    state, model = hanging(n_links, 0.3), Rk4Model(params)
     for force in (20.0, -35.0, 10.0):
-        state = model.advance(state, force, 0.02)
-        expected = reference.make_step(np.array([[force]])).reshape(-1)
+        expected = np.asarray(reference(x0=state, p=force)["xf"]).reshape(-1)
+        state = model.advance(state, force, params.t_step)
         np.testing.assert_allclose(state, expected, atol=1.0e-5)
 
 
@@ -248,22 +250,14 @@ def test_summarize_separates_sensor_noise_levels():
 # --- Closed loop with the real solver ---------------------------------------
 
 
-@pytest.mark.parametrize("backend", ["chain", "acados"])
-def test_random_start_with_wrong_masses_is_balanced(backend, tmp_path, monkeypatch):
-    """End-to-end check.  The acados case needs a local acados build."""
-    template_mpc = pytest.importorskip("template_mpc")
-    params = get_default_parameters(1)
-    acados_library = list(Path(params.acados_lib_path).glob("libacados.*"))
-    if backend == "acados" and (template_mpc.AcadosOcp is None or not acados_library):
-        pytest.skip("acados is not installed")
-    import robustness
-
-    monkeypatch.setattr(robustness, "SOLVER_CACHE", tmp_path)
+@pytest.mark.parametrize("backend", ["native", "python"])
+def test_random_start_with_wrong_masses_is_balanced(backend):
+    """End-to-end check of both controllers."""
     mpc, params = robustness._build_controller(1, enforce_deadline=False, backend=backend)
     result = robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False)
     assert result.success, result.outcome
 
-    mpc, params = robustness._build_controller(1, enforce_deadline=False, sensor_noise=1.0e-3)
+    mpc, params = robustness._build_controller(1, enforce_deadline=False, backend=backend, sensor_noise=1.0e-3)
     result = robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False, sensor_noise=1.0e-3)
     assert result.success, result.outcome
     with pytest.raises(ValueError):
@@ -285,7 +279,7 @@ def test_dynamics_function_matches_the_symbolic_model_and_its_derivatives(n_link
     dynamics = build_dynamics_function(symbolic)
     x, u, p = (ca.MX.sym(name, value.numel()) for name, value in zip("xup", arguments))
     seeds = ca.DM.eye(x.numel())
-    # Forward sensitivities, which is what acados generates code from.
+    # Forward sensitivities, which is how an optimizer would use it.
     candidate = ca.Function("candidate", [x, u, p], [
         dynamics(x, u, p), ca.jtimes(dynamics(x, u, p), x, seeds), ca.jacobian(dynamics(x, u, p), u),
     ])
@@ -455,12 +449,6 @@ def test_state_estimator_reports_unusable_readings():
 @pytest.mark.parametrize("missing", ["compensate_solve_time", "estimate_link_masses"])
 def test_control_from_readings_needs_the_settings_it_builds_on(missing):
     params = get_default_parameters(1).with_overrides(**{missing: False})
-    with pytest.raises(ValueError):
-        simulation.attach_controller_models(FakeSolver([]), params, reading_std=1.0e-4)
-
-
-def test_control_from_readings_needs_the_chain_solver():
-    params = get_default_parameters(1).with_overrides(solver_backend="acados")
     with pytest.raises(ValueError):
         simulation.attach_controller_models(FakeSolver([]), params, reading_std=1.0e-4)
 

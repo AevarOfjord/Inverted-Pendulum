@@ -28,7 +28,6 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from constants import DEADLINE_DEFAULT_MAX_LINKS
 from metrics import state_within_balance_thresholds
 from params_schema import SimulationParams
 from realistic_plant import FLAW_CASES, PUSH_DURATION_S, Flaws, RealisticPlant
@@ -53,9 +52,7 @@ DEFAULT_TRIALS = 50
 # Published results use seeds from here up. Tune on lower seeds, so that the
 # published success rates come from starts the controller was not tuned on.
 FIRST_HELD_OUT_SEED = 1000
-SOLVER_CACHE = Path(__file__).resolve().parent / "c_generated_code" / "robustness"
 RESULTS_DIRECTORY = Path(__file__).resolve().parent / "data" / "robustness"
-NATIVE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "native"
 SENSOR_NOISE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "sensor_noise"
 REALISM_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "realism"
 
@@ -99,11 +96,13 @@ def sample_scenario(
 def run_trial(
     mpc: Any, params: SimulationParams, seed: int, mass_error: float, enforce_deadline: bool,
     sensor_noise: Optional[float] = None, flaws: Optional[str] = None,
+    hold_time_s: float = HOLD_TIME_S, trace: Optional[List[Dict[str, Any]]] = None,
 ) -> TrialResult:
     """Run one randomized swing-up with an already built controller.
 
     With ``sensor_noise`` the controller must have been built for sensor readings.  ``flaws``
-    names one of ``FLAW_CASES`` and needs sensor readings too.
+    names one of ``FLAW_CASES`` and needs sensor readings too.  ``trace`` receives what happened in
+    every control interval, which is what the videos and plots show.
     """
     from native_controller import NativeController
     from simulation import _resolve_applied_control, compute_control, control_from_readings
@@ -131,7 +130,7 @@ def run_trial(
     forces: Any = 0.0
 
     dt = float(params.t_step)
-    hold_needed = max(1, round(HOLD_TIME_S / dt))
+    hold_needed = max(1, round(hold_time_s / dt))
     swingup_steps = round(params.max_swingup_time_s / dt)
     steps_before_push, push_steps = round(HOLD_BEFORE_PUSH_S / dt), round(PUSH_DURATION_S / dt)
     recovery_steps = round(RECOVERY_TIME_S / dt)
@@ -174,15 +173,22 @@ def run_trial(
         if not native:
             next_command, _ = _resolve_applied_control(command, solve_time, dt, applied, enforce_deadline, mpc.planned_command)
         late += int(solve_time > dt)
+        interval_start, being_pushed = state, False
         if sensor_noise is None:
             force = applied if params.compensate_solve_time else next_command
-            state = plant.advance(state, float(force[0, 0]), dt)
+            forces = float(force[0, 0])
+            state = plant.advance(state, forces, dt)
         else:
             being_pushed = push_step is not None and push_step <= step < push_step + push_steps
             tick_states = plant.tick_states(state, forces, push if being_pushed else 0.0)
             state = tick_states[-1]
             readings = plant.readings(tick_states, sensor_noise, noise_rng)
         applied = next_command
+        if trace is not None:
+            trace.append({
+                "state": np.array(interval_start), "force": float(np.mean(forces)), "solve_ms": 1000.0 * solve_time,
+                "push": push if being_pushed else None,
+            })
 
         if not np.all(np.isfinite(state)):
             outcome = "solver_failed"
@@ -265,7 +271,7 @@ _WORKER: Dict[str, Any] = {}
 
 
 def _build_controller(
-    n_links: int, enforce_deadline: bool, backend: Optional[str] = None, sensor_noise: Optional[float] = None,
+    n_links: int, enforce_deadline: bool, backend: str = "native", sensor_noise: Optional[float] = None,
 ) -> Tuple[Any, SimulationParams]:
     from native_controller import NativeController, Sensors
     from simulation import build_controller
@@ -274,15 +280,11 @@ def _build_controller(
     if backend == "native":
         sensors = None if sensor_noise is None else Sensors(sensor_noise)
         return NativeController(params, enforce_deadline=enforce_deadline, sensors=sensors), params
-    if backend is not None:
-        params = params.with_overrides(solver_backend=backend)
-    mpc = build_controller(
-        params, verbose=False, cache_root=SOLVER_CACHE, force_deadline=enforce_deadline, reading_std=sensor_noise,
-    )
+    mpc = build_controller(params, force_deadline=enforce_deadline, reading_std=sensor_noise)
     return mpc, params
 
 
-def _worker_trial(job: Tuple[int, int, float, bool, Optional[str], Optional[float], Optional[str]]) -> TrialResult:
+def _worker_trial(job: Tuple[int, int, float, bool, str, Optional[float], Optional[str]]) -> TrialResult:
     n_links, seed, mass_error, enforce_deadline, backend, sensor_noise, flaws = job
     key = (n_links, enforce_deadline, backend, sensor_noise)
     if _WORKER.get("key") != key:
@@ -307,25 +309,22 @@ def run_benchmark(
     trials: int = DEFAULT_TRIALS,
     mass_errors: Sequence[float] = MASS_ERRORS,
     workers: int = 1,
-    enforce_deadline: Optional[bool] = None,
+    enforce_deadline: bool = True,
     output_directory: Optional[Path] = None,
     first_seed: int = FIRST_HELD_OUT_SEED,
     sensor_noises: Sequence[Optional[float]] = (None,),
-    backend: Optional[str] = None,
+    backend: str = "native",
     flaw_cases: Sequence[Optional[str]] = (None,),
 ) -> Dict[str, Any]:
     """Run the benchmark for one link count and save the results as JSON.
 
-    ``backend`` is a solver name, or "native" for the complete C++ controller.
+    ``backend`` is "native" for the C++ controller, or "python" for its readable counterpart.
     A sensor noise of None gives the controller the exact state.  ``flaw_cases`` are names from
     ``FLAW_CASES``, or None for a chain without them.
     """
-    backend = backend or get_default_parameters(n_links).solver_backend
-    real_time_links = DEADLINE_DEFAULT_MAX_LINKS["chain" if backend == "native" else backend]
-    enforce = n_links <= real_time_links if enforce_deadline is None else enforce_deadline
-    _, params = _build_controller(n_links, enforce, backend)  # compile once before the workers load it
+    _, params = _build_controller(n_links, enforce_deadline, backend)  # compile once before the workers load it
     jobs = [
-        (n_links, seed, float(error), enforce, backend, noise, flaws)
+        (n_links, seed, float(error), enforce_deadline, backend, noise, flaws)
         for flaws in flaw_cases for noise in sensor_noises for error in mass_errors for seed in range(first_seed, first_seed + trials)
     ]
     if workers > 1:
@@ -336,8 +335,8 @@ def run_benchmark(
 
     payload = {
         "n_links": n_links,
-        "solver": backend,
-        "deadline_enforced": enforce,
+        "controller": backend,
+        "deadline_enforced": enforce_deadline,
         "control_interval_s": params.t_step,
         "horizon": params.n_horizon,
         "first_seed": first_seed,
@@ -350,14 +349,12 @@ def run_benchmark(
     default_directory = RESULTS_DIRECTORY if tuple(sensor_noises) == (None,) else SENSOR_NOISE_RESULTS_DIRECTORY
     if tuple(flaw_cases) != (None,):
         default_directory = REALISM_RESULTS_DIRECTORY
-    if backend == "native":
-        default_directory = NATIVE_RESULTS_DIRECTORY / default_directory.relative_to(RESULTS_DIRECTORY)
     directory = default_directory if output_directory is None else output_directory
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{n_links}_link.json"
     path.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
 
-    print(f"{params.system_label}: deadline {'enforced' if enforce else 'not enforced'}")
+    print(f"{params.system_label}: deadline {'enforced' if enforce_deadline else 'not enforced'}")
     for row in payload["summary"]:
         noise = "" if row["sensor_noise"] is None else f", sensor noise {row['sensor_noise']:.0e}"
         if row["flaws"] is not None:

@@ -1,8 +1,8 @@
 // The complete swing-up and balance controller: link-mass estimate, prediction over the
 // computing time, solve, recovery and deadline handling.
 //
-// It is the C++ counterpart of compute_control in simulation.py and needs neither Python
-// nor acados.  Use it from one real-time loop like this:
+// It is the C++ counterpart of compute_control in simulation.py and does not need
+// Python.  Use it from one real-time loop like this:
 //
 //     chain::Controller controller(n_links, problem, settings, lqr, plan_x, plan_u);
 //     double force = 0.0;                    // the actuator starts at zero
