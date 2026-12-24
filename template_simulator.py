@@ -158,10 +158,12 @@ class Rk4Model:
         scale = symbolic["p"] if symbolic["p"].numel() else ca.SX.sym("scale", n_links)
         dynamics = ca.Function("f", [x, u, scale], [symbolic["f_expl"]])
         self._dynamics = dynamics
-        self._tick = ca.Function("tick", [x, u, scale], [rk4_step(dynamics, x, u, scale, dt)])
+        # One physics tick: (state, force, mass scales) -> next state.
+        self.tick_function = ca.Function("tick", [x, u, scale], [rk4_step(dynamics, x, u, scale, dt)])
         self._dt = dt
         self._state_size = int(x.shape[0])
         self._advance: dict[int, ca.Function] = {}
+        self._tick_states: dict[int, ca.Function] = {}
         self._rollouts: dict[tuple[float, int], ca.Function] = {}
         # Relative link masses used by advance() and rollout(); 1 is nominal.
         self.mass_scale = np.ones(n_links)
@@ -175,7 +177,7 @@ class Rk4Model:
             scale = ca.MX.sym("scale", self.mass_scale.size)
             result = x
             for _ in range(ticks):
-                result = self._tick(result, u, scale)
+                result = self.tick_function(result, u, scale)
             self._advance[ticks] = ca.Function(f"advance_{ticks}", [x, u, scale], [result])
         return self._advance[ticks]
 
@@ -185,6 +187,21 @@ class Rk4Model:
             np.asarray(state, dtype=float).reshape(-1), float(force), self.mass_scale,
         )
         return np.asarray(next_state, dtype=float).reshape(-1)
+
+    def tick_states(self, state: np.ndarray, force: Any, duration_s: float) -> np.ndarray:
+        """Return the state after every physics tick, one row per tick.
+
+        ``force`` is held for the duration, or gives one force per tick.
+        """
+        ticks = max(1, round(duration_s / self._dt))
+        if ticks not in self._tick_states:
+            self._tick_states[ticks] = self.tick_function.mapaccum(ticks)
+        states = self._tick_states[ticks](
+            np.asarray(state, dtype=float).reshape(-1),
+            np.broadcast_to(np.asarray(force, dtype=float).reshape(-1), (ticks,)).reshape(1, -1),
+            np.tile(self.mass_scale.reshape(-1, 1), (1, ticks)),
+        )
+        return np.asarray(states, dtype=float).T
 
     def rollout(self, state: np.ndarray, forces: np.ndarray, interval_s: float) -> np.ndarray:
         """Return the states reached under a force sequence, including the start.
