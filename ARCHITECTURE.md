@@ -46,6 +46,8 @@ The repo has two execution layers. They share the generated acados artifacts whe
 | `scripts/update_readme.py` | refreshes the robustness, published-run and sweep tables in maintained docs |
 | `cpp_solver/controller.hpp`, `native_controller.py` | the complete controller in C++, its settings file and its Python binding |
 | `cpp_runtime/` | native closed-loop program around the C++ controller |
+| `rig/` | swing-up on a physical or simulated rig: communication, controller, measurements, benchmark |
+| `hardware/` | custom parts and microcontroller program of the [first rig](docs/hardware/README.md) |
 
 ## Execution Flows
 
@@ -120,6 +122,8 @@ The main tuning state lives in `configs/profiles.json`. `update` does not edit t
 data/
   robustness/
     <N>_link.json
+  rig/
+    <N>_link.json
   <N> Pendulum(s)/
     Results/
       Feasible/
@@ -177,3 +181,4 @@ When the unconstrained result is also deadline-safe and scores better, it can be
 - [Full pipeline guide](docs/full_pipeline.md)
 - [Sweep methodology](docs/sweep_methodology.md)
 - [Hardware deployment notes](docs/hardware_deployment.md)
+- [Building a rig](docs/hardware/README.md)
