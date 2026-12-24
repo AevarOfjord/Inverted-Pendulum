@@ -69,13 +69,20 @@ void MassEstimator::update(const double* measured, const double* predicted, cons
 }
 
 Controller::Controller(int n_links, const ProblemData& problem, const ControllerSettings& settings, const double* lqr,
-                       const double* plan_x, const double* plan_u)
+                       const double* plan_x, const double* plan_u, const EstimatorSettings* estimator)
     : n_(n_links), nx_(2 * n_links + 2), horizon_(problem.horizon), settings_(settings),
       solver_(chain_create(n_links, &problem)), estimator_(n_links, settings), has_plan_(plan_x && plan_u),
       plan_x_((horizon_ + 1) * nx_), plan_u_(horizon_), previous_x_(plan_x_), previous_u_(plan_u_), rollout_(plan_x_),
       fallback_x_(plan_x_), fallback_u_(plan_u_), zero_u_(plan_u_), last_state_(nx_), prediction_(2 * nx_),
-      jacobian_(nx_ * n_links) {
+      jacobian_(nx_ * n_links), force_limit_(problem.force_limit), expected_(nx_), command_state_(nx_), now_(nx_) {
     if (!solver_) throw std::invalid_argument("The chain solver supports 1 to 8 links.");
+    if (estimator) {
+        state_estimator_ = StateEstimator::create(n_links, problem.model, problem.force_limit, *estimator);
+        ticks_ = estimator->ticks;
+        tick_s_ = estimator->tick_s;
+        planned_.resize(ticks_);
+        uncorrected_.resize(ticks_);
+    }
     if (has_plan_) {
         std::copy(plan_x, plan_x + plan_x_.size(), plan_x_.begin());
         std::copy(plan_u, plan_u + plan_u_.size(), plan_u_.begin());
@@ -87,7 +94,7 @@ Controller::Controller(int n_links, const ProblemData& problem, const Controller
 Controller::~Controller() { chain_destroy(solver_); }
 
 void Controller::start_run() {
-    has_guess_ = has_last_ = false;
+    has_guess_ = has_last_ = has_command_state_ = false;
     estimator_.reset();
     chain_set_mass_scale(solver_, estimator_.scale());
 }
@@ -167,19 +174,10 @@ bool Controller::recover(const double* start, double give_up_after_s, Command& c
 
 Command Controller::compute(const double* state, double force) {
     const auto began = std::chrono::steady_clock::now();
-    Command command = {};
-    double* states = chain_states(solver_);
-    double* inputs = chain_inputs(solver_);
-    if (!all_finite(state, nx_) || !std::isfinite(force)) {
-        command.force = has_guess_ ? inputs[0] : 0.0;
-        command.failed = 1;
-        has_last_ = false;
-        if (has_guess_) shift_plan();
-        return command;
-    }
+    if (!all_finite(state, nx_) || !std::isfinite(force)) return keep_plan();
 
     const int physics_steps = std::max(1, static_cast<int>(std::lround(settings_.interval_s / settings_.physics_step_s)));
-    if (settings_.estimate_masses) {
+    if (settings_.estimate_masses && !state_estimator_) {
         if (has_last_) {
             chain_rollout(solver_, last_state_.data(), &last_force_, 1, settings_.interval_s, physics_steps, prediction_.data());
             chain_mass_sensitivity(solver_, last_state_.data(), last_force_, settings_.interval_s, 1, jacobian_.data());
@@ -192,8 +190,24 @@ Command Controller::compute(const double* state, double force) {
     }
     // The command takes effect one interval from now, so solve for the state expected then.
     chain_rollout(solver_, state, &force, 1, settings_.interval_s, physics_steps, prediction_.data());
-    const double* start = prediction_.data() + nx_;
+    return solve(prediction_.data() + nx_, began);
+}
 
+// Without a usable state there is only the previous plan.
+Command Controller::keep_plan() {
+    Command command = {};
+    command.force = has_guess_ ? chain_inputs(solver_)[0] : 0.0;
+    command.failed = 1;
+    has_last_ = has_command_state_ = false;
+    if (has_guess_) shift_plan();
+    return command;
+}
+
+// Find the force for the interval that begins in the state `start`.
+Command Controller::solve(const double* start, Time began) {
+    Command command = {};
+    double* states = chain_states(solver_);
+    double* inputs = chain_inputs(solver_);
     if (!has_guess_) {
         if (has_plan_ && near_hanging(start)) {
             load_guess(plan_x_, plan_u_);
@@ -219,11 +233,92 @@ Command Controller::compute(const double* state, double force) {
     // The cart gets the previous plan's force when the result cannot be used.  Keep that
     // plan as the next guess too: one that assumes a force the cart never received is far
     // enough off to make the next solve of a long chain fail.
-    if (command.late || command.failed) load_guess(previous_x_, previous_u_);
+    const bool unusable = command.late || command.failed;
+    if (unusable) load_guess(previous_x_, previous_u_);
+    // The state that the force is meant for.
+    std::copy_n(unusable ? states : start, nx_, command_state_.begin());
+    has_command_state_ = true;
     command.force = inputs[0];
     shift_plan();
     command.seconds = seconds_since(began);
     return command;
+}
+
+Command Controller::begin(const double* first_reading) {
+    start_run();
+    if (!state_estimator_ || !all_finite(first_reading, n_ + 1)) return keep_plan();
+    state_estimator_->reset(first_reading);
+    std::copy_n(state_estimator_->state(), nx_, expected_.begin());
+    expected_acting_ = 0.0;
+    return compute(state_estimator_->state(), 0.0);
+}
+
+// Adapt a planned force to what the readings showed since.  The solver knows how its first
+// force changes with the start state, which is accurate enough near upright.
+double Controller::corrected(double force, const double* state) const {
+    if (!has_command_state_) return force;
+    const double* feedback = chain_feedback(solver_);
+    double result = force;
+    for (int i = 0; i < n_; ++i) {
+        if (std::fabs(std::remainder(state[1 + i], 2.0 * kPi)) > settings_.correction_max_angle ||
+            std::fabs(state[2 + n_ + i]) > settings_.correction_max_rate)
+            return force;
+    }
+    for (int i = 0; i < nx_; ++i) result += feedback[i] * (state[i] - command_state_[i]);
+    return std::isfinite(result) ? std::max(-force_limit_, std::min(force_limit_, result)) : force;
+}
+
+bool Controller::react(const double* readings, const double* applied, double planned, double* forces) {
+    reacted_ = std::chrono::steady_clock::now();
+    StateEstimator& estimator = *state_estimator_;
+    std::fill(planned_.begin(), planned_.end(), planned);
+    // Until the new estimate is ready, the friction expected from the previous one must do.
+    if (settings_.compensate_friction)
+        estimator.compensate(expected_.data(), expected_acting_, planned_.data(), uncorrected_.data());
+    else
+        uncorrected_ = planned_;
+
+    const bool usable = estimator.update(readings, applied);
+    std::copy_n(estimator.state(), nx_, now_.begin());
+    estimator.lead(now_.data(), estimator.acting_force());
+    const double force = corrected(planned, now_.data());
+    const double ready = (seconds_since(reacted_) + settings_.answer_delay_s) / tick_s_;
+    const int ready_tick = ready < ticks_ ? static_cast<int>(std::ceil(ready)) : ticks_;
+    std::fill(planned_.begin() + ready_tick, planned_.end(), force);
+
+    std::copy_n(estimator.state(), nx_, expected_.begin());
+    expected_acting_ = estimator.acting_force();
+    if (settings_.compensate_friction) {
+        estimator.compensate(expected_.data(), expected_acting_, planned_.data(), forces);
+        std::copy_n(estimator.state(), nx_, expected_.begin());
+        expected_acting_ = estimator.acting_force();
+    } else {
+        std::copy(planned_.begin(), planned_.end(), forces);
+    }
+    std::copy_n(uncorrected_.begin(), ready_tick, forces);
+    for (int k = 0; k < ticks_; ++k)
+        if (!std::isfinite(forces[k])) forces[k] = planned;
+    estimator.predict(expected_.data(), expected_acting_, forces);
+    return usable;
+}
+
+Command Controller::plan() {
+    StateEstimator& estimator = *state_estimator_;
+    std::copy_n(expected_.begin(), nx_, now_.begin());
+    // The command takes effect a little after the interval starts.
+    estimator.lead(now_.data(), expected_acting_);
+    if (!all_finite(now_.data(), nx_)) return keep_plan();
+    const double* unknowns = estimator.unknowns();
+    chain_set_mass_scale(solver_, unknowns);
+    chain_set_joint_friction(solver_, unknowns + n_ + 1, unknowns + 2 * n_ + 2, std::exp(unknowns[3 * n_ + 3]));
+    return solve(now_.data(), reacted_);
+}
+
+bool Controller::absorb(const double* readings, const double* applied) {
+    const bool usable = state_estimator_->update(readings, applied);
+    std::copy_n(state_estimator_->state(), nx_, expected_.begin());
+    expected_acting_ = state_estimator_->acting_force();
+    return usable;
 }
 
 }  // namespace chain
@@ -234,9 +329,10 @@ extern "C" {
 int controller_settings_size() { return sizeof(chain::ControllerSettings); }
 int controller_command_size() { return sizeof(chain::Command); }
 void* controller_create(int n_links, const chain::ProblemData* problem, const chain::ControllerSettings* settings,
-                        const double* lqr, const double* plan_x, const double* plan_u) {
+                        const double* lqr, const double* plan_x, const double* plan_u,
+                        const chain::EstimatorSettings* estimator) {
     try {
-        return new chain::Controller(n_links, *problem, *settings, lqr, plan_x, plan_u);
+        return new chain::Controller(n_links, *problem, *settings, lqr, plan_x, plan_u, estimator);
     } catch (const std::exception&) {
         return nullptr;
     }
@@ -248,6 +344,42 @@ void controller_compute(void* controller, const double* state, double force, cha
 }
 const double* controller_mass_scale(void* controller) {
     return static_cast<chain::Controller*>(controller)->mass_scale();
+}
+
+// Only for controllers built with estimator settings.
+int controller_estimator_settings_size() { return sizeof(chain::EstimatorSettings); }
+void controller_begin(void* controller, const double* first_reading, chain::Command* command) {
+    *command = static_cast<chain::Controller*>(controller)->begin(first_reading);
+}
+int controller_react(void* controller, const double* readings, const double* applied, double planned, double* forces) {
+    return static_cast<chain::Controller*>(controller)->react(readings, applied, planned, forces);
+}
+void controller_plan(void* controller, chain::Command* command) {
+    *command = static_cast<chain::Controller*>(controller)->plan();
+}
+int controller_absorb(void* controller, const double* readings, const double* applied) {
+    return static_cast<chain::Controller*>(controller)->absorb(readings, applied);
+}
+// The estimated state, the unknowns and the encoder offsets, one after the other.  Returns
+// whether the chain was pushed in the last interval.
+int controller_estimate(void* controller, double* state, double* unknowns, double* offsets, double* acting_force) {
+    const auto* owner = static_cast<chain::Controller*>(controller);
+    const chain::StateEstimator* estimator = owner->state_estimator();
+    const int n = owner->state_size() / 2 - 1;
+    std::copy_n(estimator->state(), 2 * n + 2, state);
+    std::copy_n(estimator->unknowns(), 3 * n + 5, unknowns);
+    std::copy_n(estimator->offsets(), n, offsets);
+    *acting_force = estimator->acting_force();
+    return estimator->pushed();
+}
+const double* controller_expected_state(void* controller) {
+    return static_cast<chain::Controller*>(controller)->expected_state();
+}
+const double* controller_planned_states(void* controller) {
+    return static_cast<chain::Controller*>(controller)->planned_states();
+}
+const double* controller_planned_forces(void* controller) {
+    return static_cast<chain::Controller*>(controller)->planned_forces();
 }
 
 }  // extern "C"

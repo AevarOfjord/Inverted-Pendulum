@@ -18,6 +18,8 @@ import numpy as np
 
 from chain_solver import NativeRk4Model, build_chain_solver
 from constants import (
+    CORRECTION_MAX_ANGLE_RAD,
+    CORRECTION_MAX_RATE_RAD_S,
     DEADLINE_SAFETY_MARGIN_S,
     PHYSICS_DT_S,
 )
@@ -44,11 +46,6 @@ from template_mpc import template_mpc
 from template_simulator import PhysicsSimulator, Rk4Model, Rk4Plant
 from utils import pendulum_results_directory, s_to_ms
 from visualization.plots import save_visual_outputs
-
-# A finished solve's force is corrected with newer readings while every link is this close to
-# upright and this slow.
-CORRECTION_MAX_ANGLE_RAD = 0.3
-CORRECTION_MAX_RATE_RAD_S = 3.0
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 

@@ -13,7 +13,8 @@ set(SOLVER_DIR "${PENDULUM_PROJECT_ROOT}/cpp_solver")
 
 # The controller and its solver need nothing but a C++17 compiler, so another program,
 # such as one that drives real hardware, can link this library on its own.
-add_library(pendulum_controller STATIC "${SOLVER_DIR}/chain_solver.cpp" "${SOLVER_DIR}/controller.cpp")
+add_library(pendulum_controller STATIC "${SOLVER_DIR}/chain_solver.cpp" "${SOLVER_DIR}/controller.cpp"
+            "${SOLVER_DIR}/state_estimator.cpp")
 target_include_directories(pendulum_controller PUBLIC "${SOLVER_DIR}")
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$")
     target_compile_options(pendulum_controller PRIVATE -O3 -fno-math-errno -mcpu=native)
