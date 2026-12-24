@@ -35,6 +35,10 @@ RUNTIME_SETTABLE_SOLVER_OPTIONS: List[str] = [
 ]
 
 
+# Smaller changes of the estimated masses than this do not affect the solution.
+MASS_SCALE_STEP = 1.0e-5
+
+
 class AcadosSolverWrapper:
     """Type-safe wrapper around AcadosOcpSolver to track state without monkey-patching."""
 
@@ -65,10 +69,17 @@ class AcadosSolverWrapper:
         self.initial_plan: Any = None
         # What the previous solve planned to apply next; used when a solve is late.
         self.planned_command: np.ndarray | None = None
+        # The state the newest command was computed for.
+        self.command_state: np.ndarray | None = None
         # Rk4Model used to rebuild a consistent guess after a failed solve.
         self.recovery_model: Any = None
         # LinkMassEstimator, or None to trust the nominal masses.
         self.mass_estimator: Any = None
+        self._mass_scale: np.ndarray | None = None
+        # StateEstimator and BalanceFeedback, or None when the state is measured exactly.
+        # The state estimator also estimates the masses and replaces mass_estimator.
+        self.state_estimator: Any = None
+        self.balance_feedback: Any = None
         self.deadline_terminated: bool = False
 
     def set(self, stage: int, field: str, value: Any) -> None:
@@ -88,12 +99,20 @@ class AcadosSolverWrapper:
     def start_run(self) -> None:
         """Forget the previous run, including the link masses learned in it."""
         self.reset()
-        if self.mass_estimator is not None:
+        self.command_state = None
+        if self.balance_feedback is not None:
+            self.balance_feedback.reset()
+        if self.state_estimator is not None:
+            self.set_mass_scale(np.ones(self.state_estimator.n_links))
+        elif self.mass_estimator is not None:
             self.mass_estimator.reset()
             self.set_mass_scale(self.mass_estimator.scale)
 
     def set_mass_scale(self, scale: np.ndarray) -> None:
         """Make the solver and its prediction model use these relative link masses."""
+        if self._mass_scale is not None and np.max(np.abs(scale - self._mass_scale)) < MASS_SCALE_STEP:
+            return  # setting every stage takes a noticeable part of the interval
+        self._mass_scale = np.array(scale, dtype=float)
         for stage in range(self.N + 1):
             self._solver.set(stage, "p", scale)
         if self.recovery_model is not None:

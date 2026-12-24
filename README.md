@@ -14,7 +14,8 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 - [its own solver](docs/chain_solver.md), written for this problem and checked against acados and IPOPT
 - commands computed one interval ahead, so the solver has the whole interval to finish
 - link masses estimated from the motion while the controller runs
-- a robustness benchmark over random starts and unknown mass errors
+- a state estimator that needs only noisy position readings, for control with realistic sensors
+- a robustness benchmark over random starts, unknown mass errors and sensor noise
 - CMA-ES tuning of stage and terminal weights at the selected timing pair
 - a native C++ runtime for timing-sensitive execution on the same generated acados assets
 - canonical per-link outputs under `data/<N> Pendulum(s)/Results/` plus cross-system artifacts in `data/`
@@ -23,7 +24,7 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 
 - **1 to 7 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
 - **8 links**: balances in 144 of 150 trials under the same conditions.
-- **Hardware**: not tested. The simulation assumes perfect state measurements. With 5 links, even very small measurement noise makes the current controller fail (see [solver design](docs/solver_design.md#limits)).
+- **Hardware**: not tested. In simulation the controller also works from noisy position readings, but 5 links need sensors of about 16 bits or better (see [below](#with-sensor-noise)). Sensor bias, friction errors and pushes are not simulated.
 
 ## How Often It Works
 
@@ -42,7 +43,23 @@ Each entry counts successful swing-ups from random starts up to 0.2 rad (11 degr
 | 8 | 49/50 | 47/50 | 48/50 | 9.2 | 47 of 42848 |
 <!-- ROBUSTNESS_TABLE_END -->
 
-Run it yourself with `make robust-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
+### With Sensor Noise
+
+Here the controller does not get the state. It reads the cart position and the link angles 1000 times per second, each with random noise, and gets no rate measurements. The noise is the standard deviation of one reading, in radians for the angles and meters for the cart. For scale, the rounding error of a 16-bit encoder is about 3e-05 rad and that of a 14-bit encoder about 1e-04 rad. The masses are off by up to 5% as well.
+
+"Swaying" counts runs that were upright at the end but moved too much for the strict balance band.
+
+<!-- SENSOR_NOISE_TABLE_START -->
+| Links | noise 1e-05 | noise 3e-05 | noise 1e-04 | noise 3e-04 | noise 1e-03 | Median solve [ms] | Late solves |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.6 | 3 of 83413 |
+| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.9 | 3 of 79065 |
+| 3 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 1.2 | 5 of 64914 |
+| 4 | 50/50 | 50/50 | 50/50 | 46/50 (+4 swaying) | 0/50 (+50 swaying) | 1.7 | 3 of 75454 |
+| 5 | 50/50 | 50/50 | 0/50 (+50 swaying) | 0/50 (+50 swaying) | 0/50 (+39 swaying) | 2.5 | 5 of 80322 |
+<!-- SENSOR_NOISE_TABLE_END -->
+
+Run these yourself with `make robust-N` and `make robust-noise-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
 
 ## Terminology
 
@@ -92,6 +109,7 @@ make help
 | `make run-N` | regenerate runtime assets from the current profile and run both result modes |
 | `make run-native-N` | execute the compiled C++ runtime, then regenerate Python-side result artifacts |
 | `make robust-N` | measure the success rate over random starts and mass errors |
+| `make robust-noise-N` | measure the success rate over a range of sensor noise levels |
 | `make plan-N` | recompute the stored swing-up plan after changing the model or weights |
 | `make sweep-N` | run the timing grid and analyze it with serial revalidation of top candidates |
 | `make cmaes-N` | tune weights at the current profile timing and write the best result into `configs/profiles.json` |
@@ -111,7 +129,7 @@ For custom automation, the lower-level CLI lives behind `./.venv/bin/python main
 | `./.venv/bin/python main.py --help` | lower-level CLI for custom runs, sweeps, and reporting |
 | `configs/profiles.json` | live per-link timing, weight, and solver settings |
 | `configs/swingup_plans/` | stored swing-up plans used as the first solver guess |
-| `data/robustness/` | robustness benchmark results, one file per link count |
+| `data/robustness/` | robustness benchmark results, one file per link count, with the sensor noise results in `sensor_noise/` |
 | `configs/default.toml` | fallback sweep grid defaults and related CLI defaults |
 | `data/<N> Pendulum(s)/Results/` | canonical published outputs for each link count |
 | `data/cross_system_comparison.png` | cross-system comparison plot built from current published outputs |

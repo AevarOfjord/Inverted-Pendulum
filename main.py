@@ -358,6 +358,11 @@ def parse_args() -> argparse.Namespace:
         help="First random seed (default: %(default)s). Use seeds below 1000 while tuning.",
     )
     parser.add_argument(
+        "--robustness-sensor-noise",
+        action="store_true",
+        help="Run --robustness at a range of sensor noise levels instead of a range of mass errors.",
+    )
+    parser.add_argument(
         "--generate-plan",
         action="store_true",
         help="Recompute the stored swing-up plan that warm-starts the controller.",
@@ -453,8 +458,14 @@ if __name__ == "__main__":
     if arguments.prepare_runtime:
         prepare_runtime_assets(arguments.links)
     elif arguments.robustness:
-        from robustness import run_benchmark
+        from robustness import (
+            MASS_ERRORS,
+            SENSOR_NOISE_LEVELS,
+            SENSOR_NOISE_MASS_ERROR,
+            run_benchmark,
+        )
 
+        with_noise = arguments.robustness_sensor_noise
         run_benchmark(
             arguments.links,
             trials=arguments.robustness_trials,
@@ -462,6 +473,8 @@ if __name__ == "__main__":
             first_seed=arguments.robustness_first_seed,
             backend=arguments.robustness_controller,
             output_directory=arguments.output_dir,
+            mass_errors=(SENSOR_NOISE_MASS_ERROR,) if with_noise else MASS_ERRORS,
+            sensor_noises=SENSOR_NOISE_LEVELS if with_noise else (None,),
         )
     elif arguments.generate_plan:
         from swingup_plan import generate_plan

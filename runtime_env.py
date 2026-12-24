@@ -10,9 +10,13 @@ CACHE_PATH = PROJECT_ROOT / ".cache"
 
 
 def configure_project_environment() -> None:
-    """Set writable local cache locations before importing Matplotlib-heavy code."""
+    """Set cache locations and BLAS threads. Call this before importing NumPy or Matplotlib."""
     MPLCONFIG_PATH.mkdir(exist_ok=True)
     CACHE_PATH.mkdir(exist_ok=True)
     os.environ.setdefault("MPLCONFIGDIR", str(MPLCONFIG_PATH))
     os.environ.setdefault("XDG_CACHE_HOME", str(CACHE_PATH))
     os.environ.setdefault("MPLBACKEND", "Agg")
+    # The controller only multiplies small matrices.  Extra BLAS threads slow that
+    # down, and with parallel trials or sweeps they compete with the solver.
+    for name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS"):
+        os.environ.setdefault(name, "1")

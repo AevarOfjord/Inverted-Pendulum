@@ -96,6 +96,31 @@ def build_robustness_table(directory: Path) -> str:
     return "\n".join(lines)
 
 
+def build_sensor_noise_table(directory: Path) -> str:
+    """Build the success-rate table over sensor noise from the benchmark results."""
+    payloads = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(directory.glob("*_link.json"))]
+    levels = sorted({row["sensor_noise"] for payload in payloads for row in payload["summary"]})
+    lines = [
+        "| Links | " + " | ".join(f"noise {level:.0e}" for level in levels) + " | Median solve [ms] | Late solves |",
+        "| ---: | " + " | ".join("---:" for _ in levels) + " | ---: | ---: |",
+    ]
+    for payload in payloads:
+        rows = {row["sensor_noise"]: row for row in payload["summary"]}
+        cells = []
+        for level in levels:
+            if level not in rows:
+                cells.append("")
+                continue
+            row = rows[level]
+            swaying = row["outcomes"].get("upright_outside_band", 0)
+            cells.append(f"{row['successes']}/{row['trials']}" + (f" (+{swaying} swaying)" if swaying else ""))
+        solve_ms = max(row["median_solve_ms"] for row in payload["summary"])
+        late = sum(row["late_solves"] for row in payload["summary"])
+        solves = sum(row["solves"] for row in payload["summary"])
+        lines.append(f"| {payload['n_links']} | " + " | ".join(cells) + f" | {solve_ms:.1f} | {late} of {solves} |")
+    return "\n".join(lines)
+
+
 def build_published_runs_table(data_directory: Path) -> str:
     """Build the table of the published runs from their run_metrics.json files."""
     lines = [
@@ -183,6 +208,9 @@ def _patch_markdown_file(path: Path, table_name: str, new_content: str) -> None:
 def main() -> None:
     readme_path = PROJECT_ROOT / "README.md"
     _patch_markdown_file(readme_path, "ROBUSTNESS_TABLE", build_robustness_table(PROJECT_ROOT / "data" / "robustness"))
+    _patch_markdown_file(
+        readme_path, "SENSOR_NOISE_TABLE", build_sensor_noise_table(PROJECT_ROOT / "data" / "robustness" / "sensor_noise"),
+    )
     _patch_markdown_file(readme_path, "PUBLISHED_RUNS_TABLE", build_published_runs_table(PROJECT_ROOT / "data"))
 
     feasible_sweeps = _read_mode_sweeps("feasible")
