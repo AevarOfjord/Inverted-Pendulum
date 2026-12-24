@@ -88,6 +88,8 @@ These are simulations with an exactly known state. The files are in `data/robust
 
 ### Using The Controller On Hardware
 
+The [first rig](hardware/README.md) uses the Python controller with the state estimator, because it reads only positions. The code below is for programs that already know the whole state.
+
 ```cpp
 const RuntimeConfig config = load_runtime_config("runtime_config.json");
 auto controller = make_controller(config);
@@ -140,6 +142,7 @@ Likely future levers include:
 
 ## Related Docs
 
+- [Building a rig](hardware/README.md)
 - [Launch overview](launch_overview.md)
 - [Current sweep results](sweep_results.md)
 - [Solver design](solver_design.md)
