@@ -1,19 +1,10 @@
 # The Chain Solver
 
-`chain_solver.py` and `cpp_solver/` hold a solver written for this one problem. It is the default for simulated runs, sweeps and the robustness benchmark, and the native C++ runtime uses it too. The acados solver is still in the repo and solves the same problem, so the two can be compared at any time:
+`cpp_solver/` holds a solver written for this one problem: [the cost and the pendulum](solver_design.md) over the horizon, with a limited force, soft limits on the cart and the rates, and an LQR cost at the end. It needs a C++17 compiler and nothing else.
 
-```bash
-make robust-5                          # chain solver
-PENDULUM_SOLVER=acados make robust-5   # acados
-```
+The project first used [acados](https://docs.acados.org), a general solver that generates code for a given model. On the same benchmark the chain solver finished a whole control step 5 to 7 times faster for 1 to 4 links, 13 times for 5, and about 30 times for 6 and 7. That made 6 to 8 links possible in real time. The old version is in the git history.
 
-Both commands write `data/robustness/5_link.json`, which records the solver used.
-
-## What It Solves
-
-Exactly the optimal control problem described in [solver_design.md](solver_design.md) and [cost_function.md](cost_function.md): same dynamics, weights, horizon, force limit, soft state limits, LQR terminal cost and 1e-2 damping term. The horizon steps are the ones in the table there. The one difference is that 6 to 8 links are integrated with RK4 at 5 ms instead of an implicit scheme at 20 ms.
-
-The tests check it against independent references: dynamics and derivatives against the CasADi model, the cost against the residuals acados uses, and a solution with active force and rate limits against the general-purpose solver IPOPT.
+The tests check the solver against independent references: the equations of motion and their derivatives against a symbolic model in CasADi, the cost against the same model, and a solution with active limits against the general-purpose solver IPOPT.
 
 ## Why It Is Fast
 
@@ -33,19 +24,18 @@ A general solver has to work for any model. This one uses what is special about 
 
 1. Integrate every interval from the current guess, with derivatives.
 2. Solve the linearized problem for a step.
-3. Shorten the step until a merit function (cost plus weighted dynamics errors) improves.
+3. Shorten the step until a merit function, the cost plus weighted dynamics errors, improves.
 
-Up to 7 links get at most 3 iterations per control interval, and 8 links get 6. When the deadline is enforced the loop also stops if another iteration would not fit.
+Up to 7 links get at most 3 iterations per control interval, and 8 links get 6. The loop also stops if another iteration would not fit.
 
 ## Joint Friction And Feedback
 
-Two things exist only here and not in the acados version:
+The solver has two features for control from sensor readings:
 
 - `set_joint_friction()` adds damping and dry friction in the joints to the prediction. The state estimator supplies the values.
 - `feedback` holds how the first force changes with the start state. It comes out of the Riccati sweep for free, and corrects the force when a newer estimate arrives (see [solver_design.md](solver_design.md)).
 
 ## Limits
 
-- Limits on the cart and link rates must be soft (`soft_state_bounds`), as in every profile here.
-- Solver options in `configs/profiles.json` such as `qp_solver` or `nlp_solver_max_iter` only affect acados. Weights, horizon and interval affect both.
+- Limits on the cart and link rates must be soft, as in every profile here.
 - Speed was measured on an x86 server. The code also builds without AVX and gives the same answers, but it has not been run on an Arm Mac.

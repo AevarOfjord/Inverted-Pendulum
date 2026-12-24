@@ -1,4 +1,4 @@
-# Robustness Benchmark
+# The Benchmark
 
 One successful swing-up shows that a swing-up is possible. This benchmark measures how often the controller succeeds when the start and the pendulum are not exactly what it was tuned on.
 
@@ -11,11 +11,11 @@ One successful swing-up shows that a swing-up is possible. This benchmark measur
 
 The balance band is the one used everywhere in the project: every link within 0.05 rad, every rate below 0.25 rad/s, and the cart within 0.1 m of center.
 
-The same starts are used for every mass error, so the columns can be compared directly. The 20 ms deadline is enforced for every link count. With `PENDULUM_SOLVER=acados` it is enforced only up to 5 links, because longer chains take acados too long.
+The same starts are used for every mass error, so the columns can be compared directly. The 20 ms deadline is enforced for every link count. The results are in the [README](../README.md#results).
 
 ## With Sensor Noise
 
-`make robust-noise-N` replaces the exact state by simulated sensors. The cart position and each joint angle (each link relative to the one below) are read once per millisecond, and every reading gets independent Gaussian noise. Rates are not measured. The controller has to work out the rest, as described in [solver_design.md](solver_design.md). Link masses are off by up to 5% in every trial. The controller is told how large the noise is, as it would be from a sensor's data sheet, but not the masses.
+`make benchmark-noise` replaces the exact state by simulated sensors. The cart position and each joint angle (each link relative to the one below) are read once per millisecond, and every reading gets independent Gaussian noise. Rates are not measured. The controller has to work out the rest, as described in [solver_design.md](solver_design.md). Link masses are off by up to 5% in every trial. The controller is told how large the noise is, as it would be from a sensor's data sheet, but not the masses.
 
 The noise levels are standard deviations in radians, and in meters for the cart:
 
@@ -29,6 +29,18 @@ The noise levels are standard deviations in radians, and in meters for the cart:
 
 Success means the same as above, judged on the true motion and not on the estimate. A run that ends upright but outside the balance band gets the outcome `upright_outside_band` and counts as a failure.
 
+"Swaying" counts these runs in the table.
+
+<!-- SENSOR_NOISE_TABLE_START -->
+| Links | noise 1e-05 | noise 3e-05 | noise 1e-04 | noise 3e-04 | noise 1e-03 | Median solve [ms] | Late solves |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.1 | 0 of 65820 |
+| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.2 | 0 of 65747 |
+| 3 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.3 | 0 of 65362 |
+| 4 | 49/50 (+1 swaying) | 50/50 | 48/50 (+2 swaying) | 50/50 | 0/50 (+50 swaying) | 0.5 | 0 of 75402 |
+| 5 | 50/50 | 50/50 | 38/50 (+12 swaying) | 0/50 (+45 swaying) | 0/50 (+38 swaying) | 1.0 | 2 of 80945 |
+<!-- SENSOR_NOISE_TABLE_END -->
+
 Long chains hit a physical limit here. Each link makes the chain amplify small errors more, so the noise alone eventually fills the balance band. `scripts/sensor_noise_limit.py` estimates that limit with linear analysis, for a nearly ideal controller at the same 20 ms interval that uses readings 1 ms old:
 
 | Links | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
@@ -39,7 +51,7 @@ A longer chain therefore needs better sensors, not only a better controller.
 
 ## With The Flaws Of A Real Machine
 
-`make robust-real-N` adds what separates a real machine from the model. The controller knows none of it and has to find out from the encoders while it swings the chain up. Every trial draws the actual sizes at random, up to these limits:
+`make benchmark-realism` adds what separates a real machine from the model. The controller knows none of it and has to find out from the encoders while it swings the chain up. Every trial draws the actual sizes at random, up to these limits:
 
 | Case | What it adds |
 | --- | --- |
@@ -55,24 +67,36 @@ In a trial with a push the chain first has to balance for one second. Then it is
 
 Dry friction fades out below a threshold speed, which is drawn too: 0.005 to 0.03 m/s for the cart and 0.035 to 0.14 rad/s for the joints. The simulated friction follows a different curve around zero speed than the controller assumes, because nobody would know the exact one.
 
+<!-- REALISM_TABLE_START -->
+| Links | friction | encoder offsets | late motor | push | all but push | all | Median solve [ms] | Late solves |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.1 | 0 of 89630 |
+| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.2 | 0 of 93473 |
+| 3 | 50/50 | 50/50 | 50/50 | 44/50 | 50/50 | 44/50 | 0.4 | 1 of 92457 |
+| 4 | 50/50 | 50/50 | 50/50 | 46/50 | 48/50 (+2 swaying) | 37/50 (+4 swaying) | 0.7 | 0 of 103349 |
+| 5 | 49/50 (+1 swaying) | 48/50 (+2 swaying) | 44/50 (+3 swaying) | 35/50 (+6 swaying) | 45/50 (+5 swaying) | 24/50 (+9 swaying) | 1.1 | 1 of 106654 |
+<!-- REALISM_TABLE_END -->
+
+In the trials that fail after a push, 3 links usually run out of track. Longer chains run out of track, fall, or are still swaying when the 5 seconds are over.
+
 ## Tuning And Reported Seeds
 
-Published results use seeds from 1000 up. Tune only on lower seeds (`--robustness-first-seed 0`). Otherwise the published rate measures how well the controller was fitted to those starts.
+Published results use seeds from 1000 up. Tune only on lower seeds (`--first-seed 0`). Otherwise the published rate measures how well the controller was fitted to those starts.
 
 ## Running It
 
 ```bash
-make robust-3                                   # 50 starts per mass error
-make robust-5 ROBUST_TRIALS=20 ROBUST_WORKERS=3
-make robust-noise-5                             # 50 starts per noise level
-make robust-real-5                              # 50 starts per flaw
+make benchmark LINKS=3             # 50 starts per mass error
+make benchmark-noise LINKS=5       # 50 starts per noise level
+make benchmark-realism LINKS=5     # 50 starts per flaw
+.venv/bin/python main.py benchmark 5 --trials 20 --workers 3
 ```
 
-`python main.py --links 3 --robustness --robustness-controller native` tests the complete C++ controller instead of the Python one, from the same starts. It can be combined with `--robustness-sensor-noise` and `--robustness-realism`. Its results go to `data/robustness/native/`, see [hardware_deployment.md](hardware_deployment.md#native-runtime).
+They test the C++ controller. `main.py benchmark 3 --controller python` tests the Python reference from the same starts.
 
-Results are saved in `data/robustness/<N>_link.json`, and in `sensor_noise/` and `realism/` beside it, with every trial listed. `make update` refreshes the README tables from them.
+Results are saved in `data/robustness/<N>_link.json`, and in `sensor_noise/` and `realism/` beside it, with every trial listed. `make tables` refreshes the documentation from them.
 
-Solve times depend on the machine and on what else it is doing. Keep `ROBUST_WORKERS` below the number of physical cores, or trials will slow each other down and solves will be counted as late. Each file records the machine it was made on.
+Solve times depend on the machine and on what else it is doing. Keep `WORKERS` below the number of physical cores, or trials will slow each other down and solves will be counted as late. Each file records the machine it was made on.
 
 ## What It Does Not Cover
 

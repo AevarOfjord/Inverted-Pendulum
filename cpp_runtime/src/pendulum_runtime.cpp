@@ -458,7 +458,7 @@ int main(int argc, char** argv) {
         const std::filesystem::path project_root = std::filesystem::path(PENDULUM_PROJECT_ROOT).lexically_normal();
         const std::filesystem::path config_path = !options.config_path.empty()
             ? options.config_path
-            : project_root / "c_generated_code" / ("pendulum_" + std::to_string(options.links) + "link_ocp") / "runtime_config.json";
+            : project_root / "build" / "runtime" / (std::to_string(options.links) + "_link.json");
         const RuntimeConfig config = load_runtime_config(config_path);
         const auto n_links = static_cast<std::size_t>(config.n_links);
         if (config.n_links != options.links) {
@@ -473,7 +473,7 @@ int main(int argc, char** argv) {
         }
         std::copy(options.start_angles.begin(), options.start_angles.end(), state.begin() + 1);
         const std::filesystem::path output_directory =
-            options.output_dir.empty() ? (project_root / "data" / config.output_folder_name) : options.output_dir;
+            options.output_dir.empty() ? (project_root / "results" / config.output_folder_name) : options.output_dir;
 
         const auto create_start = std::chrono::steady_clock::now();
         const auto controller = make_controller(config, options.sensor_noise >= 0.0);

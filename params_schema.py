@@ -1,13 +1,4 @@
-"""Shared runtime configuration object for the pendulum toolchain.
-
-The repo historically passed a mutable ``dict[str, Any]`` across model
-generation, solver setup, simulation, reporting, and CSV I/O.  That made the
-active contract hard to reason about and easy to drift.
-
-``SimulationConfig`` replaces that with a frozen dataclass while still exposing
-mapping-style access (``params["n_links"]``) so the rest of the codebase can be
-converted incrementally instead of via one large rewrite.
-"""
+"""The settings object shared by the model, the solver, the controllers and the benchmarks."""
 from __future__ import annotations
 
 from dataclasses import dataclass, fields, replace
@@ -21,17 +12,12 @@ class SimulationConfig(Mapping[str, Any]):
     # --- System identity ---
     n_links: int
     system_label: str
-    gif_filename: str
 
     # --- Cart physical parameters ---
     m_cart: float
     cart_damping: float
     cart_position_limit: float
     cart_velocity_limit: float
-    cart_width: float
-    cart_height: float
-    wheel_radius: float
-    track_padding: float
 
     # --- Link physical parameters (per-link arrays) ---
     link_masses: np.ndarray
@@ -68,8 +54,6 @@ class SimulationConfig(Mapping[str, Any]):
     compensate_solve_time: bool
     # Estimate the link masses while running and let the controller's model follow.
     estimate_link_masses: bool
-    # "chain" for the project's own solver (chain_solver.py), "acados" for the generated one.
-    solver_backend: str
     force_limit: float
     angular_velocity_limit: float
     mass_matrix_regularization: float
@@ -87,16 +71,9 @@ class SimulationConfig(Mapping[str, Any]):
     t_step: float
     max_swingup_time_s: float
     balance_hold_time_s: float
-    simulation_steps: int
     state_size: int
-    sim_method_num_stages: int
-    sim_method_num_steps: int
-
-    # --- acados code generation paths ---
-    code_export_directory: str
-    acados_source_dir: str
-    acados_lib_path: str
-    acados_include_path: str
+    # rig/ still names it; there is only one solver.
+    solver_backend: str = "chain"
 
     def __getitem__(self, key: str) -> Any:
         try:
