@@ -1,5 +1,6 @@
 {
  "n_links": 3,
+ "solver": "chain",
  "deadline_enforced": true,
  "control_interval_s": 0.02,
  "horizon": 50,
@@ -21,10 +22,10 @@
    "outcomes": {
     "balanced": 50
    },
-   "late_solves": 11,
-   "solves": 12951,
-   "median_solve_ms": 2.375,
-   "worst_solve_ms": 29.386
+   "late_solves": 2,
+   "solves": 12960,
+   "median_solve_ms": 0.512,
+   "worst_solve_ms": 110.172
   },
   {
    "mass_error": 0.02,
@@ -39,10 +40,10 @@
    "outcomes": {
     "balanced": 50
    },
-   "late_solves": 8,
-   "solves": 12954,
-   "median_solve_ms": 2.466,
-   "worst_solve_ms": 24.199
+   "late_solves": 2,
+   "solves": 12959,
+   "median_solve_ms": 0.386,
+   "worst_solve_ms": 126.952
   },
   {
    "mass_error": 0.05,
@@ -57,10 +58,10 @@
    "outcomes": {
     "balanced": 50
    },
-   "late_solves": 3,
-   "solves": 12959,
-   "median_solve_ms": 2.402,
-   "worst_solve_ms": 21.325
+   "late_solves": 0,
+   "solves": 12961,
+   "median_solve_ms": 0.36,
+   "worst_solve_ms": 17.038
   }
  ],
  "trials": [
@@ -69,42 +70,42 @@
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0601,
-   "solves": 258,
-   "late_solves": 1,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0788,
+   "solves": 259,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.62,
-   "solve_ms_p99": 12.238,
-   "solve_ms_max": 29.386
+   "solve_ms_p50": 0.598,
+   "solve_ms_p99": 5.209,
+   "solve_ms_max": 5.887
   },
   {
    "seed": 1001,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0795,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0669,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.533,
-   "solve_ms_p99": 13.906,
-   "solve_ms_max": 16.031
+   "solve_ms_p50": 0.588,
+   "solve_ms_p99": 5.042,
+   "solve_ms_max": 6.865
   },
   {
    "seed": 1002,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.12,
-   "max_cart_m": 0.9936,
-   "solves": 255,
-   "late_solves": 1,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0595,
+   "solves": 258,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.352,
-   "solve_ms_p99": 13.96,
-   "solve_ms_max": 20.231
+   "solve_ms_p50": 0.369,
+   "solve_ms_p99": 9.425,
+   "solve_ms_max": 10.39
   },
   {
    "seed": 1003,
@@ -112,27 +113,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0668,
+   "max_cart_m": 1.0824,
    "solves": 259,
-   "late_solves": 2,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.306,
-   "solve_ms_p99": 16.603,
-   "solve_ms_max": 25.256
+   "solve_ms_p50": 0.355,
+   "solve_ms_p99": 1.037,
+   "solve_ms_max": 15.358
   },
   {
    "seed": 1004,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0754,
-   "solves": 259,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0657,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.304,
-   "solve_ms_p99": 13.87,
-   "solve_ms_max": 14.274
+   "solve_ms_p50": 0.538,
+   "solve_ms_p99": 9.012,
+   "solve_ms_max": 9.2
   },
   {
    "seed": 1005,
@@ -144,9 +145,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.352,
-   "solve_ms_p99": 5.823,
-   "solve_ms_max": 7.443
+   "solve_ms_p50": 0.534,
+   "solve_ms_p99": 8.15,
+   "solve_ms_max": 8.994
   },
   {
    "seed": 1006,
@@ -154,27 +155,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.18,
-   "max_cart_m": 1.0439,
+   "max_cart_m": 1.0666,
    "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.354,
-   "solve_ms_p99": 13.507,
-   "solve_ms_max": 17.486
+   "solve_ms_p50": 0.395,
+   "solve_ms_p99": 9.062,
+   "solve_ms_max": 9.134
   },
   {
    "seed": 1007,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.12,
-   "max_cart_m": 0.9983,
-   "solves": 255,
-   "late_solves": 6,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0793,
+   "solves": 259,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.366,
-   "solve_ms_p99": 21.439,
-   "solve_ms_max": 21.545
+   "solve_ms_p50": 0.423,
+   "solve_ms_p99": 8.42,
+   "solve_ms_max": 8.937
   },
   {
    "seed": 1008,
@@ -182,13 +183,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0762,
+   "max_cart_m": 1.0761,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.378,
-   "solve_ms_p99": 10.116,
-   "solve_ms_max": 14.639
+   "solve_ms_p50": 0.537,
+   "solve_ms_p99": 5.489,
+   "solve_ms_max": 9.339
   },
   {
    "seed": 1009,
@@ -196,27 +197,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0741,
+   "max_cart_m": 1.0743,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.295,
-   "solve_ms_p99": 9.892,
-   "solve_ms_max": 10.302
+   "solve_ms_p50": 0.56,
+   "solve_ms_p99": 5.495,
+   "solve_ms_max": 8.514
   },
   {
    "seed": 1010,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.16,
-   "max_cart_m": 1.0304,
-   "solves": 257,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0674,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.335,
-   "solve_ms_p99": 12.916,
-   "solve_ms_max": 13.258
+   "solve_ms_p50": 0.407,
+   "solve_ms_p99": 2.607,
+   "solve_ms_max": 4.625
   },
   {
    "seed": 1011,
@@ -224,27 +225,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.065,
+   "max_cart_m": 1.0648,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.289,
-   "solve_ms_p99": 6.366,
-   "solve_ms_max": 13.432
+   "solve_ms_p50": 0.567,
+   "solve_ms_p99": 9.058,
+   "solve_ms_max": 9.179
   },
   {
    "seed": 1012,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0844,
-   "solves": 260,
-   "late_solves": 1,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.07,
+   "solves": 259,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.602,
-   "solve_ms_p99": 13.484,
-   "solve_ms_max": 20.904
+   "solve_ms_p50": 0.364,
+   "solve_ms_p99": 8.871,
+   "solve_ms_max": 8.912
   },
   {
    "seed": 1013,
@@ -252,13 +253,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0939,
+   "max_cart_m": 1.0945,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.317,
-   "solve_ms_p99": 8.725,
-   "solve_ms_max": 12.626
+   "solve_ms_p50": 0.563,
+   "solve_ms_p99": 8.397,
+   "solve_ms_max": 8.575
   },
   {
    "seed": 1014,
@@ -266,27 +267,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0722,
+   "max_cart_m": 1.072,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.651,
-   "solve_ms_p99": 7.393,
-   "solve_ms_max": 9.833
+   "solve_ms_p50": 0.519,
+   "solve_ms_p99": 8.559,
+   "solve_ms_max": 8.659
   },
   {
    "seed": 1015,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.055,
-   "solves": 258,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0721,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.386,
-   "solve_ms_p99": 12.872,
-   "solve_ms_max": 14.93
+   "solve_ms_p50": 0.457,
+   "solve_ms_p99": 4.814,
+   "solve_ms_max": 8.939
   },
   {
    "seed": 1016,
@@ -294,41 +295,41 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0807,
+   "max_cart_m": 1.081,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.373,
-   "solve_ms_p99": 11.032,
-   "solve_ms_max": 14.055
+   "solve_ms_p50": 0.537,
+   "solve_ms_p99": 4.525,
+   "solve_ms_max": 4.683
   },
   {
    "seed": 1017,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0765,
-   "solves": 259,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0893,
+   "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.512,
-   "solve_ms_p99": 13.09,
-   "solve_ms_max": 14.423
+   "solve_ms_p50": 0.506,
+   "solve_ms_p99": 4.599,
+   "solve_ms_max": 9.511
   },
   {
    "seed": 1018,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
+   "balance_time_s": 2.18,
    "max_cart_m": 1.0675,
-   "solves": 259,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.426,
-   "solve_ms_p99": 12.869,
-   "solve_ms_max": 13.944
+   "solve_ms_p50": 0.531,
+   "solve_ms_p99": 4.762,
+   "solve_ms_max": 5.187
   },
   {
    "seed": 1019,
@@ -340,9 +341,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.475,
-   "solve_ms_p99": 14.513,
-   "solve_ms_max": 15.722
+   "solve_ms_p50": 0.429,
+   "solve_ms_p99": 4.566,
+   "solve_ms_max": 8.425
   },
   {
    "seed": 1020,
@@ -350,55 +351,55 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.18,
-   "max_cart_m": 1.058,
+   "max_cart_m": 1.0656,
    "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.709,
-   "solve_ms_p99": 13.313,
-   "solve_ms_max": 16.322
+   "solve_ms_p50": 0.519,
+   "solve_ms_p99": 4.71,
+   "solve_ms_max": 8.472
   },
   {
    "seed": 1021,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
+   "balance_time_s": 2.2,
    "max_cart_m": 1.0873,
-   "solves": 260,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.521,
-   "solve_ms_p99": 11.161,
-   "solve_ms_max": 14.982
+   "solve_ms_p50": 0.492,
+   "solve_ms_p99": 4.655,
+   "solve_ms_max": 4.862
   },
   {
    "seed": 1022,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
+   "balance_time_s": 2.18,
    "max_cart_m": 1.0667,
-   "solves": 259,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.522,
-   "solve_ms_p99": 7.104,
-   "solve_ms_max": 10.482
+   "solve_ms_p50": 0.345,
+   "solve_ms_p99": 6.204,
+   "solve_ms_max": 9.013
   },
   {
    "seed": 1023,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.08,
-   "solves": 260,
+   "balance_time_s": 2.24,
+   "max_cart_m": 1.1034,
+   "solves": 261,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.45,
-   "solve_ms_p99": 7.291,
-   "solve_ms_max": 7.791
+   "solve_ms_p50": 0.513,
+   "solve_ms_p99": 6.799,
+   "solve_ms_max": 12.628
   },
   {
    "seed": 1024,
@@ -406,13 +407,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.08,
+   "max_cart_m": 1.0801,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.374,
-   "solve_ms_p99": 12.185,
-   "solve_ms_max": 14.877
+   "solve_ms_p50": 0.341,
+   "solve_ms_p99": 8.684,
+   "solve_ms_max": 8.859
   },
   {
    "seed": 1025,
@@ -420,13 +421,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0832,
+   "max_cart_m": 1.0831,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.371,
-   "solve_ms_p99": 7.13,
-   "solve_ms_max": 9.515
+   "solve_ms_p50": 0.358,
+   "solve_ms_p99": 6.213,
+   "solve_ms_max": 8.532
   },
   {
    "seed": 1026,
@@ -438,9 +439,9 @@
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.492,
-   "solve_ms_p99": 7.517,
-   "solve_ms_max": 8.539
+   "solve_ms_p50": 0.515,
+   "solve_ms_p99": 6.919,
+   "solve_ms_max": 9.242
   },
   {
    "seed": 1027,
@@ -448,13 +449,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.073,
+   "max_cart_m": 1.077,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.375,
-   "solve_ms_p99": 12.474,
-   "solve_ms_max": 13.13
+   "solve_ms_p50": 0.338,
+   "solve_ms_p99": 8.831,
+   "solve_ms_max": 8.93
   },
   {
    "seed": 1028,
@@ -466,9 +467,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.399,
-   "solve_ms_p99": 6.613,
-   "solve_ms_max": 7.646
+   "solve_ms_p50": 0.349,
+   "solve_ms_p99": 0.921,
+   "solve_ms_max": 1.81
   },
   {
    "seed": 1029,
@@ -480,23 +481,23 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.367,
-   "solve_ms_p99": 8.048,
-   "solve_ms_max": 9.982
+   "solve_ms_p50": 0.523,
+   "solve_ms_p99": 9.487,
+   "solve_ms_max": 13.596
   },
   {
    "seed": 1030,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.24,
-   "max_cart_m": 1.0973,
-   "solves": 261,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0922,
+   "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.41,
-   "solve_ms_p99": 13.579,
-   "solve_ms_max": 15.086
+   "solve_ms_p50": 0.354,
+   "solve_ms_p99": 9.199,
+   "solve_ms_max": 9.516
   },
   {
    "seed": 1031,
@@ -504,13 +505,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0836,
+   "max_cart_m": 1.0826,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.474,
-   "solve_ms_p99": 7.051,
-   "solve_ms_max": 9.399
+   "solve_ms_p50": 0.413,
+   "solve_ms_p99": 8.892,
+   "solve_ms_max": 12.261
   },
   {
    "seed": 1032,
@@ -518,13 +519,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0629,
+   "max_cart_m": 1.0638,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.322,
-   "solve_ms_p99": 7.753,
-   "solve_ms_max": 10.409
+   "solve_ms_p50": 0.415,
+   "solve_ms_p99": 8.895,
+   "solve_ms_max": 9.088
   },
   {
    "seed": 1033,
@@ -532,27 +533,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0867,
+   "max_cart_m": 1.0893,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.335,
-   "solve_ms_p99": 7.857,
-   "solve_ms_max": 12.036
+   "solve_ms_p50": 0.355,
+   "solve_ms_p99": 9.039,
+   "solve_ms_max": 12.608
   },
   {
    "seed": 1034,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0727,
-   "solves": 259,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0831,
+   "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.323,
-   "solve_ms_p99": 13.076,
-   "solve_ms_max": 14.946
+   "solve_ms_p50": 0.501,
+   "solve_ms_p99": 5.37,
+   "solve_ms_max": 9.305
   },
   {
    "seed": 1035,
@@ -560,27 +561,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0849,
+   "max_cart_m": 1.0843,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.305,
-   "solve_ms_p99": 7.002,
-   "solve_ms_max": 7.335
+   "solve_ms_p50": 0.404,
+   "solve_ms_p99": 8.56,
+   "solve_ms_max": 9.137
   },
   {
    "seed": 1036,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.24,
-   "max_cart_m": 1.0993,
-   "solves": 261,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0797,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.352,
-   "solve_ms_p99": 13.432,
-   "solve_ms_max": 17.127
+   "solve_ms_p50": 0.519,
+   "solve_ms_p99": 9.381,
+   "solve_ms_max": 9.493
   },
   {
    "seed": 1037,
@@ -588,13 +589,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0815,
+   "max_cart_m": 1.0803,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.303,
-   "solve_ms_p99": 9.144,
-   "solve_ms_max": 12.688
+   "solve_ms_p50": 0.51,
+   "solve_ms_p99": 5.275,
+   "solve_ms_max": 8.444
   },
   {
    "seed": 1038,
@@ -602,13 +603,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0877,
+   "max_cart_m": 1.087,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.445,
-   "solve_ms_p99": 6.903,
-   "solve_ms_max": 13.6
+   "solve_ms_p50": 0.373,
+   "solve_ms_p99": 5.07,
+   "solve_ms_max": 9.099
   },
   {
    "seed": 1039,
@@ -616,27 +617,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0952,
+   "max_cart_m": 1.0951,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.174,
-   "solve_ms_p99": 13.349,
-   "solve_ms_max": 14.179
+   "solve_ms_p50": 0.402,
+   "solve_ms_p99": 9.261,
+   "solve_ms_max": 9.332
   },
   {
    "seed": 1040,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0612,
-   "solves": 258,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0693,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.359,
-   "solve_ms_p99": 9.219,
-   "solve_ms_max": 13.453
+   "solve_ms_p50": 0.547,
+   "solve_ms_p99": 9.379,
+   "solve_ms_max": 9.748
   },
   {
    "seed": 1041,
@@ -644,27 +645,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0766,
+   "max_cart_m": 1.0767,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.302,
-   "solve_ms_p99": 6.047,
-   "solve_ms_max": 9.209
+   "solve_ms_p50": 0.355,
+   "solve_ms_p99": 4.378,
+   "solve_ms_max": 12.437
   },
   {
    "seed": 1042,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.16,
-   "max_cart_m": 1.037,
-   "solves": 257,
-   "late_solves": 0,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0955,
+   "solves": 260,
+   "late_solves": 1,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.369,
-   "solve_ms_p99": 10.843,
-   "solve_ms_max": 16.552
+   "solve_ms_p50": 0.576,
+   "solve_ms_p99": 7.96,
+   "solve_ms_max": 35.437
   },
   {
    "seed": 1043,
@@ -672,13 +673,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.073,
+   "max_cart_m": 1.0731,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.335,
-   "solve_ms_p99": 13.731,
-   "solve_ms_max": 15.27
+   "solve_ms_p50": 0.546,
+   "solve_ms_p99": 5.339,
+   "solve_ms_max": 8.768
   },
   {
    "seed": 1044,
@@ -686,30 +687,16 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0705,
+   "max_cart_m": 1.0714,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.422,
-   "solve_ms_p99": 10.758,
-   "solve_ms_max": 14.341
+   "solve_ms_p50": 0.585,
+   "solve_ms_p99": 5.555,
+   "solve_ms_max": 6.024
   },
   {
    "seed": 1045,
-   "mass_error": 0.0,
-   "success": true,
-   "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0758,
-   "solves": 259,
-   "late_solves": 0,
-   "recovered_solves": 0,
-   "solve_ms_p50": 2.248,
-   "solve_ms_p99": 13.033,
-   "solve_ms_max": 14.52
-  },
-  {
-   "seed": 1046,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
@@ -718,51 +705,65 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.376,
-   "solve_ms_p99": 13.737,
-   "solve_ms_max": 15.386
+   "solve_ms_p50": 0.597,
+   "solve_ms_p99": 4.755,
+   "solve_ms_max": 5.267
+  },
+  {
+   "seed": 1046,
+   "mass_error": 0.0,
+   "success": true,
+   "outcome": "balanced",
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0888,
+   "solves": 260,
+   "late_solves": 0,
+   "recovered_solves": 0,
+   "solve_ms_p50": 0.615,
+   "solve_ms_p99": 4.785,
+   "solve_ms_max": 8.625
   },
   {
    "seed": 1047,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0949,
-   "solves": 260,
+   "balance_time_s": 2.24,
+   "max_cart_m": 1.1004,
+   "solves": 261,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.419,
-   "solve_ms_p99": 7.399,
-   "solve_ms_max": 8.04
+   "solve_ms_p50": 0.528,
+   "solve_ms_p99": 5.016,
+   "solve_ms_max": 8.58
   },
   {
    "seed": 1048,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.24,
-   "max_cart_m": 1.1048,
-   "solves": 261,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0696,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.422,
-   "solve_ms_p99": 14.007,
-   "solve_ms_max": 14.479
+   "solve_ms_p50": 0.514,
+   "solve_ms_p99": 4.618,
+   "solve_ms_max": 4.674
   },
   {
    "seed": 1049,
    "mass_error": 0.0,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0591,
-   "solves": 258,
-   "late_solves": 0,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0705,
+   "solves": 259,
+   "late_solves": 1,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.584,
-   "solve_ms_p99": 13.989,
-   "solve_ms_max": 14.724
+   "solve_ms_p50": 0.601,
+   "solve_ms_p99": 6.505,
+   "solve_ms_max": 110.172
   },
   {
    "seed": 1000,
@@ -770,41 +771,41 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.076,
+   "max_cart_m": 1.0754,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.277,
-   "solve_ms_p99": 5.426,
-   "solve_ms_max": 5.791
+   "solve_ms_p50": 0.508,
+   "solve_ms_p99": 5.298,
+   "solve_ms_max": 5.647
   },
   {
    "seed": 1001,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0717,
-   "solves": 259,
-   "late_solves": 1,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0882,
+   "solves": 260,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.422,
-   "solve_ms_p99": 16.174,
-   "solve_ms_max": 24.199
+   "solve_ms_p50": 0.39,
+   "solve_ms_p99": 5.315,
+   "solve_ms_max": 5.596
   },
   {
    "seed": 1002,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.12,
-   "max_cart_m": 1.0031,
-   "solves": 255,
-   "late_solves": 1,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0737,
+   "solves": 259,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.447,
-   "solve_ms_p99": 12.688,
-   "solve_ms_max": 21.762
+   "solve_ms_p50": 0.389,
+   "solve_ms_p99": 4.573,
+   "solve_ms_max": 8.787
   },
   {
    "seed": 1003,
@@ -812,41 +813,41 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0656,
+   "max_cart_m": 1.0739,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.333,
-   "solve_ms_p99": 13.729,
-   "solve_ms_max": 16.726
+   "solve_ms_p50": 0.381,
+   "solve_ms_p99": 10.204,
+   "solve_ms_max": 12.961
   },
   {
    "seed": 1004,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.14,
-   "max_cart_m": 1.0238,
-   "solves": 256,
-   "late_solves": 4,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0679,
+   "solves": 259,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.615,
-   "solve_ms_p99": 20.122,
-   "solve_ms_max": 21.6
+   "solve_ms_p50": 0.546,
+   "solve_ms_p99": 9.339,
+   "solve_ms_max": 9.723
   },
   {
    "seed": 1005,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0569,
-   "solves": 258,
-   "late_solves": 1,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0785,
+   "solves": 259,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.37,
-   "solve_ms_p99": 13.331,
-   "solve_ms_max": 20.216
+   "solve_ms_p50": 0.375,
+   "solve_ms_p99": 5.312,
+   "solve_ms_max": 5.577
   },
   {
    "seed": 1006,
@@ -854,27 +855,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0695,
+   "max_cart_m": 1.0684,
    "solves": 259,
-   "late_solves": 0,
+   "late_solves": 1,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.388,
-   "solve_ms_p99": 12.671,
-   "solve_ms_max": 14.07
+   "solve_ms_p50": 0.491,
+   "solve_ms_p99": 5.43,
+   "solve_ms_max": 126.952
   },
   {
    "seed": 1007,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0779,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0682,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.454,
-   "solve_ms_p99": 12.207,
-   "solve_ms_max": 16.221
+   "solve_ms_p50": 0.482,
+   "solve_ms_p99": 5.61,
+   "solve_ms_max": 9.185
   },
   {
    "seed": 1008,
@@ -882,13 +883,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0736,
+   "max_cart_m": 1.0813,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.218,
-   "solve_ms_p99": 10.815,
-   "solve_ms_max": 14.926
+   "solve_ms_p50": 0.349,
+   "solve_ms_p99": 5.119,
+   "solve_ms_max": 8.357
   },
   {
    "seed": 1009,
@@ -900,51 +901,51 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.526,
-   "solve_ms_p99": 13.149,
-   "solve_ms_max": 13.981
+   "solve_ms_p50": 0.349,
+   "solve_ms_p99": 9.135,
+   "solve_ms_max": 9.597
   },
   {
    "seed": 1010,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.16,
-   "max_cart_m": 1.0385,
-   "solves": 257,
-   "late_solves": 0,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0634,
+   "solves": 258,
+   "late_solves": 1,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.386,
-   "solve_ms_p99": 13.434,
-   "solve_ms_max": 17.402
+   "solve_ms_p50": 0.336,
+   "solve_ms_p99": 9.103,
+   "solve_ms_max": 86.667
   },
   {
    "seed": 1011,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0487,
-   "solves": 258,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0731,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.455,
-   "solve_ms_p99": 13.475,
-   "solve_ms_max": 19.514
+   "solve_ms_p50": 0.4,
+   "solve_ms_p99": 6.857,
+   "solve_ms_max": 8.972
   },
   {
    "seed": 1012,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0609,
-   "solves": 258,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0699,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.068,
-   "solve_ms_p99": 11.953,
-   "solve_ms_max": 14.074
+   "solve_ms_p50": 0.396,
+   "solve_ms_p99": 4.928,
+   "solve_ms_max": 9.082
   },
   {
    "seed": 1013,
@@ -952,13 +953,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0843,
+   "max_cart_m": 1.0842,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.863,
-   "solve_ms_p99": 12.132,
-   "solve_ms_max": 13.823
+   "solve_ms_p50": 0.344,
+   "solve_ms_p99": 8.498,
+   "solve_ms_max": 12.563
   },
   {
    "seed": 1014,
@@ -966,27 +967,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.064,
+   "max_cart_m": 1.0638,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.426,
-   "solve_ms_p99": 13.557,
-   "solve_ms_max": 14.242
+   "solve_ms_p50": 0.547,
+   "solve_ms_p99": 8.669,
+   "solve_ms_max": 8.742
   },
   {
    "seed": 1015,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0788,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.079,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.615,
-   "solve_ms_p99": 12.013,
-   "solve_ms_max": 12.623
+   "solve_ms_p50": 0.361,
+   "solve_ms_p99": 4.416,
+   "solve_ms_max": 4.51
   },
   {
    "seed": 1016,
@@ -998,9 +999,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.257,
-   "solve_ms_p99": 8.929,
-   "solve_ms_max": 17.652
+   "solve_ms_p50": 0.373,
+   "solve_ms_p99": 4.513,
+   "solve_ms_max": 8.472
   },
   {
    "seed": 1017,
@@ -1012,23 +1013,23 @@
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.508,
-   "solve_ms_p99": 9.462,
-   "solve_ms_max": 14.735
+   "solve_ms_p50": 0.336,
+   "solve_ms_p99": 8.974,
+   "solve_ms_max": 9.398
   },
   {
    "seed": 1018,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
+   "balance_time_s": 2.18,
    "max_cart_m": 1.0626,
-   "solves": 259,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.436,
-   "solve_ms_p99": 8.559,
-   "solve_ms_max": 13.655
+   "solve_ms_p50": 0.535,
+   "solve_ms_p99": 9.262,
+   "solve_ms_max": 9.425
   },
   {
    "seed": 1019,
@@ -1040,9 +1041,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.478,
-   "solve_ms_p99": 11.087,
-   "solve_ms_max": 12.754
+   "solve_ms_p50": 0.614,
+   "solve_ms_p99": 5.094,
+   "solve_ms_max": 8.754
   },
   {
    "seed": 1020,
@@ -1054,9 +1055,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.339,
-   "solve_ms_p99": 6.397,
-   "solve_ms_max": 7.548
+   "solve_ms_p50": 0.362,
+   "solve_ms_p99": 8.509,
+   "solve_ms_max": 12.392
   },
   {
    "seed": 1021,
@@ -1068,23 +1069,23 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.306,
-   "solve_ms_p99": 11.7,
-   "solve_ms_max": 14.223
+   "solve_ms_p50": 0.511,
+   "solve_ms_p99": 6.751,
+   "solve_ms_max": 8.782
   },
   {
    "seed": 1022,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0647,
-   "solves": 259,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0646,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.368,
-   "solve_ms_p99": 10.653,
-   "solve_ms_max": 13.804
+   "solve_ms_p50": 0.598,
+   "solve_ms_p99": 5.209,
+   "solve_ms_max": 9.668
   },
   {
    "seed": 1023,
@@ -1092,13 +1093,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0843,
+   "max_cart_m": 1.0831,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.4,
-   "solve_ms_p99": 13.132,
-   "solve_ms_max": 13.306
+   "solve_ms_p50": 0.473,
+   "solve_ms_p99": 4.931,
+   "solve_ms_max": 8.329
   },
   {
    "seed": 1024,
@@ -1106,13 +1107,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0854,
+   "max_cart_m": 1.0855,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.443,
-   "solve_ms_p99": 7.998,
-   "solve_ms_max": 10.983
+   "solve_ms_p50": 0.366,
+   "solve_ms_p99": 5.403,
+   "solve_ms_max": 8.773
   },
   {
    "seed": 1025,
@@ -1120,13 +1121,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0747,
+   "max_cart_m": 1.0828,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.493,
-   "solve_ms_p99": 14.215,
-   "solve_ms_max": 15.411
+   "solve_ms_p50": 0.585,
+   "solve_ms_p99": 6.829,
+   "solve_ms_max": 8.71
   },
   {
    "seed": 1026,
@@ -1134,13 +1135,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0933,
+   "max_cart_m": 1.0831,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.48,
-   "solve_ms_p99": 9.148,
-   "solve_ms_max": 15.634
+   "solve_ms_p50": 0.575,
+   "solve_ms_p99": 5.267,
+   "solve_ms_max": 5.501
   },
   {
    "seed": 1027,
@@ -1148,13 +1149,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0666,
+   "max_cart_m": 1.0665,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.334,
-   "solve_ms_p99": 7.706,
-   "solve_ms_max": 9.455
+   "solve_ms_p50": 0.493,
+   "solve_ms_p99": 4.614,
+   "solve_ms_max": 8.745
   },
   {
    "seed": 1028,
@@ -1162,13 +1163,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0643,
+   "max_cart_m": 1.0677,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.448,
-   "solve_ms_p99": 15.066,
-   "solve_ms_max": 15.97
+   "solve_ms_p50": 0.396,
+   "solve_ms_p99": 8.778,
+   "solve_ms_max": 9.139
   },
   {
    "seed": 1029,
@@ -1176,13 +1177,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0791,
+   "max_cart_m": 1.082,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.36,
-   "solve_ms_p99": 6.351,
-   "solve_ms_max": 6.911
+   "solve_ms_p50": 0.6,
+   "solve_ms_p99": 5.334,
+   "solve_ms_max": 9.706
   },
   {
    "seed": 1030,
@@ -1190,13 +1191,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0938,
+   "max_cart_m": 1.094,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.444,
-   "solve_ms_p99": 7.732,
-   "solve_ms_max": 9.036
+   "solve_ms_p50": 0.511,
+   "solve_ms_p99": 5.723,
+   "solve_ms_max": 8.435
   },
   {
    "seed": 1031,
@@ -1204,27 +1205,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0857,
+   "max_cart_m": 1.0855,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.399,
-   "solve_ms_p99": 7.563,
-   "solve_ms_max": 7.807
+   "solve_ms_p50": 0.396,
+   "solve_ms_p99": 4.935,
+   "solve_ms_max": 5.17
   },
   {
    "seed": 1032,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0815,
-   "solves": 260,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.057,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.337,
-   "solve_ms_p99": 13.92,
-   "solve_ms_max": 17.618
+   "solve_ms_p50": 0.349,
+   "solve_ms_p99": 5.015,
+   "solve_ms_max": 5.485
   },
   {
    "seed": 1033,
@@ -1232,13 +1233,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0851,
+   "max_cart_m": 1.0849,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.405,
-   "solve_ms_p99": 13.174,
-   "solve_ms_max": 14.349
+   "solve_ms_p50": 0.553,
+   "solve_ms_p99": 8.612,
+   "solve_ms_max": 8.718
   },
   {
    "seed": 1034,
@@ -1246,13 +1247,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.076,
+   "max_cart_m": 1.0758,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.424,
-   "solve_ms_p99": 7.701,
-   "solve_ms_max": 10.337
+   "solve_ms_p50": 0.383,
+   "solve_ms_p99": 5.012,
+   "solve_ms_max": 8.445
   },
   {
    "seed": 1035,
@@ -1260,13 +1261,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0878,
+   "max_cart_m": 1.0874,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.437,
-   "solve_ms_p99": 10.189,
-   "solve_ms_max": 14.347
+   "solve_ms_p50": 0.35,
+   "solve_ms_p99": 5.002,
+   "solve_ms_max": 9.306
   },
   {
    "seed": 1036,
@@ -1274,13 +1275,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0891,
+   "max_cart_m": 1.0875,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.382,
-   "solve_ms_p99": 14.755,
-   "solve_ms_max": 15.717
+   "solve_ms_p50": 0.545,
+   "solve_ms_p99": 9.309,
+   "solve_ms_max": 9.519
   },
   {
    "seed": 1037,
@@ -1288,55 +1289,55 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0842,
+   "max_cart_m": 1.0839,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.481,
-   "solve_ms_p99": 13.187,
-   "solve_ms_max": 14.929
+   "solve_ms_p50": 0.336,
+   "solve_ms_p99": 4.801,
+   "solve_ms_max": 4.967
   },
   {
    "seed": 1038,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0612,
-   "solves": 259,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0821,
+   "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.641,
-   "solve_ms_p99": 16.004,
-   "solve_ms_max": 16.941
+   "solve_ms_p50": 0.329,
+   "solve_ms_p99": 5.556,
+   "solve_ms_max": 12.394
   },
   {
    "seed": 1039,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0817,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0815,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.137,
-   "solve_ms_p99": 12.829,
-   "solve_ms_max": 13.223
+   "solve_ms_p50": 0.338,
+   "solve_ms_p99": 8.679,
+   "solve_ms_max": 8.983
   },
   {
    "seed": 1040,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0683,
-   "solves": 259,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0684,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.393,
-   "solve_ms_p99": 8.867,
-   "solve_ms_max": 11.983
+   "solve_ms_p50": 0.553,
+   "solve_ms_p99": 9.187,
+   "solve_ms_max": 9.508
   },
   {
    "seed": 1041,
@@ -1344,111 +1345,111 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0795,
+   "max_cart_m": 1.0763,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.571,
-   "solve_ms_p99": 12.122,
-   "solve_ms_max": 14.02
+   "solve_ms_p50": 0.371,
+   "solve_ms_p99": 4.93,
+   "solve_ms_max": 8.539
   },
   {
    "seed": 1042,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.0774,
-   "solves": 259,
-   "late_solves": 1,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.086,
+   "solves": 260,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.436,
-   "solve_ms_p99": 15.462,
-   "solve_ms_max": 21.648
+   "solve_ms_p50": 0.336,
+   "solve_ms_p99": 4.919,
+   "solve_ms_max": 5.198
   },
   {
    "seed": 1043,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.16,
-   "max_cart_m": 1.0368,
-   "solves": 257,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.078,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.636,
-   "solve_ms_p99": 13.126,
-   "solve_ms_max": 14.736
+   "solve_ms_p50": 0.36,
+   "solve_ms_p99": 9.301,
+   "solve_ms_max": 9.413
   },
   {
    "seed": 1044,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0885,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0785,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.597,
-   "solve_ms_p99": 12.378,
-   "solve_ms_max": 15.182
+   "solve_ms_p50": 0.366,
+   "solve_ms_p99": 4.796,
+   "solve_ms_max": 5.03
   },
   {
    "seed": 1045,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.16,
-   "max_cart_m": 1.0303,
-   "solves": 257,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0613,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.498,
-   "solve_ms_p99": 14.327,
-   "solve_ms_max": 16.648
+   "solve_ms_p50": 0.351,
+   "solve_ms_p99": 4.458,
+   "solve_ms_max": 4.985
   },
   {
    "seed": 1046,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.24,
-   "max_cart_m": 1.0994,
-   "solves": 261,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0932,
+   "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.07,
-   "solve_ms_p99": 12.425,
-   "solve_ms_max": 14.001
+   "solve_ms_p50": 0.524,
+   "solve_ms_p99": 9.011,
+   "solve_ms_max": 12.965
   },
   {
    "seed": 1047,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.24,
-   "max_cart_m": 1.1012,
-   "solves": 261,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0957,
+   "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.476,
-   "solve_ms_p99": 10.676,
-   "solve_ms_max": 16.158
+   "solve_ms_p50": 0.363,
+   "solve_ms_p99": 4.826,
+   "solve_ms_max": 4.897
   },
   {
    "seed": 1048,
    "mass_error": 0.02,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0816,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0817,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.583,
-   "solve_ms_p99": 7.907,
-   "solve_ms_max": 12.121
+   "solve_ms_p50": 0.333,
+   "solve_ms_p99": 8.851,
+   "solve_ms_max": 8.992
   },
   {
    "seed": 1049,
@@ -1456,27 +1457,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0647,
+   "max_cart_m": 1.0701,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.707,
-   "solve_ms_p99": 13.144,
-   "solve_ms_max": 16.63
+   "solve_ms_p50": 0.353,
+   "solve_ms_p99": 6.61,
+   "solve_ms_max": 9.187
   },
   {
    "seed": 1000,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0895,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0701,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.688,
-   "solve_ms_p99": 14.049,
-   "solve_ms_max": 17.008
+   "solve_ms_p50": 0.377,
+   "solve_ms_p99": 8.927,
+   "solve_ms_max": 9.055
   },
   {
    "seed": 1001,
@@ -1484,13 +1485,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.075,
+   "max_cart_m": 1.0806,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.448,
-   "solve_ms_p99": 13.66,
-   "solve_ms_max": 15.091
+   "solve_ms_p50": 0.533,
+   "solve_ms_p99": 5.331,
+   "solve_ms_max": 8.635
   },
   {
    "seed": 1002,
@@ -1498,13 +1499,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.18,
-   "max_cart_m": 1.0526,
+   "max_cart_m": 1.0576,
    "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.524,
-   "solve_ms_p99": 15.05,
-   "solve_ms_max": 19.971
+   "solve_ms_p50": 0.333,
+   "solve_ms_p99": 8.597,
+   "solve_ms_max": 12.525
   },
   {
    "seed": 1003,
@@ -1512,13 +1513,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0783,
+   "max_cart_m": 1.0785,
    "solves": 259,
-   "late_solves": 1,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.822,
-   "solve_ms_p99": 16.412,
-   "solve_ms_max": 20.244
+   "solve_ms_p50": 0.356,
+   "solve_ms_p99": 5.456,
+   "solve_ms_max": 9.276
   },
   {
    "seed": 1004,
@@ -1526,27 +1527,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0655,
+   "max_cart_m": 1.074,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.308,
-   "solve_ms_p99": 11.984,
-   "solve_ms_max": 13.861
+   "solve_ms_p50": 0.37,
+   "solve_ms_p99": 4.632,
+   "solve_ms_max": 5.237
   },
   {
    "seed": 1005,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
+   "balance_time_s": 2.2,
    "max_cart_m": 1.0836,
-   "solves": 260,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.604,
-   "solve_ms_p99": 11.928,
-   "solve_ms_max": 15.75
+   "solve_ms_p50": 0.35,
+   "solve_ms_p99": 4.924,
+   "solve_ms_max": 5.092
   },
   {
    "seed": 1006,
@@ -1558,23 +1559,23 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.691,
-   "solve_ms_p99": 6.767,
-   "solve_ms_max": 7.576
+   "solve_ms_p50": 0.52,
+   "solve_ms_p99": 8.558,
+   "solve_ms_max": 17.038
   },
   {
    "seed": 1007,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0455,
-   "solves": 258,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0663,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.356,
-   "solve_ms_p99": 13.073,
-   "solve_ms_max": 17.305
+   "solve_ms_p50": 0.358,
+   "solve_ms_p99": 1.361,
+   "solve_ms_max": 3.099
   },
   {
    "seed": 1008,
@@ -1582,13 +1583,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0882,
+   "max_cart_m": 1.088,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.705,
-   "solve_ms_p99": 9.777,
-   "solve_ms_max": 13.588
+   "solve_ms_p50": 0.384,
+   "solve_ms_p99": 8.707,
+   "solve_ms_max": 9.054
   },
   {
    "seed": 1009,
@@ -1596,13 +1597,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0696,
+   "max_cart_m": 1.0738,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.472,
-   "solve_ms_p99": 13.149,
-   "solve_ms_max": 15.049
+   "solve_ms_p50": 0.423,
+   "solve_ms_p99": 4.644,
+   "solve_ms_max": 8.557
   },
   {
    "seed": 1010,
@@ -1610,13 +1611,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.069,
+   "max_cart_m": 1.0734,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.374,
-   "solve_ms_p99": 12.889,
-   "solve_ms_max": 19.564
+   "solve_ms_p50": 0.547,
+   "solve_ms_p99": 8.648,
+   "solve_ms_max": 9.044
   },
   {
    "seed": 1011,
@@ -1624,13 +1625,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0766,
+   "max_cart_m": 1.0764,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.351,
-   "solve_ms_p99": 12.025,
-   "solve_ms_max": 13.544
+   "solve_ms_p50": 0.331,
+   "solve_ms_p99": 5.035,
+   "solve_ms_max": 8.377
   },
   {
    "seed": 1012,
@@ -1642,9 +1643,9 @@
    "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.329,
-   "solve_ms_p99": 10.999,
-   "solve_ms_max": 14.785
+   "solve_ms_p50": 0.391,
+   "solve_ms_p99": 7.195,
+   "solve_ms_max": 8.979
   },
   {
    "seed": 1013,
@@ -1656,37 +1657,37 @@
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.278,
-   "solve_ms_p99": 10.305,
-   "solve_ms_max": 12.169
+   "solve_ms_p50": 0.403,
+   "solve_ms_p99": 7.165,
+   "solve_ms_max": 12.663
   },
   {
    "seed": 1014,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
-   "max_cart_m": 1.06,
-   "solves": 259,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0599,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.439,
-   "solve_ms_p99": 10.006,
-   "solve_ms_max": 10.259
+   "solve_ms_p50": 0.546,
+   "solve_ms_p99": 5.334,
+   "solve_ms_max": 9.14
   },
   {
    "seed": 1015,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.14,
-   "max_cart_m": 1.0307,
-   "solves": 256,
-   "late_solves": 1,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0887,
+   "solves": 260,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.416,
-   "solve_ms_p99": 13.199,
-   "solve_ms_max": 20.136
+   "solve_ms_p50": 0.429,
+   "solve_ms_p99": 5.103,
+   "solve_ms_max": 8.417
   },
   {
    "seed": 1016,
@@ -1698,9 +1699,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.303,
-   "solve_ms_p99": 6.857,
-   "solve_ms_max": 8.714
+   "solve_ms_p50": 0.521,
+   "solve_ms_p99": 8.594,
+   "solve_ms_max": 8.659
   },
   {
    "seed": 1017,
@@ -1708,13 +1709,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0882,
+   "max_cart_m": 1.0883,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.395,
-   "solve_ms_p99": 7.167,
-   "solve_ms_max": 10.437
+   "solve_ms_p50": 0.362,
+   "solve_ms_p99": 5.214,
+   "solve_ms_max": 5.617
   },
   {
    "seed": 1018,
@@ -1726,9 +1727,9 @@
    "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.414,
-   "solve_ms_p99": 12.638,
-   "solve_ms_max": 17.448
+   "solve_ms_p50": 0.548,
+   "solve_ms_p99": 4.877,
+   "solve_ms_max": 9.108
   },
   {
    "seed": 1019,
@@ -1736,13 +1737,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0812,
+   "max_cart_m": 1.0811,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.514,
-   "solve_ms_p99": 8.124,
-   "solve_ms_max": 12.603
+   "solve_ms_p50": 0.504,
+   "solve_ms_p99": 8.543,
+   "solve_ms_max": 8.637
   },
   {
    "seed": 1020,
@@ -1754,9 +1755,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.586,
-   "solve_ms_p99": 10.09,
-   "solve_ms_max": 13.958
+   "solve_ms_p50": 0.348,
+   "solve_ms_p99": 4.788,
+   "solve_ms_max": 5.008
   },
   {
    "seed": 1021,
@@ -1764,13 +1765,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0743,
+   "max_cart_m": 1.0744,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.393,
-   "solve_ms_p99": 9.39,
-   "solve_ms_max": 13.13
+   "solve_ms_p50": 0.561,
+   "solve_ms_p99": 9.246,
+   "solve_ms_max": 12.883
   },
   {
    "seed": 1022,
@@ -1778,13 +1779,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.079,
+   "max_cart_m": 1.0789,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.528,
-   "solve_ms_p99": 6.884,
-   "solve_ms_max": 10.068
+   "solve_ms_p50": 0.362,
+   "solve_ms_p99": 5.169,
+   "solve_ms_max": 8.429
   },
   {
    "seed": 1023,
@@ -1792,13 +1793,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0814,
+   "max_cart_m": 1.0918,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.531,
-   "solve_ms_p99": 8.193,
-   "solve_ms_max": 12.971
+   "solve_ms_p50": 0.568,
+   "solve_ms_p99": 5.244,
+   "solve_ms_max": 13.12
   },
   {
    "seed": 1024,
@@ -1810,9 +1811,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.187,
-   "solve_ms_p99": 12.957,
-   "solve_ms_max": 13.791
+   "solve_ms_p50": 0.348,
+   "solve_ms_p99": 4.975,
+   "solve_ms_max": 5.992
   },
   {
    "seed": 1025,
@@ -1820,13 +1821,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0817,
+   "max_cart_m": 1.0816,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.098,
-   "solve_ms_p99": 10.36,
-   "solve_ms_max": 13.495
+   "solve_ms_p50": 0.377,
+   "solve_ms_p99": 8.898,
+   "solve_ms_max": 8.97
   },
   {
    "seed": 1026,
@@ -1834,55 +1835,55 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0827,
+   "max_cart_m": 1.0824,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.394,
-   "solve_ms_p99": 11.603,
-   "solve_ms_max": 15.232
+   "solve_ms_p50": 0.358,
+   "solve_ms_p99": 8.987,
+   "solve_ms_max": 9.371
   },
   {
    "seed": 1027,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.16,
-   "max_cart_m": 1.0432,
-   "solves": 257,
+   "balance_time_s": 2.18,
+   "max_cart_m": 1.0456,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.295,
-   "solve_ms_p99": 13.412,
-   "solve_ms_max": 13.819
+   "solve_ms_p50": 0.375,
+   "solve_ms_p99": 8.458,
+   "solve_ms_max": 16.523
   },
   {
    "seed": 1028,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0798,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0799,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.102,
-   "solve_ms_p99": 9.315,
-   "solve_ms_max": 11.547
+   "solve_ms_p50": 0.368,
+   "solve_ms_p99": 6.364,
+   "solve_ms_max": 12.757
   },
   {
    "seed": 1029,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.22,
-   "max_cart_m": 1.0819,
-   "solves": 260,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.071,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 3.133,
-   "solve_ms_p99": 13.227,
-   "solve_ms_max": 13.583
+   "solve_ms_p50": 0.354,
+   "solve_ms_p99": 4.885,
+   "solve_ms_max": 5.691
   },
   {
    "seed": 1030,
@@ -1890,13 +1891,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0765,
+   "max_cart_m": 1.0926,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.198,
-   "solve_ms_p99": 13.182,
-   "solve_ms_max": 13.739
+   "solve_ms_p50": 0.345,
+   "solve_ms_p99": 5.084,
+   "solve_ms_max": 8.685
   },
   {
    "seed": 1031,
@@ -1904,27 +1905,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0815,
+   "max_cart_m": 1.0741,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.311,
-   "solve_ms_p99": 5.659,
-   "solve_ms_max": 5.774
+   "solve_ms_p50": 0.362,
+   "solve_ms_p99": 5.022,
+   "solve_ms_max": 12.393
   },
   {
    "seed": 1032,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0421,
-   "solves": 258,
-   "late_solves": 1,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0765,
+   "solves": 259,
+   "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.764,
-   "solve_ms_p99": 13.173,
-   "solve_ms_max": 21.325
+   "solve_ms_p50": 0.349,
+   "solve_ms_p99": 4.932,
+   "solve_ms_max": 8.449
   },
   {
    "seed": 1033,
@@ -1932,27 +1933,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0666,
+   "max_cart_m": 1.0815,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.296,
-   "solve_ms_p99": 10.294,
-   "solve_ms_max": 13.442
+   "solve_ms_p50": 0.359,
+   "solve_ms_p99": 6.448,
+   "solve_ms_max": 8.622
   },
   {
    "seed": 1034,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.16,
-   "max_cart_m": 1.0356,
-   "solves": 257,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0782,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.431,
-   "solve_ms_p99": 13.136,
-   "solve_ms_max": 15.207
+   "solve_ms_p50": 0.355,
+   "solve_ms_p99": 9.05,
+   "solve_ms_max": 12.549
   },
   {
    "seed": 1035,
@@ -1960,13 +1961,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.24,
-   "max_cart_m": 1.1061,
+   "max_cart_m": 1.1056,
    "solves": 261,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.313,
-   "solve_ms_p99": 9.698,
-   "solve_ms_max": 12.858
+   "solve_ms_p50": 0.343,
+   "solve_ms_p99": 4.915,
+   "solve_ms_max": 8.376
   },
   {
    "seed": 1036,
@@ -1974,13 +1975,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0808,
+   "max_cart_m": 1.0776,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 4.501,
-   "solve_ms_p99": 15.3,
-   "solve_ms_max": 16.053
+   "solve_ms_p50": 0.357,
+   "solve_ms_p99": 5.012,
+   "solve_ms_max": 12.3
   },
   {
    "seed": 1037,
@@ -1988,13 +1989,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0697,
+   "max_cart_m": 1.0925,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.337,
-   "solve_ms_p99": 11.043,
-   "solve_ms_max": 15.213
+   "solve_ms_p50": 0.353,
+   "solve_ms_p99": 8.456,
+   "solve_ms_max": 8.552
   },
   {
    "seed": 1038,
@@ -2002,41 +2003,41 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.0861,
+   "max_cart_m": 1.0848,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.22,
-   "solve_ms_p99": 10.145,
-   "solve_ms_max": 13.287
+   "solve_ms_p50": 0.347,
+   "solve_ms_p99": 4.564,
+   "solve_ms_max": 8.968
   },
   {
    "seed": 1039,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.24,
-   "max_cart_m": 1.1046,
-   "solves": 261,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.1041,
+   "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.443,
-   "solve_ms_p99": 6.708,
-   "solve_ms_max": 9.957
+   "solve_ms_p50": 0.333,
+   "solve_ms_p99": 4.373,
+   "solve_ms_max": 8.967
   },
   {
    "seed": 1040,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.2,
+   "balance_time_s": 2.18,
    "max_cart_m": 1.0685,
-   "solves": 259,
+   "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.409,
-   "solve_ms_p99": 12.256,
-   "solve_ms_max": 12.428
+   "solve_ms_p50": 0.365,
+   "solve_ms_p99": 8.754,
+   "solve_ms_max": 12.514
   },
   {
    "seed": 1041,
@@ -2048,9 +2049,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.451,
-   "solve_ms_p99": 5.99,
-   "solve_ms_max": 7.082
+   "solve_ms_p50": 0.346,
+   "solve_ms_p99": 4.875,
+   "solve_ms_max": 4.98
   },
   {
    "seed": 1042,
@@ -2058,13 +2059,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.22,
-   "max_cart_m": 1.082,
+   "max_cart_m": 1.0811,
    "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.466,
-   "solve_ms_p99": 6.692,
-   "solve_ms_max": 8.649
+   "solve_ms_p50": 0.34,
+   "solve_ms_p99": 4.849,
+   "solve_ms_max": 8.401
   },
   {
    "seed": 1043,
@@ -2076,9 +2077,9 @@
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.27,
-   "solve_ms_p99": 15.742,
-   "solve_ms_max": 16.12
+   "solve_ms_p50": 0.349,
+   "solve_ms_p99": 0.991,
+   "solve_ms_max": 1.333
   },
   {
    "seed": 1044,
@@ -2086,13 +2087,13 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.18,
-   "max_cart_m": 1.0541,
+   "max_cart_m": 1.054,
    "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.379,
-   "solve_ms_p99": 6.809,
-   "solve_ms_max": 9.721
+   "solve_ms_p50": 0.345,
+   "solve_ms_p99": 8.973,
+   "solve_ms_max": 9.327
   },
   {
    "seed": 1045,
@@ -2100,27 +2101,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.2,
-   "max_cart_m": 1.0628,
+   "max_cart_m": 1.0627,
    "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.383,
-   "solve_ms_p99": 10.044,
-   "solve_ms_max": 14.496
+   "solve_ms_p50": 0.371,
+   "solve_ms_p99": 8.927,
+   "solve_ms_max": 12.873
   },
   {
    "seed": 1046,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.24,
-   "max_cart_m": 1.0989,
-   "solves": 261,
+   "balance_time_s": 2.22,
+   "max_cart_m": 1.0988,
+   "solves": 260,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.322,
-   "solve_ms_p99": 9.806,
-   "solve_ms_max": 13.106
+   "solve_ms_p50": 0.351,
+   "solve_ms_p99": 2.905,
+   "solve_ms_max": 9.357
   },
   {
    "seed": 1047,
@@ -2128,27 +2129,27 @@
    "success": true,
    "outcome": "balanced",
    "balance_time_s": 2.24,
-   "max_cart_m": 1.1024,
+   "max_cart_m": 1.1019,
    "solves": 261,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.511,
-   "solve_ms_p99": 10.231,
-   "solve_ms_max": 15.066
+   "solve_ms_p50": 0.329,
+   "solve_ms_p99": 8.936,
+   "solve_ms_max": 9.527
   },
   {
    "seed": 1048,
    "mass_error": 0.05,
    "success": true,
    "outcome": "balanced",
-   "balance_time_s": 2.18,
-   "max_cart_m": 1.0652,
-   "solves": 258,
+   "balance_time_s": 2.2,
+   "max_cart_m": 1.0753,
+   "solves": 259,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.37,
-   "solve_ms_p99": 13.731,
-   "solve_ms_max": 17.131
+   "solve_ms_p50": 0.365,
+   "solve_ms_p99": 8.903,
+   "solve_ms_max": 9.313
   },
   {
    "seed": 1049,
@@ -2160,9 +2161,9 @@
    "solves": 258,
    "late_solves": 0,
    "recovered_solves": 0,
-   "solve_ms_p50": 2.293,
-   "solve_ms_p99": 8.908,
-   "solve_ms_max": 11.35
+   "solve_ms_p50": 0.345,
+   "solve_ms_p99": 4.864,
+   "solve_ms_max": 12.659
   }
  ]
 }

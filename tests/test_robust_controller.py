@@ -244,17 +244,18 @@ def test_summarize_separates_sensor_noise_levels():
 # --- Closed loop with the real solver ---------------------------------------
 
 
-def test_random_start_with_wrong_masses_is_balanced(tmp_path, monkeypatch):
-    """End-to-end check that needs a local acados build."""
+@pytest.mark.parametrize("backend", ["chain", "acados"])
+def test_random_start_with_wrong_masses_is_balanced(backend, tmp_path, monkeypatch):
+    """End-to-end check.  The acados case needs a local acados build."""
     template_mpc = pytest.importorskip("template_mpc")
     params = get_default_parameters(1)
     acados_library = list(Path(params.acados_lib_path).glob("libacados.*"))
-    if template_mpc.AcadosOcp is None or not acados_library:
+    if backend == "acados" and (template_mpc.AcadosOcp is None or not acados_library):
         pytest.skip("acados is not installed")
     import robustness
 
     monkeypatch.setattr(robustness, "SOLVER_CACHE", tmp_path)
-    mpc, params = robustness._build_controller(1, enforce_deadline=False)
+    mpc, params = robustness._build_controller(1, enforce_deadline=False, backend=backend)
     result = robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False)
     assert result.success, result.outcome
 
@@ -355,7 +356,7 @@ def test_estimator_keeps_its_estimate_within_limits_and_survives_bad_measurement
 def test_state_and_masses_are_found_from_noisy_positions(n_links):
     params = get_default_parameters(n_links)
     noise = 1.0e-4
-    estimator = StateEstimator(params, Rk4Model(params), noise)
+    estimator = StateEstimator(params, noise)
     state, plant_params = sample_scenario(params, 1, 0.05)
     plant = Rk4Model(plant_params)
     rng = np.random.default_rng(0)
@@ -377,7 +378,7 @@ def test_state_and_masses_are_found_from_noisy_positions(n_links):
 
 def test_state_estimator_reports_unusable_readings():
     params = get_default_parameters(2)
-    estimator = StateEstimator(params, Rk4Model(params), 1.0e-4)
+    estimator = StateEstimator(params, 1.0e-4)
     with pytest.raises(FloatingPointError):
         estimator.update(np.full((estimator.ticks, 3), np.nan), 0.0)
 

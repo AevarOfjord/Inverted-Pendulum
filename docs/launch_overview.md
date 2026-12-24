@@ -16,15 +16,14 @@ This project explores nonlinear MPC swing-up and balance for `1..8` linked inver
 What scales:
 
 - symbolic N-link modeling in CasADi
-- acados-based nonlinear MPC generation
+- nonlinear MPC with a [solver written for this problem](chain_solver.md)
 - the public run, sweep, compare, and full-pipeline workflows
 - the dual-mode ranking story: deadline-safe versus unconstrained quality
 
 What does not scale cleanly yet:
 
-- worst-case solver latency for the large-link full-SQP cases
-- launch-safe deployability claims beyond the lower-link systems
-- useful 8-link closed-loop behavior under the current solver/runtime budget
+- the native runtime beyond 5 links, because it does not use the [chain solver](chain_solver.md) yet
+- fully reliable 8-link behavior
 
 ## Real Time Feasible vs Non Real Time Feasible
 
@@ -71,10 +70,9 @@ It does **not** by itself make the project hardware-validated. It just gives the
 
 ## Current Limits
 
-- `1..4` links are reliable in simulation in real time, from random starts and with moderately wrong masses
-- `5` links run in real time and are reliable with masses off by up to 5%
-- `6..7` links balance only when solve time is ignored, less often when the masses are off
-- `8` links are not solved
+- `1..7` links are reliable in simulation in real time, from random starts and with moderately wrong masses
+- `8` links balance in most trials, but not all
+- the native runtime still uses acados, which is too slow for `6..8` links
 - control from noisy position readings works for 1 to 5 links, but 5 links need sensors of about 16 bits or better
 - there is no hardware validation yet
 
