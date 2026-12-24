@@ -66,16 +66,32 @@ A success means no safety stop and all links within 0.1 rad of upright for the l
 | --- | ---: | ---: |
 | Successes | 50 of 50 | 50 of 50 |
 | Upright after (median) | 1.1 s | 1.3 s |
-| Worst tilt in the last 5 s | 0.0006 rad | 0.059 rad |
-| Worst distance from the center in the last 5 s | 0.018 m | 0.058 m |
-| Largest travel | 0.43 m | 0.47 m |
+| Worst tilt in the last 5 s | 0.0007 rad | 0.056 rad |
+| Worst distance from the center in the last 5 s | 0.018 m | 0.056 m |
+| Largest travel | 0.42 m | 0.48 m |
 | Highest speed | 1.2 m/s | 1.7 m/s |
-| Highest mechanical power | 53 W | 66 W |
-| Late solves | 2 | 1 |
+| Highest mechanical power | 55 W | 65 W |
+| Late solves | 2 | 2 |
 
 With two links the pendulum sways slightly the whole time, because joint friction grips and lets go. The files are in [`data/rig/`](../../data/rig).
 
 **Not simulated:** belt stretch, bending links, play in the joints, encoder disc errors, a beam that moves, electrical noise, lost sensor pulses, and pushes from outside. These are the likeliest reasons for the real rig to behave worse.
+
+## Strength
+
+Seven load cases were calculated with finite elements, one part at a time and with ideal supports. A factor of 2 against yielding was the goal, set before the calculation. These are estimates, not proof that a part holds.
+
+| Part | Load | Lowest factor |
+| --- | --- | ---: |
+| `shaft_1` | 15 N sideways at the tip of link 2 | 3.8 |
+| `shaft_2` | 15 N sideways at the tip of link 2 | 2.3 |
+| `link_1` | 50 N sideways at its end, bends 4.6 mm | 3.4 |
+| `link_1` | 25 N along the track at its end, repeated (a third of the strength counted) | 5.4 |
+| `cart_plate` | 60 N motor force against the links, repeated | 22 |
+| `idler_plate` | 320 N belt pull | 3.8 |
+| `bumper_bracket` | 1000 N from the cart | 10 |
+
+The first drawings failed three of these. Shaft 1 would have bent for good, because the hole for its wires was where a side knock strains it most. The hole is now on the side of the shaft, link 1 is 8 mm thick instead of 6, and the shafts need a stronger steel. Screws, press fits, bearings, impacts and the motor's own bearings were not calculated.
 
 ## What We Learned For The Controller
 
