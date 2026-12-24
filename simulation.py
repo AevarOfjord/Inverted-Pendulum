@@ -92,7 +92,6 @@ def build_controller(
     params: SimulationParams,
     verbose: bool = True,
     cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     force_deadline: Optional[bool] = None,
 ) -> Any:
     """Build the solver ``params.solver_backend`` names, ready for ``compute_control``."""
@@ -100,8 +99,7 @@ def build_controller(
         mpc = build_chain_solver(params, force_deadline=force_deadline)
     elif params.solver_backend == "acados":
         mpc = template_mpc(
-            params, verbose=verbose, cache_root=cache_root,
-            runtime_metadata_directory=runtime_metadata_directory, force_deadline=force_deadline,
+            params, verbose=verbose, cache_root=cache_root, force_deadline=force_deadline,
         )
     else:
         raise ValueError(f"Unknown solver backend {params.solver_backend!r}: use 'chain' or 'acados'.")
@@ -120,7 +118,6 @@ def initialize_closed_loop_with_params(
     params: SimulationParams,
     verbose: bool = True,
     solver_cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     force_deadline: Optional[bool] = None,
 ) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state from a full params object."""
@@ -128,7 +125,6 @@ def initialize_closed_loop_with_params(
         params,
         verbose=verbose,
         cache_root=solver_cache_root,
-        runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
     simulator = build_plant(mpc, params)
@@ -144,7 +140,6 @@ def initialize_closed_loop(
     code_export_directory_override: Optional[str] = None,
     verbose: bool = True,
     solver_cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     force_deadline: Optional[bool] = None,
 ) -> Tuple[SimulationParams, Any, Any, np.ndarray]:
     """Instantiate the controller, simulator, and initial state.
@@ -161,18 +156,19 @@ def initialize_closed_loop(
         params,
         verbose=verbose,
         solver_cache_root=solver_cache_root,
-        runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
 
 
 def prepare_runtime_assets(n_links: int) -> None:
-    """Generate/update acados code and the native runtime manifest for one link count."""
+    """Write the settings file the native C++ runtime reads for one link count."""
+    from native_controller import write_runtime_config
+
     params = get_default_parameters(n_links)
-    template_mpc(params)
-    runtime_config_path = PROJECT_ROOT / params.code_export_directory / "runtime_config.json"
-    print(f"Prepared runtime assets for {params.system_label}")
-    print(f"Runtime config written to {runtime_config_path}")
+    if params.solver_backend == "acados":
+        template_mpc(params)
+    path = write_runtime_config(params)
+    print(f"Runtime config for {params.system_label} written to {path}")
 
 
 # ---------------------------------------------------------------------------
@@ -740,7 +736,6 @@ def execute_closed_loop(
     save_csv: bool = True,
     collect_aux: bool = True,
     solver_cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     sweep_abort_state: Optional[Any] = None,
     sweep_early_abort_grace_s: Optional[float] = None,
     sweep_early_abort_cap_s: Optional[float] = None,
@@ -760,7 +755,6 @@ def execute_closed_loop(
         params,
         verbose=not quiet,
         solver_cache_root=solver_cache_root,
-        runtime_metadata_directory=runtime_metadata_directory,
         force_deadline=force_deadline,
     )
 

@@ -6,14 +6,17 @@
 // `kWidth` horizon stages are evaluated at once in the lanes of one register.
 #pragma once
 
+#include <type_traits>
+
+#include "chain_solver.h"
 #include "simd.hpp"
 
 namespace chain {
 
-struct ModelData {
-    double cart_mass, cart_damping, gravity, regularization;
-    double masses[8], lengths[8], com[8], inertias[8], damping[8];
-};
+// What a sensitivity is taken by: the start state (without the cart position) and the
+// force, or one mass scale per link.
+struct ByStateAndForce {};
+struct ByMassScale {};
 
 template <int N>
 struct ChainModel {
@@ -28,11 +31,14 @@ struct ChainModel {
     double D[N][N];  // link-link coupling, without the inertia on the diagonal
     double inertia[N];
     double damping[N];
+    // One link's share of the terms above, per unit of its mass scale.
+    double link_mass[N], link_inertia[N], arm[N][N], gravity;
 
     void set(const ModelData& data, const double* scale) {
         total_mass = data.cart_mass;
         cart_damping = data.cart_damping;
         regularization = data.regularization;
+        gravity = data.gravity;
         for (int j = 0; j < N; ++j) {
             b[j] = 0.0;
             for (int k = 0; k < N; ++k) D[j][k] = 0.0;
@@ -42,10 +48,12 @@ struct ChainModel {
             total_mass += mass;
             inertia[i] = data.inertias[i] * scale[i];
             damping[i] = data.damping[i];
-            const auto arm = [&](int j) { return j < i ? data.lengths[j] : data.com[i]; };
+            link_mass[i] = data.masses[i];
+            link_inertia[i] = data.inertias[i];
+            for (int j = 0; j < N; ++j) arm[i][j] = j < i ? data.lengths[j] : j == i ? data.com[i] : 0.0;
             for (int j = 0; j <= i; ++j) {
-                b[j] += mass * arm(j);
-                for (int k = 0; k <= i; ++k) D[j][k] += mass * arm(j) * arm(k);
+                b[j] += mass * arm[i][j];
+                for (int k = 0; k <= i; ++k) D[j][k] += mass * arm[i][j] * arm[i][k];
             }
         }
         for (int j = 0; j < N; ++j) gb[j] = data.gravity * b[j];
@@ -104,8 +112,27 @@ struct ChainModel {
         for (int i = 0; i < NQ; ++i) p.acc[i] = r[i];
     }
 
-    // out = d(acceleration) for state directions (dq, dv), and force direction `df`.
+    // out[:, i] = right-hand side minus M a that link i adds, per unit of its mass scale.
+    inline void link_forces(const Vec* v, const Point& p, Vec (*out)[N]) const {
+        const Vec* rate = v + 1;
+        const Vec* a = p.acc + 1;
+        for (int i = 0; i < N; ++i) {
+            // Acceleration of the link's centre of mass, which the link pushes back against.
+            Vec across = p.acc[0], up = broadcast(0.0);
+            for (int j = 0; j <= i; ++j) {
+                across += arm[i][j] * (p.c[j] * a[j] - p.s[j] * rate[j] * rate[j]);
+                up -= arm[i][j] * (p.s[j] * a[j] + p.c[j] * rate[j] * rate[j]);
+            }
+            out[0][i] = -link_mass[i] * across;
+            for (int j = 0; j < N; ++j)
+                out[1 + j][i] = link_mass[i] * arm[i][j] * (p.s[j] * (up + gravity) - p.c[j] * across);
+            out[1 + i][i] -= link_inertia[i] * a[i];
+        }
+    }
+
+    // out = d(acceleration) for state directions (dq, dv) plus the direct effect of `By`.
     // Differentiates M(q) a = r itself, so the factorization in `p` is reused.
+    template <typename By>
     inline void accelerate_sensitivity(const Vec* v, const Point& p, const Vec (*dq)[NS], const Vec (*dv)[NS],
                                        Vec (*out)[NS]) const {
         const Vec* rate = v + 1;
@@ -131,7 +158,10 @@ struct ChainModel {
                 rate_part[1 + k][j] = 2.0 * sine * rate[j];
             }
         }
-        for (int col = 0; col < NS; ++col) {
+        constexpr bool by_mass = std::is_same<By, ByMassScale>::value;
+        Vec link[NQ][N];
+        if (by_mass) link_forces(v, p, link);
+        for (int col = 0; col < (by_mass ? N : NS); ++col) {
             Vec r[NQ];
             for (int i = 0; i < NQ; ++i) {
                 Vec sum = angle_part[i][0] * dq[1][col] + rate_part[i][0] * dv[1][col];
@@ -139,7 +169,11 @@ struct ChainModel {
                 r[i] = sum;
             }
             r[0] -= cart_damping * dv[0][col];
-            if (col == NS - 1) r[0] += 1.0;
+            if (by_mass) {
+                for (int i = 0; i < NQ; ++i) r[i] += link[i][col];
+            } else if (col == NS - 1) {
+                r[0] += 1.0;
+            }
             solve_mass(p, r);
             for (int i = 0; i < NQ; ++i) out[i][col] = r[i];
         }
@@ -169,7 +203,9 @@ struct ChainModel {
         for (int i = 0; i < NX; ++i) x[i] = end[i];
     }
 
-    // The same step, also propagating S = d(state)/d(initial angles, velocities, force).
+    // The same step, also propagating S = d(state)/d(initial angles, velocities, force), or
+    // d(state)/d(mass scales) in the first N columns.
+    template <typename By>
     inline void step_with_sensitivity(Vec* x, Vec (*S)[NS], Vec force, double h) const {
         static const double node[4] = {0.0, 0.5, 0.5, 1.0};
         static const double weight[4] = {1.0 / 6.0, 1.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0};
@@ -192,7 +228,7 @@ struct ChainModel {
                 }
             }
             accelerate(q, v, force, p);
-            accelerate_sensitivity(v, p, dq, dv, Kv);
+            accelerate_sensitivity<By>(v, p, dq, dv, Kv);
             for (int i = 0; i < NQ; ++i) {
                 kq[i] = v[i];
                 kv[i] = p.acc[i];

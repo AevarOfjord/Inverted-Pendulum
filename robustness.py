@@ -36,6 +36,7 @@ DEFAULT_TRIALS = 50
 FIRST_HELD_OUT_SEED = 1000
 SOLVER_CACHE = Path(__file__).resolve().parent / "c_generated_code" / "robustness"
 RESULTS_DIRECTORY = Path(__file__).resolve().parent / "data" / "robustness"
+NATIVE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "native"
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,7 @@ def run_trial(
     mpc: Any, params: SimulationParams, seed: int, mass_error: float, enforce_deadline: bool,
 ) -> TrialResult:
     """Run one randomized swing-up with an already built controller."""
+    from native_controller import NativeController
     from simulation import _resolve_applied_control, compute_control
     from template_simulator import Rk4Model
 
@@ -95,13 +97,21 @@ def run_trial(
 
     for step in range(swingup_steps + hold_needed):
         try:
-            command, solve_time, retried = compute_control(mpc, state, float(applied[0, 0]), params)
+            if isinstance(mpc, NativeController):
+                native = mpc.compute(state, float(applied[0, 0]))
+                if native.failed:
+                    raise RuntimeError("The C++ controller found no usable command.")
+                solve_time, retried, next_command = native.seconds, native.recovered, np.array([[native.force]])
+            else:
+                command, solve_time, retried = compute_control(mpc, state, float(applied[0, 0]), params)
+                next_command, _ = _resolve_applied_control(
+                    command, solve_time, dt, applied, enforce_deadline, mpc.planned_command,
+                )
         except RuntimeError:
             outcome = "solver_failed"
             break
         solve_times.append(solve_time)
         recovered += int(retried)
-        next_command, was_late = _resolve_applied_control(command, solve_time, dt, applied, enforce_deadline, mpc.planned_command)
         late += int(solve_time > dt)
         force = applied if params.compensate_solve_time else next_command
         state = plant.advance(state, float(force[0, 0]), dt)
@@ -172,9 +182,12 @@ _WORKER: Dict[str, Any] = {}
 
 
 def _build_controller(n_links: int, enforce_deadline: bool, backend: Optional[str] = None) -> Tuple[Any, SimulationParams]:
+    from native_controller import NativeController
     from simulation import build_controller
 
     params = get_default_parameters(n_links)
+    if backend == "native":
+        return NativeController(params, enforce_deadline=enforce_deadline), params
     if backend is not None:
         params = params.with_overrides(solver_backend=backend)
     return build_controller(params, verbose=False, cache_root=SOLVER_CACHE, force_deadline=enforce_deadline), params
@@ -210,9 +223,12 @@ def run_benchmark(
     first_seed: int = FIRST_HELD_OUT_SEED,
     backend: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Run the benchmark for one link count and save the results as JSON."""
+    """Run the benchmark for one link count and save the results as JSON.
+
+    ``backend`` is a solver name, or "native" for the complete C++ controller.
+    """
     backend = backend or get_default_parameters(n_links).solver_backend
-    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS[backend] if enforce_deadline is None else enforce_deadline
+    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS["chain" if backend == "native" else backend] if enforce_deadline is None else enforce_deadline
     _, params = _build_controller(n_links, enforce, backend)  # compile once before the workers load it
     jobs = [(n_links, seed, float(error), enforce, backend) for error in mass_errors for seed in range(first_seed, first_seed + trials)]
     if workers > 1:
@@ -234,7 +250,7 @@ def run_benchmark(
         "summary": summarize(results),
         "trials": [asdict(result) for result in results],
     }
-    directory = RESULTS_DIRECTORY if output_directory is None else output_directory
+    directory = output_directory or (NATIVE_RESULTS_DIRECTORY if backend == "native" else RESULTS_DIRECTORY)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{n_links}_link.json"
     path.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")

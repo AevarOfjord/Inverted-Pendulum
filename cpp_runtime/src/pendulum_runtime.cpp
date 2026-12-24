@@ -1,3 +1,5 @@
+// Closed-loop swing-up with the C++ controller (cpp_solver/controller.hpp) and a simulated
+// pendulum.  A program for real hardware keeps the loop in simulate() and replaces the plant.
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -13,78 +15,9 @@
 #include <string>
 #include <vector>
 
-#include "nlohmann/json.hpp"
-
-#include "acados/utils/types.h"
-#include "acados_c/ocp_nlp_interface.h"
-#include "acados_c/sim_interface.h"
-
-#ifdef HAS_PENDULUM_1LINK
-#include "acados_solver_cart_pendulum_1link.h"
-#include "acados_sim_solver_cart_pendulum_1link.h"
-#endif
-
-#ifdef HAS_PENDULUM_2LINK
-#include "acados_solver_cart_pendulum_2link.h"
-#include "acados_sim_solver_cart_pendulum_2link.h"
-#endif
-
-#ifdef HAS_PENDULUM_3LINK
-#include "acados_solver_cart_pendulum_3link.h"
-#include "acados_sim_solver_cart_pendulum_3link.h"
-#endif
-
-#ifdef HAS_PENDULUM_4LINK
-#include "acados_solver_cart_pendulum_4link.h"
-#include "acados_sim_solver_cart_pendulum_4link.h"
-#endif
-
-#ifdef HAS_PENDULUM_5LINK
-#include "acados_solver_cart_pendulum_5link.h"
-#include "acados_sim_solver_cart_pendulum_5link.h"
-#endif
-
-#ifdef HAS_PENDULUM_6LINK
-#include "acados_solver_cart_pendulum_6link.h"
-#include "acados_sim_solver_cart_pendulum_6link.h"
-#endif
-
-#ifdef HAS_PENDULUM_7LINK
-#include "acados_solver_cart_pendulum_7link.h"
-#include "acados_sim_solver_cart_pendulum_7link.h"
-#endif
+#include "runtime_config.hpp"
 
 namespace {
-
-struct RuntimeConfig {
-    int n_links = 0;
-    int state_size = 0;
-    int input_size = 1;
-    int n_horizon = 0;
-    int max_simulation_steps = 0;
-    double t_step = 0.05;
-    double max_swingup_time_s = 20.0;
-    double balance_hold_time_s = 10.0;
-    double physics_dt = 0.001;
-    double force_limit = 0.0;
-    double cart_position_limit = 0.0;
-    double cart_velocity_limit = 0.0;
-    double angular_velocity_limit = 0.0;
-    std::string system_label;
-    std::string gif_filename;
-    std::string output_folder_name;
-    std::vector<double> initial_state;
-    bool reset_state_guess_each_step = false;
-    bool reset_full_guess_on_failure = false;
-    double convergence_angle_threshold_rad = 0.05;
-    double convergence_rate_threshold_rad_s = 0.25;
-    double convergence_cart_position_threshold_m = 0.10;
-    // Apply each command one control interval after the state it was computed from.
-    bool compensate_solve_time = false;
-    // Swing-up plan used to warm-start the first solve; empty when none is stored.
-    std::vector<std::vector<double>> guess_x;
-    std::vector<double> guess_u;
-};
 
 struct RuntimeOptions {
     int links = 3;
@@ -93,6 +26,9 @@ struct RuntimeOptions {
     bool quiet = false;
     bool no_csv = false;
     bool json_timing = false;
+    std::vector<double> mass_scale;  // plant only: the controller has to find it
+    std::vector<double> start_angles;
+    std::filesystem::path config_path;
     std::filesystem::path output_dir;
 };
 
@@ -103,94 +39,15 @@ struct StepRecord {
     double solve_time_s = std::numeric_limits<double>::quiet_NaN();
     double force_N = std::numeric_limits<double>::quiet_NaN();
     std::vector<double> state;
+    int recovered = 0;
+    int late = 0;
 };
 
-RuntimeConfig load_runtime_config(const std::filesystem::path& config_path) {
-    std::ifstream input(config_path);
-    if (!input) {
-        throw std::runtime_error("Unable to open runtime config: " + config_path.string());
-    }
-    nlohmann::json j;
-    try {
-        input >> j;
-    } catch (const nlohmann::json::parse_error& e) {
-        throw std::runtime_error(
-            "Failed to parse runtime config " + config_path.string() + ": " + e.what());
-    }
-
-    RuntimeConfig config;
-    config.n_links                             = j.at("n_links").get<int>();
-    config.state_size                          = j.at("state_size").get<int>();
-    config.input_size                          = j.at("input_size").get<int>();
-    config.n_horizon                           = j.at("n_horizon").get<int>();
-    config.max_simulation_steps                = j.at("max_simulation_steps").get<int>();
-    config.t_step                              = j.at("t_step").get<double>();
-    config.max_swingup_time_s                  = j.value("max_swingup_time_s", 20.0);
-    config.balance_hold_time_s                 = j.at("balance_hold_time_s").get<double>();
-    config.force_limit                         = j.at("force_limit").get<double>();
-    config.cart_position_limit                 = j.at("cart_position_limit").get<double>();
-    config.cart_velocity_limit                 = j.at("cart_velocity_limit").get<double>();
-    config.angular_velocity_limit              = j.at("angular_velocity_limit").get<double>();
-    config.system_label                        = j.at("system_label").get<std::string>();
-    config.gif_filename                        = j.at("gif_filename").get<std::string>();
-    config.output_folder_name                  = j.at("output_folder_name").get<std::string>();
-    config.initial_state                       = j.at("initial_state").get<std::vector<double>>();
-    config.reset_state_guess_each_step         = j.at("reset_state_guess_each_step").get<bool>();
-    config.reset_full_guess_on_failure         = j.at("reset_full_guess_on_failure").get<bool>();
-    config.physics_dt                          = j.value("physics_dt", 0.001);
-    config.convergence_angle_threshold_rad     = j.at("convergence_angle_threshold_rad").get<double>();
-    config.convergence_rate_threshold_rad_s    = j.at("convergence_rate_threshold_rad_s").get<double>();
-    config.convergence_cart_position_threshold_m = j.at("convergence_cart_position_threshold_m").get<double>();
-    config.compensate_solve_time = j.value("compensate_solve_time", false);
-    if (j.contains("initial_guess") && j.at("initial_guess").is_object()) {
-        config.guess_x = j.at("initial_guess").at("x").get<std::vector<std::vector<double>>>();
-        config.guess_u = j.at("initial_guess").at("u").get<std::vector<double>>();
-    }
-    return config;
-}
-
-void validate_runtime_config(const RuntimeConfig& config, int requested_links) {
-    if (config.n_links != requested_links) {
-        throw std::runtime_error(
-            "Runtime config link count mismatch: requested " + std::to_string(requested_links) +
-            " but runtime_config.json contains " + std::to_string(config.n_links));
-    }
-    if (config.n_links < 1 || config.n_links > 7) {
-        throw std::runtime_error("Runtime config has invalid n_links=" + std::to_string(config.n_links));
-    }
-    if (config.state_size <= 0) {
-        throw std::runtime_error("Runtime config has invalid state_size=" + std::to_string(config.state_size));
-    }
-    if (config.input_size <= 0) {
-        throw std::runtime_error("Runtime config has invalid input_size=" + std::to_string(config.input_size));
-    }
-    if (config.n_horizon <= 0) {
-        throw std::runtime_error("Runtime config has invalid n_horizon=" + std::to_string(config.n_horizon));
-    }
-    if (config.max_simulation_steps <= 0) {
-        throw std::runtime_error(
-            "Runtime config has invalid max_simulation_steps=" + std::to_string(config.max_simulation_steps));
-    }
-    if (!(config.t_step > 0.0)) {
-        throw std::runtime_error("Runtime config must have positive t_step.");
-    }
-    if (!(config.balance_hold_time_s >= 0.0)) {
-        throw std::runtime_error("Runtime config must have non-negative balance_hold_time_s.");
-    }
-    if (config.initial_state.size() != static_cast<std::size_t>(config.state_size)) {
-        throw std::runtime_error(
-            "Runtime config initial_state length mismatch: expected " + std::to_string(config.state_size) +
-            ", got " + std::to_string(config.initial_state.size()));
-    }
-    if (!config.guess_u.empty()) {
-        const auto horizon = static_cast<std::size_t>(config.n_horizon);
-        const bool states_match = std::all_of(config.guess_x.begin(), config.guess_x.end(), [&](const auto& state) {
-            return state.size() == static_cast<std::size_t>(config.state_size);
-        });
-        if (config.guess_u.size() != horizon || config.guess_x.size() != horizon + 1 || !states_match) {
-            throw std::runtime_error("Runtime config initial_guess does not match the solver grid.");
-        }
-    }
+std::vector<double> parse_list(const std::string& text) {
+    std::vector<double> values;
+    std::stringstream stream(text);
+    for (std::string item; std::getline(stream, item, ',');) values.push_back(std::stod(item));
+    return values;
 }
 
 RuntimeOptions parse_args(int argc, char** argv) {
@@ -217,6 +74,12 @@ RuntimeOptions parse_args(int argc, char** argv) {
             options.no_csv = true;
         } else if (argument == "--json-timing") {
             options.json_timing = true;
+        } else if (argument == "--mass-scale") {
+            options.mass_scale = parse_list(require_value(argument));
+        } else if (argument == "--start-angles") {
+            options.start_angles = parse_list(require_value(argument));
+        } else if (argument == "--config") {
+            options.config_path = require_value(argument);
         } else if (argument == "--output-dir") {
             options.output_dir = require_value(argument);
         } else {
@@ -224,8 +87,8 @@ RuntimeOptions parse_args(int argc, char** argv) {
         }
     }
 
-    if (options.links < 1 || options.links > 7) {
-        throw std::runtime_error("--links must be in [1, 7]");
+    if (options.links < 1 || options.links > 8) {
+        throw std::runtime_error("--links must be in [1, 8]");
     }
     if (options.warmup < 0) {
         throw std::runtime_error("--warmup must be >= 0");
@@ -353,7 +216,7 @@ void write_csv(const std::filesystem::path& csv_path, const std::vector<StepReco
         throw std::runtime_error("Unable to open CSV for writing: " + csv_path.string());
     }
 
-    output << "step,sim_time_s,wall_elapsed_s,solve_time_s,solve_time_ms,deadline_s,deadline_missed,force_N,pos_m,dpos_m_s";
+    output << "step,sim_time_s,wall_elapsed_s,solve_time_s,solve_time_ms,deadline_s,deadline_missed,retry_count,late_control_fallback,force_N,pos_m,dpos_m_s";
     for (int idx = 0; idx < n_links; ++idx) {
         output << ",theta_" << (idx + 1) << "_rad"
                << ",theta_" << (idx + 1) << "_wrapped_rad"
@@ -374,6 +237,7 @@ void write_csv(const std::filesystem::path& csv_path, const std::vector<StepReco
             output << "nan,nan";
         }
         output << "," << deadline << "," << (valid_solve_time && record.solve_time_s > deadline ? 1 : 0) << ","
+               << record.recovered << "," << record.late << ","
                << record.force_N << ","
                << record.state[0] << ","
                << record.state[1 + n_links];
@@ -413,385 +277,130 @@ void summarize_final_behavior(const std::vector<StepRecord>& records, int n_link
     std::cout << "  max |cart pos|    = " << std::setw(8) << max_pos << " m\n";
 }
 
-bool state_within_balance_thresholds(
-    const std::vector<double>& state,
-    int n_links,
-    double angle_threshold,
-    double rate_threshold,
-    double cart_position_threshold
-) {
-    const auto angles = wrapped_angles(state, n_links);
-    for (double value : angles) {
-        if (std::abs(value) > angle_threshold) {
-            return false;
-        }
+bool within_balance_band(const std::vector<double>& state, const RuntimeConfig& config) {
+    const int n = config.n_links;
+    for (double angle : wrapped_angles(state, n)) {
+        if (std::abs(angle) > config.balance_angle_rad) return false;
     }
-    if (std::abs(state[0]) > cart_position_threshold) {
-        return false;
+    for (int link = 0; link < n; ++link) {
+        if (std::abs(state[2 + n + link]) > config.balance_rate_rad_s) return false;
     }
-    for (int link_index = 0; link_index < n_links; ++link_index) {
-        if (std::abs(state[2 + n_links + link_index]) > rate_threshold) {
-            return false;
-        }
-    }
-    return true;
+    return std::abs(state[0]) <= config.balance_cart_position_m;
 }
 
-class Backend {
+// The simulated pendulum, integrated at the physics rate.
+class SimulatedPlant {
 public:
-    virtual ~Backend() = default;
+    SimulatedPlant(const RuntimeConfig& config, const std::vector<double>& mass_scale)
+        : interval_s_(config.controller.interval_s),
+          steps_(std::max(1, static_cast<int>(std::lround(interval_s_ / config.controller.physics_step_s)))),
+          trajectory_(2 * static_cast<std::size_t>(config.state_size())) {
+        chain::ProblemData data = config.problem;
+        data.horizon = 1;
+        data.terminal_lqr_scale = 0.0;
+        model_ = chain_create(config.n_links, &data);
+        chain_set_mass_scale(model_, mass_scale.data());
+    }
+    ~SimulatedPlant() { chain_destroy(model_); }
+    SimulatedPlant(const SimulatedPlant&) = delete;
+    SimulatedPlant& operator=(const SimulatedPlant&) = delete;
 
-    virtual int create() = 0;
-    virtual int solve() = 0;
-    virtual int reset(int reset_qp_solver_mem) = 0;
-    virtual int free_all() = 0;
+    // Hold one force for a control interval.
+    void advance(std::vector<double>& state, double force) {
+        chain_rollout(model_, state.data(), &force, 1, interval_s_, steps_, trajectory_.data());
+        std::copy(trajectory_.begin() + static_cast<std::ptrdiff_t>(state.size()), trajectory_.end(), state.begin());
+    }
 
-    virtual int nx() const = 0;
-    virtual int nu() const = 0;
-    virtual int horizon() const = 0;
-
-    virtual ocp_nlp_config* nlp_config() const = 0;
-    virtual ocp_nlp_dims* nlp_dims() const = 0;
-    virtual ocp_nlp_in* nlp_in() const = 0;
-    virtual ocp_nlp_out* nlp_out() const = 0;
-    virtual void* nlp_opts() const = 0;
-    virtual sim_config* sim_config_ptr() const = 0;
-    virtual void* sim_dims() const = 0;
-    virtual sim_in* sim_in_ptr() const = 0;
-    virtual sim_out* sim_out_ptr() const = 0;
-
-    virtual int sim_solve() = 0;
+private:
+    void* model_ = nullptr;
+    double interval_s_;
+    int steps_;
+    std::vector<double> trajectory_;
 };
 
-#define DEFINE_BACKEND(LINK_ID)                                                                                          \
-class Backend##LINK_ID final : public Backend {                                                                          \
-public:                                                                                                                  \
-    Backend##LINK_ID() = default;                                                                                        \
-    ~Backend##LINK_ID() override { free_all(); }                                                                         \
-                                                                                                                         \
-    int create() override {                                                                                              \
-        solver_capsule_ = cart_pendulum_##LINK_ID##link_acados_create_capsule();                                        \
-        if (solver_capsule_ == nullptr) {                                                                                \
-            return 1;                                                                                                    \
-        }                                                                                                                \
-        int status = cart_pendulum_##LINK_ID##link_acados_create(solver_capsule_);                                      \
-        if (status != 0) {                                                                                               \
-            return status;                                                                                               \
-        }                                                                                                                \
-        sim_capsule_ = cart_pendulum_##LINK_ID##link_acados_sim_solver_create_capsule();                                \
-        if (sim_capsule_ == nullptr) {                                                                                   \
-            return 1;                                                                                                    \
-        }                                                                                                                \
-        status = cart_pendulum_##LINK_ID##link_acados_sim_create(sim_capsule_);                                         \
-        if (status != 0) {                                                                                               \
-            return status;                                                                                               \
-        }                                                                                                                \
-        return 0;                                                                                                        \
-    }                                                                                                                    \
-                                                                                                                         \
-    int solve() override { return cart_pendulum_##LINK_ID##link_acados_solve(solver_capsule_); }                       \
-    int reset(int reset_qp_solver_mem) override { return cart_pendulum_##LINK_ID##link_acados_reset(solver_capsule_, reset_qp_solver_mem); } \
-    int sim_solve() override { return cart_pendulum_##LINK_ID##link_acados_sim_solve(sim_capsule_); }                  \
-                                                                                                                         \
-    int free_all() override {                                                                                            \
-        int status = 0;                                                                                                  \
-        if (sim_capsule_ != nullptr) {                                                                                   \
-            status = cart_pendulum_##LINK_ID##link_acados_sim_free(sim_capsule_);                                       \
-            cart_pendulum_##LINK_ID##link_acados_sim_solver_free_capsule(sim_capsule_);                                 \
-            sim_capsule_ = nullptr;                                                                                      \
-        }                                                                                                                \
-        if (solver_capsule_ != nullptr) {                                                                                \
-            status = cart_pendulum_##LINK_ID##link_acados_free(solver_capsule_);                                        \
-            cart_pendulum_##LINK_ID##link_acados_free_capsule(solver_capsule_);                                         \
-            solver_capsule_ = nullptr;                                                                                   \
-        }                                                                                                                \
-        return status;                                                                                                   \
-    }                                                                                                                    \
-                                                                                                                         \
-    int nx() const override { return CART_PENDULUM_##LINK_ID##LINK_NX; }                                                \
-    int nu() const override { return CART_PENDULUM_##LINK_ID##LINK_NU; }                                                \
-    int horizon() const override { return CART_PENDULUM_##LINK_ID##LINK_N; }                                            \
-                                                                                                                         \
-    ocp_nlp_config* nlp_config() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_config(solver_capsule_); } \
-    ocp_nlp_dims* nlp_dims() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_dims(solver_capsule_); } \
-    ocp_nlp_in* nlp_in() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_in(solver_capsule_); }   \
-    ocp_nlp_out* nlp_out() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_out(solver_capsule_); } \
-    void* nlp_opts() const override { return cart_pendulum_##LINK_ID##link_acados_get_nlp_opts(solver_capsule_); }      \
-    sim_config* sim_config_ptr() const override { return cart_pendulum_##LINK_ID##link_acados_get_sim_config(sim_capsule_); } \
-    void* sim_dims() const override { return cart_pendulum_##LINK_ID##link_acados_get_sim_dims(sim_capsule_); }        \
-    sim_in* sim_in_ptr() const override { return cart_pendulum_##LINK_ID##link_acados_get_sim_in(sim_capsule_); }      \
-    sim_out* sim_out_ptr() const override { return cart_pendulum_##LINK_ID##link_acados_get_sim_out(sim_capsule_); }   \
-                                                                                                                         \
-private:                                                                                                                 \
-    cart_pendulum_##LINK_ID##link_solver_capsule* solver_capsule_ = nullptr;                                            \
-    cart_pendulum_##LINK_ID##link_sim_solver_capsule* sim_capsule_ = nullptr;                                           \
-}
+struct RunResult {
+    std::vector<StepRecord> records;
+    std::vector<double> solve_times;
+    std::string outcome = "never_balanced";
+    double balance_time_s = std::numeric_limits<double>::quiet_NaN();
+    double balance_fraction = 0.0;
+    int late = 0, recovered = 0;
+};
 
-#ifdef HAS_PENDULUM_1LINK
-DEFINE_BACKEND(1);
-#endif
-#ifdef HAS_PENDULUM_2LINK
-DEFINE_BACKEND(2);
-#endif
-#ifdef HAS_PENDULUM_3LINK
-DEFINE_BACKEND(3);
-#endif
-#ifdef HAS_PENDULUM_4LINK
-DEFINE_BACKEND(4);
-#endif
-#ifdef HAS_PENDULUM_5LINK
-DEFINE_BACKEND(5);
-#endif
-#ifdef HAS_PENDULUM_6LINK
-DEFINE_BACKEND(6);
-#endif
-#ifdef HAS_PENDULUM_7LINK
-DEFINE_BACKEND(7);
-#endif
+RunResult simulate(chain::Controller& controller, SimulatedPlant& plant, const RuntimeConfig& config,
+                   const RuntimeOptions& options, std::vector<double> state) {
+    const double interval = config.controller.interval_s;
+    const int swingup_steps = std::max(1, static_cast<int>(std::lround(config.max_swingup_time_s / interval)));
+    const int hold_steps = std::max(1, static_cast<int>(std::lround(config.balance_hold_time_s / interval)));
+    const int total_steps = options.steps_override > 0 ? options.steps_override : swingup_steps + hold_steps;
+    const auto began = std::chrono::steady_clock::now();
+    const auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(); };
 
-#undef DEFINE_BACKEND
+    RunResult result;
+    StepRecord start;
+    start.state = state;
+    result.records.push_back(start);
+    double force = 0.0;  // what the cart receives during this interval
+    int converged_at = -1, held = 0, balanced = 0;
 
-std::unique_ptr<Backend> make_backend(int links) {
-    switch (links) {
-#ifdef HAS_PENDULUM_1LINK
-    case 1: return std::make_unique<Backend1>();
-#endif
-#ifdef HAS_PENDULUM_2LINK
-    case 2: return std::make_unique<Backend2>();
-#endif
-#ifdef HAS_PENDULUM_3LINK
-    case 3: return std::make_unique<Backend3>();
-#endif
-#ifdef HAS_PENDULUM_4LINK
-    case 4: return std::make_unique<Backend4>();
-#endif
-#ifdef HAS_PENDULUM_5LINK
-    case 5: return std::make_unique<Backend5>();
-#endif
-#ifdef HAS_PENDULUM_6LINK
-    case 6: return std::make_unique<Backend6>();
-#endif
-#ifdef HAS_PENDULUM_7LINK
-    case 7: return std::make_unique<Backend7>();
-#endif
-    default: throw std::runtime_error("Unsupported or uncompiled link count: " + std::to_string(links) + ". Did you generate the solver code?");
-    }
-}
-
-void validate_backend_layout(const RuntimeConfig& config, const Backend& backend) {
-    if (backend.nx() != config.state_size) {
-        throw std::runtime_error(
-            "Generated solver state size mismatch: backend nx=" + std::to_string(backend.nx()) +
-            ", runtime config state_size=" + std::to_string(config.state_size));
-    }
-    if (backend.nu() != config.input_size) {
-        throw std::runtime_error(
-            "Generated solver input size mismatch: backend nu=" + std::to_string(backend.nu()) +
-            ", runtime config input_size=" + std::to_string(config.input_size));
-    }
-    if (backend.horizon() != config.n_horizon) {
-        throw std::runtime_error(
-            "Generated solver horizon mismatch: backend N=" + std::to_string(backend.horizon()) +
-            ", runtime config n_horizon=" + std::to_string(config.n_horizon));
-    }
-}
-
-void get_stage_x(Backend& backend, int stage, std::vector<double>& out) {
-    ocp_nlp_out_get(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "x", out.data());
-}
-
-void get_stage_u(Backend& backend, int stage, std::vector<double>& out) {
-    ocp_nlp_out_get(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "u", out.data());
-}
-
-void set_state_bounds(Backend& backend, const std::vector<double>& x) {
-    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), 0, "lbx",
-                                  const_cast<double*>(x.data()));
-    ocp_nlp_constraints_model_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_in(), 0, "ubx",
-                                  const_cast<double*>(x.data()));
-}
-
-void set_stage_x(Backend& backend, int stage, const std::vector<double>& x) {
-    ocp_nlp_out_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "x", const_cast<double*>(x.data()));
-}
-
-void set_stage_u(Backend& backend, int stage, const std::vector<double>& u) {
-    ocp_nlp_out_set(backend.nlp_config(), backend.nlp_dims(), backend.nlp_out(), stage, "u", const_cast<double*>(u.data()));
-}
-
-void reset_full_guess(Backend& backend, const std::vector<double>& x, const std::vector<double>& u_guess) {
-    for (int stage = 0; stage < backend.horizon(); ++stage) {
-        set_stage_x(backend, stage, x);
-        set_stage_u(backend, stage, u_guess);
-    }
-    set_stage_x(backend, backend.horizon(), x);
-}
-
-void shift_warm_start(Backend& backend) {
-    std::vector<double> temp_x(static_cast<std::size_t>(backend.nx()), 0.0);
-    std::vector<double> temp_u(static_cast<std::size_t>(backend.nu()), 0.0);
-
-    for (int stage = 0; stage < backend.horizon() - 1; ++stage) {
-        get_stage_x(backend, stage + 1, temp_x);
-        set_stage_x(backend, stage, temp_x);
-        get_stage_u(backend, stage + 1, temp_u);
-        set_stage_u(backend, stage, temp_u);
-    }
-    get_stage_u(backend, backend.horizon() - 1, temp_u);
-    set_stage_u(backend, backend.horizon() - 1, temp_u);
-    get_stage_x(backend, backend.horizon(), temp_x);
-    set_stage_x(backend, backend.horizon(), temp_x);
-}
-
-std::vector<double> simulate_step(Backend& backend, const std::vector<double>& x_current, const std::vector<double>& u_current) {
-    if (x_current.size() != static_cast<std::size_t>(backend.nx())) {
-        throw std::runtime_error(
-            "Simulation state size mismatch: expected " + std::to_string(backend.nx()) +
-            ", got " + std::to_string(x_current.size()));
-    }
-    if (u_current.size() != static_cast<std::size_t>(backend.nu())) {
-        throw std::runtime_error(
-            "Simulation input size mismatch: expected " + std::to_string(backend.nu()) +
-            ", got " + std::to_string(u_current.size()));
-    }
-    sim_in_set(backend.sim_config_ptr(), backend.sim_dims(), backend.sim_in_ptr(), "x", const_cast<double*>(x_current.data()));
-    sim_in_set(backend.sim_config_ptr(), backend.sim_dims(), backend.sim_in_ptr(), "u", const_cast<double*>(u_current.data()));
-
-    const int status = backend.sim_solve();
-    if (status != ACADOS_SUCCESS) {
-        throw std::runtime_error("acados simulation solver failed with status " + std::to_string(status));
-    }
-
-    std::vector<double> next_state(static_cast<std::size_t>(backend.nx()), 0.0);
-    sim_out_get(backend.sim_config_ptr(), backend.sim_dims(), backend.sim_out_ptr(), "x", next_state.data());
-    return next_state;
-}
-
-// Hold one input for a whole control interval, stepping at the physics rate.
-std::vector<double> simulate_interval(Backend& backend, const RuntimeConfig& config, std::vector<double> state,
-                                      const std::vector<double>& input) {
-    const int substeps = std::max(1, static_cast<int>(std::llround(config.t_step / config.physics_dt)));
-    for (int sub = 0; sub < substeps; ++sub) {
-        state = simulate_step(backend, state, input);
-    }
-    return state;
-}
-
-using Trajectory = std::vector<std::vector<double>>;
-
-bool all_finite(const Trajectory& trajectory) {
-    return std::all_of(trajectory.begin(), trajectory.end(), [](const std::vector<double>& row) {
-        return std::all_of(row.begin(), row.end(), [](double value) { return std::isfinite(value); });
-    });
-}
-
-Trajectory get_states(Backend& backend) {
-    Trajectory states(static_cast<std::size_t>(backend.horizon()) + 1,
-                      std::vector<double>(static_cast<std::size_t>(backend.nx()), 0.0));
-    for (int stage = 0; stage <= backend.horizon(); ++stage) {
-        get_stage_x(backend, stage, states[static_cast<std::size_t>(stage)]);
-    }
-    return states;
-}
-
-Trajectory get_inputs(Backend& backend) {
-    Trajectory inputs(static_cast<std::size_t>(backend.horizon()),
-                      std::vector<double>(static_cast<std::size_t>(backend.nu()), 0.0));
-    for (int stage = 0; stage < backend.horizon(); ++stage) {
-        get_stage_u(backend, stage, inputs[static_cast<std::size_t>(stage)]);
-    }
-    return inputs;
-}
-
-void set_guess(Backend& backend, const Trajectory& states, const Trajectory& inputs) {
-    for (int stage = 0; stage <= backend.horizon(); ++stage) {
-        set_stage_x(backend, stage, states[static_cast<std::size_t>(stage)]);
-        if (stage < backend.horizon()) {
-            set_stage_u(backend, stage, inputs[static_cast<std::size_t>(stage)]);
+    for (int step = 0; step < total_steps; ++step) {
+        const chain::Command command = controller.compute(state.data(), force);
+        result.solve_times.push_back(command.seconds);
+        result.late += command.late;
+        result.recovered += command.recovered;
+        if (!options.quiet && !options.json_timing) {
+            print_step_status(step + 1, step * interval, elapsed(), command.seconds, force, state, config.n_links);
         }
-    }
-}
+        if (command.failed) {
+            result.outcome = "solver_failed";
+            break;
+        }
 
-// Mirrors _recover_from_failed_solve in simulation.py: re-solve from a simulated
-// guess, or fall back to the previous plan's next input.
-std::vector<double> recover_from_failed_solve(Backend& backend, const RuntimeConfig& config,
-                                              const std::vector<double>& x_current, const Trajectory& planned_inputs) {
-    const Trajectory zero_inputs(planned_inputs.size(), std::vector<double>(static_cast<std::size_t>(backend.nu()), 0.0));
-    Trajectory fallback_states;
-    Trajectory fallback_inputs;
-    for (const Trajectory& inputs : {planned_inputs, zero_inputs}) {
-        backend.reset(1);
-        Trajectory states{x_current};
-        for (const auto& input : inputs) {
-            states.push_back(simulate_interval(backend, config, states.back(), input));
-        }
-        if (!all_finite(states)) {
-            continue;
-        }
-        if (fallback_states.empty()) {
-            fallback_states = states;
-            fallback_inputs = inputs;
-        }
-        set_guess(backend, states, inputs);
-        set_state_bounds(backend, x_current);
-        const int status = backend.solve();
-        if ((status == 0 || status == 2) && all_finite(get_states(backend)) && all_finite(get_inputs(backend))) {
-            return get_inputs(backend).front();
-        }
-    }
-    backend.reset(1);
-    if (fallback_states.empty()) {
-        throw std::runtime_error("acados solver failed and the previous plan diverges from the current state.");
-    }
-    set_guess(backend, fallback_states, fallback_inputs);
-    return fallback_inputs.front();
-}
+        plant.advance(state, force);
+        result.records.push_back(StepRecord{step + 1, (step + 1) * interval, elapsed(), command.seconds, force, state,
+                                            command.recovered, command.late});
+        force = command.force;
 
-std::pair<std::vector<double>, double> timed_make_step(
-    Backend& backend,
-    const RuntimeConfig& config,
-    const std::vector<double>& x_current,
-    bool& initialized_guess) {
-    if (x_current.size() != static_cast<std::size_t>(backend.nx())) {
-        throw std::runtime_error(
-            "Current state size mismatch: expected " + std::to_string(backend.nx()) +
-            ", got " + std::to_string(x_current.size()));
-    }
-    if (!initialized_guess) {
-        if (config.guess_u.empty()) {
-            reset_full_guess(backend, x_current, std::vector<double>(static_cast<std::size_t>(backend.nu()), 0.0));
-        } else {
-            Trajectory inputs;
-            for (double value : config.guess_u) {
-                inputs.push_back({value});
+        if (!std::isfinite(state[0]) || std::abs(state[0]) > config.cart_position_limit) {
+            result.outcome = "left_track";
+            break;
+        }
+        const bool in_balance = within_balance_band(state, config);
+        if (converged_at < 0) {
+            if (in_balance) {
+                converged_at = step + 1;
+                result.balance_time_s = converged_at * interval;
+                result.outcome = "reached_balance";
+            } else if (options.steps_override <= 0 && step + 1 >= swingup_steps) {
+                break;
             }
-            set_guess(backend, config.guess_x, inputs);
-        }
-        initialized_guess = true;
-    }
-    if (config.reset_state_guess_each_step) {
-        for (int stage = 0; stage <= backend.horizon(); ++stage) {
-            set_stage_x(backend, stage, x_current);
+        } else {
+            ++held;
+            balanced += in_balance;
+            if (options.steps_override <= 0 && held >= hold_steps) break;
         }
     }
+    if (held > 0) {
+        result.balance_fraction = static_cast<double>(balanced) / held;
+        if (result.outcome == "reached_balance" && held >= hold_steps && within_balance_band(state, config)) {
+            result.outcome = "balanced";
+        }
+    }
+    return result;
+}
 
-    // The guess loaded before a solve is the previous plan shifted by one step.
-    const Trajectory planned_inputs = get_inputs(backend);
-    set_state_bounds(backend, x_current);
-    const auto tic = std::chrono::steady_clock::now();
-    const int status = backend.solve();
-    std::vector<double> u_current(static_cast<std::size_t>(backend.nu()), 0.0);
-    get_stage_u(backend, 0, u_current);
-    if ((status != 0 && status != 2) || !all_finite({u_current})) {
-        if (!config.reset_full_guess_on_failure) {
-            throw std::runtime_error("acados solver failed with status " + std::to_string(status) + ".");
-        }
-        u_current = recover_from_failed_solve(backend, config, x_current, planned_inputs);
-    }
-    const double solve_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - tic).count();
-
-    shift_warm_start(backend);
-    return {u_current, solve_time};
+nlohmann::json to_json(const TimingStats& stats) {
+    return {
+        {"samples", stats.samples},
+        {"avg_ms", 1000.0 * stats.avg_s},
+        {"median_ms", 1000.0 * stats.median_s},
+        {"p95_ms", 1000.0 * stats.p95_s},
+        {"p99_ms", 1000.0 * stats.p99_s},
+        {"max_ms", 1000.0 * stats.max_s},
+        {"deadline_ms", 1000.0 * stats.deadline_s},
+        {"missed_deadlines", stats.missed_deadlines},
+        {"real_time_safe", stats.real_time_safe},
+    };
 }
 
 } // namespace
@@ -800,170 +409,82 @@ int main(int argc, char** argv) {
     try {
         const RuntimeOptions options = parse_args(argc, argv);
         const std::filesystem::path project_root = std::filesystem::path(PENDULUM_PROJECT_ROOT).lexically_normal();
-        const std::filesystem::path config_path =
-            project_root / "c_generated_code" / ("pendulum_" + std::to_string(options.links) + "link_ocp") / "runtime_config.json";
+        const std::filesystem::path config_path = !options.config_path.empty()
+            ? options.config_path
+            : project_root / "c_generated_code" / ("pendulum_" + std::to_string(options.links) + "link_ocp") / "runtime_config.json";
         const RuntimeConfig config = load_runtime_config(config_path);
-        validate_runtime_config(config, options.links);
+        const auto n_links = static_cast<std::size_t>(config.n_links);
+        if (config.n_links != options.links) {
+            throw std::runtime_error("The runtime config is for " + std::to_string(config.n_links) + " links, not " +
+                                     std::to_string(options.links));
+        }
+        const std::vector<double> mass_scale =
+            options.mass_scale.empty() ? std::vector<double>(n_links, 1.0) : options.mass_scale;
+        std::vector<double> state = config.initial_state;
+        if (mass_scale.size() != n_links || (!options.start_angles.empty() && options.start_angles.size() != n_links)) {
+            throw std::runtime_error("--mass-scale and --start-angles need one value per link");
+        }
+        std::copy(options.start_angles.begin(), options.start_angles.end(), state.begin() + 1);
         const std::filesystem::path output_directory =
             options.output_dir.empty() ? (project_root / "data" / config.output_folder_name) : options.output_dir;
-        std::filesystem::create_directories(output_directory);
 
-        auto backend = make_backend(config.n_links);
-        const auto backend_create_start = std::chrono::steady_clock::now();
-        const int create_status = backend->create();
-        const double backend_create_s =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - backend_create_start).count();
-        if (create_status != 0) {
-            throw std::runtime_error("Failed to create native acados runtime with status " + std::to_string(create_status));
-        }
-        validate_backend_layout(config, *backend);
-
-        // Override the sim solver integration period to physics_dt for substep loop.
-        double physics_dt_val = config.physics_dt;
-        sim_in_set(backend->sim_config_ptr(), backend->sim_dims(),
-                   backend->sim_in_ptr(), "T", &physics_dt_val);
-
-        std::vector<double> x_current = config.initial_state;
-        // Command the cart holds until the next one takes effect.
-        std::vector<double> applied_u(static_cast<std::size_t>(backend->nu()), 0.0);
-        bool initialized_guess = false;
-
-        const int max_swingup_steps =
-            std::max(1, static_cast<int>(std::llround(config.max_swingup_time_s / config.t_step)));
-        const int hold_steps_total =
-            std::max(1, static_cast<int>(std::llround(config.balance_hold_time_s / config.t_step)));
-        const int total_steps = options.steps_override > 0
-            ? options.steps_override
-            : (max_swingup_steps + hold_steps_total);
-        int convergence_step = -1;
-        int hold_steps_elapsed = 0;
-        int hold_balanced_steps = 0;
+        const auto create_start = std::chrono::steady_clock::now();
+        const auto controller = make_controller(config);
+        const double create_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - create_start).count();
+        SimulatedPlant plant(config, mass_scale);
 
         if (!options.quiet && !options.json_timing) {
             std::cout << "Running " << config.system_label << " with native C++ runtime...\n";
-            std::cout << "Saving outputs under: " << output_directory << "\n";
         }
+        const auto run_start = std::chrono::steady_clock::now();
+        const RunResult result = simulate(*controller, plant, config, options, state);
+        const double total_wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - run_start).count();
 
-        std::vector<StepRecord> records;
-        records.push_back(
-            StepRecord{0, 0.0, 0.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::quiet_NaN(), x_current});
-
-        std::vector<double> solve_times;
-        const auto wall_clock_start = std::chrono::steady_clock::now();
-
-        for (int step = 0; step < total_steps; ++step) {
-            double prediction_time = 0.0;
-            std::vector<double> x_solve = x_current;
-            if (config.compensate_solve_time) {
-                const auto tic = std::chrono::steady_clock::now();
-                x_solve = simulate_interval(*backend, config, x_current, applied_u);
-                prediction_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - tic).count();
-            }
-            const auto [u_next, pure_solve_time] = timed_make_step(*backend, config, x_solve, initialized_guess);
-            const double solve_time = pure_solve_time + prediction_time;
-            solve_times.push_back(solve_time);
-            const std::vector<double> u_current = config.compensate_solve_time ? applied_u : u_next;
-
-            const double force = u_current.front();
-            const double sim_time = static_cast<double>(step) * config.t_step;
-            const double wall_elapsed_before_sim =
-                std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
-            if (!options.quiet && !options.json_timing) {
-                print_step_status(step + 1, sim_time, wall_elapsed_before_sim, solve_time, force, x_current, config.n_links);
-            }
-
-            x_current = simulate_interval(*backend, config, x_current, u_current);
-            applied_u = u_next;
-            const double wall_elapsed_after_sim =
-                std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
-            records.push_back(StepRecord{step + 1, static_cast<double>(step + 1) * config.t_step, wall_elapsed_after_sim, solve_time, force,
-                                         x_current});
-
-            const bool in_balance = state_within_balance_thresholds(x_current, config.n_links,
-                    config.convergence_angle_threshold_rad,
-                    config.convergence_rate_threshold_rad_s,
-                    config.convergence_cart_position_threshold_m);
-
-            if (options.steps_override <= 0) {
-                if (convergence_step < 0) {
-                    // Phase 1: swing-up — looking for first balanced step
-                    if (in_balance) {
-                        convergence_step = step + 1;
-                    } else if (step + 1 >= max_swingup_steps) {
-                        break;  // never converged within swing-up budget
-                    }
-                } else {
-                    // Phase 2: hold — measure balance quality
-                    hold_steps_elapsed += 1;
-                    if (in_balance) {
-                        hold_balanced_steps += 1;
-                    }
-                    if (hold_steps_elapsed >= hold_steps_total) {
-                        break;  // hold phase complete
-                    }
-                }
-            }
-        }
-
-        const double total_wall_s =
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - wall_clock_start).count();
-        const TimingStats all_stats = compute_timing_stats(solve_times, config.t_step);
-        std::vector<double> steady_times;
-        if (options.warmup < static_cast<int>(solve_times.size())) {
-            steady_times.assign(solve_times.begin() + options.warmup, solve_times.end());
-        }
-        const TimingStats steady_stats = compute_timing_stats(steady_times, config.t_step);
-
+        const double interval = config.controller.interval_s;
         if (options.json_timing) {
-            nlohmann::json summary = {
+            std::vector<double> steady_times;
+            if (options.warmup < static_cast<int>(result.solve_times.size())) {
+                steady_times.assign(result.solve_times.begin() + options.warmup, result.solve_times.end());
+            }
+            const std::vector<double> found(controller->mass_scale(), controller->mass_scale() + n_links);
+            const nlohmann::json summary = {
                 {"links", config.n_links},
-                {"control_interval_ms", 1000.0 * config.t_step},
-                {"steps", solve_times.size()},
+                {"outcome", result.outcome},
+                {"balance_time_s", result.balance_time_s},
+                {"balance_fraction", result.balance_fraction},
+                {"estimated_mass_scale", found},
+                {"late_solves", result.late},
+                {"recovered_solves", result.recovered},
+                {"control_interval_ms", 1000.0 * interval},
+                {"steps", result.solve_times.size()},
                 {"warmup", options.warmup},
-                {"backend_create_ms", 1000.0 * backend_create_s},
+                {"controller_create_ms", 1000.0 * create_s},
                 {"total_wall_ms", 1000.0 * total_wall_s},
-                {"cold_solve_ms", solve_times.empty() ? std::numeric_limits<double>::quiet_NaN() : 1000.0 * solve_times.front()},
-                {"all", {
-                    {"samples", all_stats.samples},
-                    {"avg_ms", 1000.0 * all_stats.avg_s},
-                    {"median_ms", 1000.0 * all_stats.median_s},
-                    {"p95_ms", 1000.0 * all_stats.p95_s},
-                    {"p99_ms", 1000.0 * all_stats.p99_s},
-                    {"max_ms", 1000.0 * all_stats.max_s},
-                    {"deadline_ms", 1000.0 * all_stats.deadline_s},
-                    {"missed_deadlines", all_stats.missed_deadlines},
-                    {"real_time_safe", all_stats.real_time_safe},
-                }},
-                {"steady", {
-                    {"samples", steady_stats.samples},
-                    {"avg_ms", 1000.0 * steady_stats.avg_s},
-                    {"median_ms", 1000.0 * steady_stats.median_s},
-                    {"p95_ms", 1000.0 * steady_stats.p95_s},
-                    {"p99_ms", 1000.0 * steady_stats.p99_s},
-                    {"max_ms", 1000.0 * steady_stats.max_s},
-                    {"deadline_ms", 1000.0 * steady_stats.deadline_s},
-                    {"missed_deadlines", steady_stats.missed_deadlines},
-                    {"real_time_safe", steady_stats.real_time_safe},
-                }},
+                {"cold_solve_ms", 1000.0 * result.solve_times.front()},
+                {"all", to_json(compute_timing_stats(result.solve_times, interval))},
+                {"steady", to_json(compute_timing_stats(steady_times, interval))},
             };
             std::cout << summary.dump(2) << "\n";
         } else {
-            summarize_final_behavior(records, config.n_links, config.t_step);
-            std::cout << "\nConstruction:\n";
-            std::cout << std::fixed << std::setprecision(3);
-            std::cout << "  backend create   = " << std::setw(8) << 1000.0 * backend_create_s << " ms\n";
-            std::cout << "  total wall       = " << std::setw(8) << 1000.0 * total_wall_s << " ms\n\n";
-            print_timing_summary(solve_times, config.t_step, options.warmup, "All solves");
+            summarize_final_behavior(result.records, config.n_links, interval);
+            std::cout << "\nOutcome: " << result.outcome;
+            if (std::isfinite(result.balance_time_s)) {
+                std::cout << ", upright after " << std::setprecision(2) << result.balance_time_s << " s, in the balance band for "
+                          << std::setprecision(1) << 100.0 * result.balance_fraction << "% of the hold";
+            }
+            std::cout << "\n  late solves      = " << result.late << "\n  recovered solves = " << result.recovered << "\n";
+            print_timing_summary(result.solve_times, interval, options.warmup, "All control steps");
         }
 
         if (!options.no_csv) {
+            std::filesystem::create_directories(output_directory);
             const std::filesystem::path csv_path = output_directory / "time_series.csv";
-            write_csv(csv_path, records, config.n_links, config.t_step);
+            write_csv(csv_path, result.records, config.n_links, interval);
             if (!options.json_timing) {
                 std::cout << "Saved CSV data to " << csv_path << "\n";
             }
         }
-        return 0;
+        return result.outcome == "solver_failed" ? 1 : 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << "\n";
         return 1;
