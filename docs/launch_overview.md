@@ -71,7 +71,6 @@ It does **not** by itself make the project hardware-validated. It just gives the
 
 - `1..7` links are reliable in simulation in real time, from random starts and with moderately wrong masses
 - `8` links balance in most trials, but not all
-- the native runtime needs the full state, because the estimator for noisy position readings is still Python only
 - control from noisy position readings works for 1 to 5 links, but 5 links need sensors of about 16 bits or better
 - there is no hardware validation yet
 

@@ -46,6 +46,7 @@ The repo has two execution layers. They share the generated acados artifacts whe
 | `defaults_updater.py` | writes selected timing and weight settings into `configs/profiles.json` |
 | `scripts/update_readme.py` | refreshes the robustness, published-run and sweep tables in maintained docs |
 | `cpp_solver/controller.hpp`, `native_controller.py` | the complete controller in C++, its settings file and its Python binding |
+| `cpp_solver/state_estimator.hpp` | the state estimator in C++, the counterpart of `state_estimator.py` |
 | `cpp_runtime/` | native closed-loop program around the C++ controller |
 | `rig/` | swing-up on a physical or simulated rig: communication, controller, measurements, benchmark |
 | `hardware/` | custom parts and microcontroller program of the [first rig](docs/hardware/README.md) |

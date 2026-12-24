@@ -68,7 +68,7 @@ make robust-noise-5                             # 50 starts per noise level
 make robust-real-5                              # 50 starts per flaw
 ```
 
-`python main.py --links 3 --robustness --robustness-controller native` tests the complete C++ controller instead of the Python one, from the same starts. Its results go to `data/robustness/native/`.
+`python main.py --links 3 --robustness --robustness-controller native` tests the complete C++ controller instead of the Python one, from the same starts. It can be combined with `--robustness-sensor-noise` and `--robustness-realism`. Its results go to `data/robustness/native/`, see [hardware_deployment.md](hardware_deployment.md#native-runtime).
 
 Results are saved in `data/robustness/<N>_link.json`, and in `sensor_noise/` and `realism/` beside it, with every trial listed. `make update` refreshes the README tables from them.
 
