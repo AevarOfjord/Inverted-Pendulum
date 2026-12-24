@@ -8,8 +8,10 @@ import numpy as np
 import pytest
 
 import simulation
-from balance_feedback import MAX_ANGLE_RAD, BalanceFeedback
+from chain_friction import ChainUnknowns, build_chain_dynamics, model_friction_curve
+from chain_solver import build_chain_solver
 from mass_estimator import MAX_SCALE, MIN_SCALE, LinkMassEstimator
+from realistic_plant import FLAW_CASES, Flaws, RealisticPlant
 from robustness import TrialResult, sample_scenario, summarize, wilson_interval
 from state_estimator import StateEstimator
 from swingup_plan import is_hanging_start, load_initial_guess, plan_path, resample_plan
@@ -239,6 +241,8 @@ def test_summarize_separates_sensor_noise_levels():
         TrialResult(seed=0, success=True, outcome="balanced", **base),
     ]
     assert [(row["sensor_noise"], row["successes"]) for row in summarize(results)] == [(None, 1), (1.0e-5, 1), (1.0e-3, 0)]
+    flawed = [TrialResult(seed=0, success=True, outcome="balanced", sensor_noise=1.0e-5, flaws=name, **base) for name in ("push", None)]
+    assert [row["flaws"] for row in summarize(flawed)] == [None, "push"]
 
 
 # --- Closed loop with the real solver ---------------------------------------
@@ -264,6 +268,8 @@ def test_random_start_with_wrong_masses_is_balanced(backend, tmp_path, monkeypat
     assert result.success, result.outcome
     with pytest.raises(ValueError):
         robustness.run_trial(mpc, params, seed=0, mass_error=0.05, enforce_deadline=False)
+    result = robustness.run_trial(mpc, params, 0, 0.05, False, sensor_noise=1.0e-4, flaws="all")
+    assert result.success, result.outcome
 
 
 # --- Link mass estimation ---------------------------------------------------
@@ -353,27 +359,90 @@ def test_estimator_keeps_its_estimate_within_limits_and_survives_bad_measurement
 
 
 @pytest.mark.parametrize("n_links", [1, 3, 5])
-def test_state_and_masses_are_found_from_noisy_positions(n_links):
+def test_state_and_unknowns_are_found_from_noisy_encoders(n_links):
     params = get_default_parameters(n_links)
-    noise = 1.0e-4
-    estimator = StateEstimator(params, noise)
+    noise, rng = 3.0e-5, np.random.default_rng(0)
     state, plant_params = sample_scenario(params, 1, 0.05)
-    plant = Rk4Model(plant_params)
-    rng = np.random.default_rng(0)
-    n_positions = 1 + n_links
-    estimator.reset(state[:n_positions] + noise * rng.standard_normal(n_positions))
-    for force in load_initial_guess(params)[1][:30]:
+    masses = np.asarray(plant_params.link_masses) / np.asarray(params.link_masses)
+    truth = ChainUnknowns(masses, 1.2, np.linspace(0.8, 1.2, n_links), 1.5, np.full(n_links, 3.0e-4), 0.02, 0.08)
+    offsets = 2.0e-3 * (-1.0) ** np.arange(n_links)
+    plant = RealisticPlant(params, truth, offsets, motor_lag_ticks=2.0)
+    estimator = StateEstimator(params, noise)
+    estimator.reset(plant.readings(state, noise, rng)[0])
+    for force in load_initial_guess(params)[1][:40]:
         # The force changes within an interval when a correction arrives.
         forces = np.r_[np.full(2, force), np.full(estimator.ticks - 2, 0.9 * force)]
-        states = plant.tick_states(state, forces, params.t_step)
+        states = plant.tick_states(state, forces)
         state = states[-1]
-        positions = states[:, :n_positions]
-        estimator.update(positions + noise * rng.standard_normal(positions.shape), forces)
-    truth = np.asarray(plant_params.link_masses) / np.asarray(params.link_masses)
-    np.testing.assert_allclose(estimator.scale, truth, atol=2.0e-3)
-    # Better than one reading, and far better than differencing two (0.1 rad/s).
-    assert np.max(np.abs(estimator.state - state)[:n_positions]) < noise
-    assert np.max(np.abs(estimator.state - state)[n_positions:]) < 0.01
+        estimator.update(plant.readings(states, noise, rng), forces)
+    found = ChainUnknowns.from_vector(estimator.unknowns[:-1])
+    np.testing.assert_allclose(found.mass_scale, masses, atol=0.01)
+    np.testing.assert_allclose(found.cart_dry_friction_n, 1.5, atol=0.15)
+    np.testing.assert_allclose(estimator.unknowns[-1], 2.0, atol=0.1)
+    np.testing.assert_allclose(estimator.offsets, offsets, atol=6.0e-4)
+    n_positions = 1 + n_links
+    # Far better than the offset, and than differencing two readings (0.04 rad/s).
+    assert np.max(np.abs(estimator.state - state)[:n_positions]) < 1.0e-3
+    assert np.max(np.abs(estimator.state - state)[n_positions:]) < 0.02
+    if n_links > 1:
+        np.testing.assert_allclose(found.joint_damping_scale, truth.joint_damping_scale, atol=0.1)
+
+
+def test_a_push_is_noticed_and_does_not_spoil_what_was_learned():
+    params = get_default_parameters(2)
+    plant = RealisticPlant(params, ChainUnknowns.nominal(2))
+    estimator, rng = StateEstimator(params, 1.0e-5), np.random.default_rng(0)
+    state = hanging(2, 0.2)
+    estimator.reset(plant.readings(state, 1.0e-5, rng)[0])
+    noticed = []
+    for step in range(40):
+        force = 20.0 * np.sin(0.5 * step)
+        states = plant.tick_states(state, force, np.array([0.0, 0.0, 1.0]) if step == 30 else 0.0)
+        state = states[-1]
+        estimator.update(plant.readings(states, 1.0e-5, rng), force)
+        noticed.append(estimator.pushed)
+    assert noticed[30] and not any(noticed[10:30]) and not any(noticed[31:])
+    np.testing.assert_allclose(estimator.scale, 1.0, atol=0.01)
+    np.testing.assert_allclose(estimator.state, state, atol=5.0e-3)
+
+
+@pytest.mark.parametrize("n_links", [1, 3, 5])
+def test_solver_dynamics_follow_the_estimated_joint_friction(n_links):
+    params = get_default_parameters(n_links)
+    rng = np.random.default_rng(1)
+    unknowns = ChainUnknowns(
+        1.0 + 0.1 * rng.normal(size=n_links), 1.0, 1.0 + 0.3 * rng.normal(size=n_links), 0.0,
+        1.0e-3 * rng.random(n_links), joint_friction_speed_rad_s=0.3,
+    )
+    solver = build_chain_solver(params)
+    solver.set_mass_scale(unknowns.mass_scale)
+    solver.set_joint_friction(unknowns.joint_damping_scale, unknowns.joint_dry_friction_nm, unknowns.joint_friction_speed_rad_s)
+    dynamics, jacobian = build_chain_dynamics(params, model_friction_curve)
+    state, no_push, dt = 0.5 * rng.normal(size=params.state_size), np.zeros(1 + n_links), 1.0e-6
+    end, slope = solver.one_step_sensitivity(state, 3.0, dt, 1)
+    derivative = np.asarray(dynamics(state, 3.0, unknowns.vector(), no_push)).reshape(-1)
+    expected = np.asarray(jacobian(state, 3.0, unknowns.vector(), no_push)[1])[:, : params.state_size]
+    np.testing.assert_allclose((end - state) / dt, derivative, rtol=1.0e-3, atol=1.0e-3)
+    np.testing.assert_allclose((slope[:, :-1] - np.eye(params.state_size)) / dt, expected, atol=1.0e-3 * np.abs(expected).max())
+
+
+def test_motor_commands_arrive_late_and_gradually():
+    plant = RealisticPlant(get_default_parameters(1), ChainUnknowns.nominal(1), motor_delay_ticks=2, motor_lag_ticks=1.0)
+    first = plant._motor_forces(np.r_[np.zeros(19), 10.0])
+    second = plant._motor_forces(np.full(20, 10.0))
+    assert not np.any(first) and second[0] == 0.0
+    np.testing.assert_allclose(second[1:4], 10.0 * (1.0 - np.exp(-np.arange(1.0, 4.0))))
+
+
+def test_drawn_flaws_repeat_and_stay_within_their_limits():
+    params = get_default_parameters(3)
+    plants = [RealisticPlant.draw(params, np.ones(3), FLAW_CASES["all"], np.random.default_rng(5)) for _ in range(2)]
+    np.testing.assert_array_equal(plants[0]._unknowns, plants[1]._unknowns)
+    unknowns = ChainUnknowns.from_vector(plants[0]._unknowns)
+    assert 0.0 <= unknowns.cart_dry_friction_n <= 3.0 and np.all(np.abs(unknowns.joint_damping_scale - 1.0) <= 0.3)
+    flawless = RealisticPlant.draw(params, np.ones(3), Flaws(), np.random.default_rng(5))
+    expected = Rk4Model(params).advance(hanging(3, 0.3), 12.0, params.t_step)
+    np.testing.assert_allclose(flawless.tick_states(hanging(3, 0.3), 12.0)[-1], expected, rtol=1.0e-9, atol=1.0e-12)
 
 
 def test_state_estimator_reports_unusable_readings():
@@ -390,43 +459,33 @@ def test_control_from_readings_needs_the_settings_it_builds_on(missing):
         simulation.attach_controller_models(FakeSolver([]), params, reading_std=1.0e-4)
 
 
-def test_tick_states_end_where_advance_does():
-    model = Rk4Model(get_default_parameters(2))
-    states = model.tick_states(hanging(2, 0.3), 12.0, 0.02)
-    assert states.shape == (20, 6)
-    np.testing.assert_allclose(states[-1], model.advance(hanging(2, 0.3), 12.0, 0.02), rtol=1.0e-12)
+def test_control_from_readings_needs_the_chain_solver():
+    params = get_default_parameters(1).with_overrides(solver_backend="acados")
+    with pytest.raises(ValueError):
+        simulation.attach_controller_models(FakeSolver([]), params, reading_std=1.0e-4)
 
 
-@pytest.mark.parametrize("n_links", [1, 5])
-def test_balance_feedback_stabilizes_the_upright_chain(n_links):
-    params = get_default_parameters(n_links)
-    feedback = BalanceFeedback(params)
-    masses = np.linspace(0.96, 1.04, n_links)
-    model = Rk4Model(params)
-    model.mass_scale = masses
-    upright = np.zeros(params.state_size)
-    state = pack_state(0.0, 1.0e-3 * np.ones(n_links), 0.0, np.zeros(n_links)).reshape(-1)
-    for _ in range(300):
-        state = model.advance(state, feedback.correct(0.0, upright, state, masses), params.t_step)
-    assert np.max(np.abs(state[1 : 1 + n_links])) < 1.0e-4
-
-
-def test_balance_feedback_leaves_the_force_alone_away_from_upright():
+def test_a_finished_force_is_only_corrected_near_upright():
     params = get_default_parameters(2)
-    feedback = BalanceFeedback(params)
-    tilted = pack_state(0.0, 1.1 * MAX_ANGLE_RAD * np.ones(2), 0.0, np.zeros(2)).reshape(-1)
-    assert feedback.correct(7.0, np.zeros(6), tilted, np.ones(2)) == 7.0
-    assert feedback.correct(7.0, None, np.zeros(6), np.ones(2)) == 7.0
-    # A full turn is upright too, and the force limit always holds.
-    turned = pack_state(1.0, 2.0 * np.pi + 0.2 * np.ones(2), 0.0, np.zeros(2)).reshape(-1)
-    planned = pack_state(0.0, 2.0 * np.pi * np.ones(2), 0.0, np.zeros(2)).reshape(-1)
-    assert abs(feedback.correct(0.0, planned, turned, np.ones(2))) <= params.force_limit
+    solver = FakeSolver([], n_links=2)
+    solver.feedback = np.array([0.0, 0.0, 0.0, 10.0, 0.0, 0.0])
+    solver.command_state = np.zeros(6)
+    moving = np.array([0.0, 0.1, 2.0 * np.pi, 0.5, 0.0, 0.0])
+    assert simulation._correct_near_upright(solver, 7.0, moving, params) == pytest.approx(12.0)
+    moving[3] = 100.0
+    assert simulation._correct_near_upright(solver, 7.0, moving, params) == params.force_limit
+    tilted = np.array([0.0, 0.5, 0.0, 0.5, 0.0, 0.0])
+    assert simulation._correct_near_upright(solver, 7.0, tilted, params) == 7.0
+    solver.command_state = None
+    assert simulation._correct_near_upright(solver, 7.0, moving, params) == 7.0
 
 
 def test_control_from_readings_applies_the_old_force_until_the_estimate_is_ready():
     params = get_default_parameters(1)
     solver = FakeSolver([0], solution=np.array([3.0, 2.0, 1.0, 0.0]))
     solver.set_mass_scale = lambda scale: None
+    solver.set_joint_friction = lambda damping, dry, speed: None
+    solver.feedback, solver.expected_state = np.array([0.0, 40.0, 0.0, 0.0]), None
     simulation.attach_controller_models(solver, params, reading_std=1.0e-4)
     solver.state_estimator.reset(np.zeros(2))
     solver.command_state = np.array([0.0, 0.05, 0.0, 0.0])
@@ -434,9 +493,8 @@ def test_control_from_readings_applies_the_old_force_until_the_estimate_is_ready
     forces, command, solve_time, _ = simulation.control_from_readings(solver, readings, 0.0, 5.0, params)
     assert forces[0] == 5.0 and forces[-1] != 5.0
     assert command[0, 0] == pytest.approx(3.0)
-    np.testing.assert_allclose(
-        solver.initial_state, solver.recovery_model.tick_states(solver.state_estimator.state, forces, params.t_step)[-1],
-    )
+    # The solver starts from the state at which its command will take effect.
+    np.testing.assert_allclose(solver.initial_state, solver.state_estimator.lead(*solver.state_estimator.predict(forces)))
     assert solve_time > 0.0
 
 

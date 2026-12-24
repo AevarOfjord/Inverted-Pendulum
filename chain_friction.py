@@ -30,7 +30,7 @@ def model_friction_curve(relative_speed: Any) -> Any:
 
     The controller's model uses this curve, also in cpp_solver/chain_model.hpp.
     """
-    return relative_speed / np.sqrt(1.0 + relative_speed**2)
+    return relative_speed / ca.sqrt(ca.sqrt(1.0 + relative_speed**4))
 
 
 def joint_matrix(n_links: int) -> np.ndarray:
@@ -73,7 +73,8 @@ class ChainUnknowns:
 def build_chain_dynamics(
     params: SimulationParams, curve: Callable[[Any], Any],
 ) -> tuple[ca.Function, ca.Function]:
-    """Return two functions of (state, force, unknowns, horizontal push on each link's far end).
+    """Return two functions of (state, force, unknowns, horizontal push on the cart and on
+    each link's far end).
 
     ``curve`` gives the share of the full dry friction at a multiple of the threshold speed.
 
@@ -87,12 +88,12 @@ def build_chain_dynamics(
     joint_damping, joint_dry = ca.SX.sym("joint_damping", n), ca.SX.sym("joint_dry", n)
     log_cart_speed, log_joint_speed = ca.SX.sym("log_cart_speed"), ca.SX.sym("log_joint_speed")
     unknowns = ca.vertcat(masses, cart_damping, joint_damping, cart_dry, joint_dry, log_cart_speed, log_joint_speed)
-    push = ca.SX.sym("push", n)
+    push = ca.SX.sym("push", n + 1)
 
     joints = ca.DM(joint_matrix(n))
     dry_torque = joints.T @ (joint_dry * curve((joints @ rates) / ca.exp(log_joint_speed)))
     push_torque = ca.vertcat(*[
-        float(params.link_lengths[link]) * ca.cos(theta[link]) * ca.sum1(push[link:]) for link in range(n)
+        float(params.link_lengths[link]) * ca.cos(theta[link]) * ca.sum1(push[1 + link :]) for link in range(n)
     ])
     extra = ca.vertcat(
         ca.sum1(push) - (cart_damping - 1.0) * params.cart_damping * cart_speed

@@ -77,7 +77,7 @@ CMAKE_CACHE_RESET = \
 	run-all sweep-all cmaes-all full-all results-all update-all restore-all \
 	purge-all compare-all update-docs benchmark-native postprocess-native cross-plots \
 	robust-all clean distclean help cross-and-showcase \
-	$(foreach n,$(LINK_COUNTS),robust-$(n) robust-noise-$(n) plan-$(n) run-$(n) sweep-$(n) cmaes-$(n) full-$(n) results-$(n) update-$(n) restore-$(n) purge-$(n) compare-$(n) run-native-$(n))
+	$(foreach n,$(LINK_COUNTS),robust-$(n) robust-noise-$(n) robust-real-$(n) plan-$(n) run-$(n) sweep-$(n) cmaes-$(n) full-$(n) results-$(n) update-$(n) restore-$(n) purge-$(n) compare-$(n) run-native-$(n))
 
 # ── Setup ────────────────────────────────────────────────────────────────────
 
@@ -235,6 +235,7 @@ run-all: $(foreach n,$(LINK_COUNTS),run-$(n))
 # ── Robustness ───────────────────────────────────────────────────────────────
 # robust-N  Success rate over random starts and unknown mass errors
 # robust-noise-N  The same at a range of sensor noise levels
+# robust-real-N   The same with friction errors, encoder offsets, a late motor and pushes
 # plan-N    Recompute the stored swing-up plan (after changing the model or weights)
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -244,6 +245,9 @@ robust-$(1):
 
 robust-noise-$(1):
 	@$(PYTHON) main.py --links $(1) --robustness --robustness-sensor-noise --robustness-trials $(ROBUST_TRIALS) --robustness-workers $(ROBUST_WORKERS)
+
+robust-real-$(1):
+	@$(PYTHON) main.py --links $(1) --robustness --robustness-realism --robustness-trials $(ROBUST_TRIALS) --robustness-workers $(ROBUST_WORKERS)
 
 plan-$(1):
 	@$(PYTHON) main.py --links $(1) --generate-plan
@@ -543,6 +547,7 @@ help:
 	@printf "                             Success rate over random starts and mass errors\n"
 	@printf "                             ROBUST_TRIALS=50 ROBUST_WORKERS=2\n"
 	@printf "  robust-noise-N             Success rate over sensor noise levels\n"
+	@printf "  robust-real-N              Success rate with friction errors, encoder offsets, a late motor and pushes\n"
 	@printf "  plan-N                     Recompute the stored swing-up plan\n"
 	@printf "\n"
 	@printf "Restore:\n"

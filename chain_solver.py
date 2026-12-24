@@ -232,8 +232,7 @@ class ChainSolver:
         self.mass_estimator: Any = None
         self.command_state: Optional[np.ndarray] = None
         self.state_estimator: Any = None
-        self.balance_feedback: Any = None
-        self.expected_state: Optional[np.ndarray] = None  # where the running interval should end
+        self.expected_state: Any = None  # state and acting force expected at the end of the running interval
         self.deadline_terminated = False
 
     def __del__(self) -> None:
@@ -275,8 +274,6 @@ class ChainSolver:
         self.reset()
         self.command_state = None
         self.expected_state = None
-        if self.balance_feedback is not None:
-            self.balance_feedback.reset()
         if self.state_estimator is not None:
             self.set_mass_scale(np.ones(self.n_links))
             self.set_joint_friction(np.ones(self.n_links), np.zeros(self.n_links), 1.0)
@@ -359,12 +356,6 @@ class NativeRk4Model:
     def advance(self, state: np.ndarray, force: float, duration_s: float) -> np.ndarray:
         """Return the state after holding one force for the given duration."""
         return self.advance_function(duration_s)(state, force, self.mass_scale)
-
-    def tick_states(self, state: np.ndarray, force: Any, duration_s: float) -> np.ndarray:
-        """Return the state after every physics tick, under one force or one force per tick."""
-        ticks = max(1, round(duration_s / PHYSICS_DT_S))
-        forces = np.broadcast_to(np.asarray(force, dtype=float).reshape(-1), (ticks,))
-        return self._simulate(state, forces, PHYSICS_DT_S, 1, self.mass_scale)[1:]
 
     def rollout(self, state: np.ndarray, forces: np.ndarray, interval_s: float) -> np.ndarray:
         """Return the states reached under a force sequence, including the start."""

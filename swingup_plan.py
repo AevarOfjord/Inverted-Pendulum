@@ -25,6 +25,7 @@ PLANS_DIRECTORY = Path(__file__).resolve().parent / "configs" / "swingup_plans"
 # Starting guesses: sinusoidal cart forces with these frequencies and amplitudes.
 SEED_FREQUENCIES_HZ = (0.5, 1.0, 1.5, 2.0, 3.0, 0.7)
 SEED_AMPLITUDES_N = (8.0, 20.0, 40.0, 4.0)
+SEED_PHASES = 8
 MAX_SOLVES_PER_SEED = 20
 MAX_DYNAMICS_RESIDUAL = 1.0e-2
 
@@ -95,9 +96,11 @@ def compute_plan(mpc: Any, params: SimulationParams, time_budget_s: float = 60.0
     began = time.monotonic()
     best: Optional[dict[str, Any]] = None
 
-    seeds = [(f, a) for a in SEED_AMPLITUDES_N for f in SEED_FREQUENCIES_HZ]
-    for frequency, amplitude in seeds:
-        phase = rng.uniform(0.0, 2.0 * np.pi)
+    seeds = [
+        (f, a, phase) for phase in rng.uniform(0.0, 2.0 * np.pi, SEED_PHASES)
+        for a in SEED_AMPLITUDES_N for f in SEED_FREQUENCIES_HZ
+    ]
+    for frequency, amplitude, phase in seeds:
         if best is not None and time.monotonic() - began > time_budget_s:
             break
         mpc.reset()
@@ -131,11 +134,11 @@ def compute_plan(mpc: Any, params: SimulationParams, time_budget_s: float = 60.0
 
 def generate_plan(n_links: int, time_budget_s: float = 60.0) -> Path:
     """Compute and store the swing-up plan for one link count."""
+    from chain_solver import build_chain_solver
     from template_model import get_default_parameters
-    from template_mpc import template_mpc
 
     params = get_default_parameters(n_links)
-    mpc = template_mpc(params, verbose=False, force_deadline=False)
+    mpc = build_chain_solver(params, force_deadline=False)
     plan = compute_plan(mpc, params, time_budget_s)
     path = plan_path(n_links)
     path.parent.mkdir(parents=True, exist_ok=True)

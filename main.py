@@ -363,6 +363,11 @@ def parse_args() -> argparse.Namespace:
         help="Run --robustness at a range of sensor noise levels instead of a range of mass errors.",
     )
     parser.add_argument(
+        "--robustness-realism",
+        action="store_true",
+        help="Run --robustness with friction errors, encoder offsets, a late motor and pushes.",
+    )
+    parser.add_argument(
         "--generate-plan",
         action="store_true",
         help="Recompute the stored swing-up plan that warm-starts the controller.",
@@ -459,13 +464,22 @@ if __name__ == "__main__":
         prepare_runtime_assets(arguments.links)
     elif arguments.robustness:
         from robustness import (
+            FLAW_CASES,
             MASS_ERRORS,
+            REALISM_MASS_ERROR,
+            REALISM_SENSOR_NOISE,
             SENSOR_NOISE_LEVELS,
             SENSOR_NOISE_MASS_ERROR,
             run_benchmark,
         )
 
-        with_noise = arguments.robustness_sensor_noise
+        conditions: dict[str, Any] = {"mass_errors": MASS_ERRORS}
+        if arguments.robustness_realism:
+            conditions = {
+                "mass_errors": (REALISM_MASS_ERROR,), "sensor_noises": (REALISM_SENSOR_NOISE,), "flaw_cases": tuple(FLAW_CASES),
+            }
+        elif arguments.robustness_sensor_noise:
+            conditions = {"mass_errors": (SENSOR_NOISE_MASS_ERROR,), "sensor_noises": SENSOR_NOISE_LEVELS}
         run_benchmark(
             arguments.links,
             trials=arguments.robustness_trials,
@@ -473,8 +487,7 @@ if __name__ == "__main__":
             first_seed=arguments.robustness_first_seed,
             backend=arguments.robustness_controller,
             output_directory=arguments.output_dir,
-            mass_errors=(SENSOR_NOISE_MASS_ERROR,) if with_noise else MASS_ERRORS,
-            sensor_noises=SENSOR_NOISE_LEVELS if with_noise else (None,),
+            **conditions,
         )
     elif arguments.generate_plan:
         from swingup_plan import generate_plan

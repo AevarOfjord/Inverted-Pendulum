@@ -86,8 +86,9 @@ def test_solution_matches_ipopt_with_active_limits():
     params = get_default_parameters(1).with_overrides(force_limit=12.0, angular_velocity_limit=6.0)
     solver = build_chain_solver(params)
     states, inputs = load_initial_guess(params)
-    solver.states[:], solver.inputs[:] = states, np.clip(inputs, -12, 12)
-    start = states[0].copy()
+    # The stored plan moves faster than this problem allows, so only its forces serve as the guess.
+    start, inputs = states[0].copy(), np.clip(inputs, -12, 12)
+    solver.states[:], solver.inputs[:] = NativeRk4Model(params).rollout(start, inputs, params.t_step), inputs
     solver.set(0, "lbx", start)
     solver.options_set("max_iter", 200)
     assert solver.solve() == 0
