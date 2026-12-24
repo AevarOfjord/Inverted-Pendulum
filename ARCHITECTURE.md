@@ -36,8 +36,9 @@ The repo has two execution layers. They share the generated acados artifacts whe
 | `chain_solver.py`, `cpp_solver/` | the project's own MPC solver, used by default in Python-side runs |
 | `template_simulator.py` | 1 kHz plant simulator used by Python-side execution |
 | `mass_estimator.py` | online estimate of the link masses from the measured motion |
-| `state_estimator.py` | estimate of the full state and the link masses from noisy position readings |
-| `balance_feedback.py` | fast correction of the MPC force near upright from the newest estimate |
+| `state_estimator.py` | estimate of the state, masses, friction, encoder offsets and motor delay from encoder readings |
+| `chain_friction.py` | equations of motion with masses, damping, dry friction and pushes as inputs |
+| `realistic_plant.py` | simulated chain with friction errors, encoder offsets, a late motor and pushes |
 | `swingup_plan.py` | offline swing-up plans used as the first solver guess |
 | `robustness.py` | success-rate benchmark over random starts and mass errors |
 | `scoring.py` | feasibility gating and ranking for sweep rows |
