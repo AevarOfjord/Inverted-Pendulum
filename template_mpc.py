@@ -11,13 +11,9 @@ import numpy as np
 from constants import (
     CART_SLACK_LINEAR,
     CART_SLACK_QUADRATIC,
-    CONVERGENCE_ANGLE_THRESHOLD_RAD,
-    CONVERGENCE_CART_POSITION_THRESHOLD_M,
-    CONVERGENCE_RATE_THRESHOLD_RAD_S,
     DEADLINE_DEFAULT_MAX_LINKS,
     EXPLICIT_INTEGRATOR_MAX_LINKS,
     HARD_RATE_BOUND_MAX_LINKS,
-    PHYSICS_DT_S,
 )
 from params_schema import SimulationParams
 from template_model import PROFILES_PATH, get_state_size, template_model
@@ -324,67 +320,6 @@ def _sanitize_generated_makefile(export_directory: Path) -> None:
         makefile_path.write_text(sanitized_text)
 
 
-def _initial_guess_payload(params: SimulationParams) -> Optional[Dict[str, Any]]:
-    """Return the stored swing-up plan resampled to the solver grid, for the native runtime."""
-    from swingup_plan import load_initial_guess
-
-    guess = load_initial_guess(params)
-    if guess is None:
-        return None
-    states, inputs = guess
-    return {"x": np.asarray(states).tolist(), "u": np.asarray(inputs).tolist()}
-
-
-def _build_runtime_config(params: SimulationParams, profile: Dict[str, Any]) -> Dict[str, Any]:
-    """Create a small manifest for the native C++ runtime."""
-    n_links = params.n_links
-    initial_state = np.concatenate(
-        (
-            [0.0],
-            np.asarray(params.initial_theta, dtype=float).reshape(-1),
-            [0.0],
-            np.zeros(n_links, dtype=float),
-        )
-    )
-    from utils import pendulum_folder_name
-    folder_name = pendulum_folder_name(n_links)
-
-    return {
-        "n_links": n_links,
-        "state_size": params.state_size,
-        "input_size": 1,
-        "n_horizon": params.n_horizon,
-        "t_step": params.t_step,
-        "max_simulation_steps": params.simulation_steps,
-        "max_swingup_time_s": params.max_swingup_time_s,
-        "balance_hold_time_s": params.balance_hold_time_s,
-        "physics_dt": float(PHYSICS_DT_S),
-        "force_limit": params.force_limit,
-        "cart_position_limit": params.cart_position_limit,
-        "cart_velocity_limit": params.cart_velocity_limit,
-        "angular_velocity_limit": params.angular_velocity_limit,
-        "system_label": params.system_label,
-        "gif_filename": params.gif_filename,
-        "output_folder_name": folder_name,
-        "initial_state": initial_state.tolist(),
-        "reset_state_guess_each_step": bool(profile.get("reset_state_guess_each_step", False)),
-        "reset_full_guess_on_failure": bool(profile.get("reset_full_guess_on_failure", False)),
-        "convergence_angle_threshold_rad": float(CONVERGENCE_ANGLE_THRESHOLD_RAD),
-        "convergence_rate_threshold_rad_s": float(CONVERGENCE_RATE_THRESHOLD_RAD_S),
-        "convergence_cart_position_threshold_m": float(CONVERGENCE_CART_POSITION_THRESHOLD_M),
-        "compensate_solve_time": bool(params.compensate_solve_time),
-        "initial_guess": _initial_guess_payload(params),
-    }
-
-
-def _write_runtime_config(export_directory: Path, params: SimulationParams, profile: Dict[str, Any]) -> None:
-    """Persist the runtime manifest alongside the generated solver code."""
-    export_directory.mkdir(parents=True, exist_ok=True)
-    runtime_config_path = export_directory / "runtime_config.json"
-    runtime_config = _build_runtime_config(params, profile)
-    runtime_config_path.write_text(json.dumps(runtime_config, indent=2, sort_keys=True))
-
-
 def _solver_cache_key(signature: Dict[str, Any]) -> str:
     """Return a stable short cache key for a solver signature."""
     signature_json = json.dumps(signature, sort_keys=True, separators=(",", ":"))
@@ -408,7 +343,6 @@ def template_mpc(
     params: SimulationParams,
     verbose: bool = True,
     cache_root: Optional[Path] = None,
-    runtime_metadata_directory: Optional[Path] = None,
     force_deadline: Optional[bool] = None,
 ) -> Any:
     """
@@ -427,10 +361,6 @@ def template_mpc(
     horizon_steps = params.n_horizon
     signature = _solver_signature(params)
     export_directory = _resolve_export_directory(params, model.name, signature, cache_root)
-    runtime_directory = (
-        runtime_metadata_directory.resolve()
-        if runtime_metadata_directory is not None else export_directory
-    )
 
     ocp = AcadosOcp()
     ocp.model = model
@@ -557,7 +487,6 @@ def template_mpc(
         generate=False,
         verbose=verbose,
     )
-    _write_runtime_config(runtime_directory, params, profile)
     if rebuild_solver:
         _write_signature(export_directory, model.name, signature)
 

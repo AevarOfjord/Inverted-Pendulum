@@ -1,6 +1,6 @@
 # N-Link Inverted Pendulum on a Cart
 
-Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inverted pendulums on a cart. The repo combines CasADi-based symbolic dynamics, a purpose-built nonlinear MPC solver (with acados as the reference), Python-side orchestration and reporting, and a native C++ runtime that runs the generated acados solver.
+Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inverted pendulums on a cart. The repo combines CasADi-based symbolic dynamics, a purpose-built nonlinear MPC solver (with acados as the reference), Python-side orchestration and reporting, and a native C++ runtime that runs the whole controller without Python.
 
 <p align="center">
   <img src="data/7%20Pendulums/Results/Nonfeasible/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
@@ -17,7 +17,7 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 - a state estimator that needs only noisy position readings, for control with realistic sensors
 - a robustness benchmark over random starts, unknown mass errors and sensor noise
 - CMA-ES tuning of stage and terminal weights at the selected timing pair
-- a native C++ runtime for timing-sensitive execution on the same generated acados assets
+- [a native C++ controller](docs/hardware_deployment.md#native-runtime) with no dependencies, for timing-sensitive use
 - canonical per-link outputs under `data/<N> Pendulum(s)/Results/` plus cross-system artifacts in `data/`
 
 ## Current Status

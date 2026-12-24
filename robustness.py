@@ -46,6 +46,7 @@ DEFAULT_TRIALS = 50
 FIRST_HELD_OUT_SEED = 1000
 SOLVER_CACHE = Path(__file__).resolve().parent / "c_generated_code" / "robustness"
 RESULTS_DIRECTORY = Path(__file__).resolve().parent / "data" / "robustness"
+NATIVE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "native"
 SENSOR_NOISE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "sensor_noise"
 
 
@@ -92,6 +93,7 @@ def run_trial(
 
     With ``sensor_noise`` the controller must have been built for sensor readings.
     """
+    from native_controller import NativeController
     from simulation import _resolve_applied_control, compute_control, control_from_readings
     from template_simulator import Rk4Model
 
@@ -117,7 +119,12 @@ def run_trial(
 
     for step in range(swingup_steps + hold_needed):
         try:
-            if sensor_noise is None:
+            if isinstance(mpc, NativeController):
+                native = mpc.compute(state, float(applied[0, 0]))
+                if native.failed:
+                    raise RuntimeError("The C++ controller found no usable command.")
+                solve_time, retried, next_command = native.seconds, native.recovered, np.array([[native.force]])
+            elif sensor_noise is None:
                 command, solve_time, retried = compute_control(mpc, state, float(applied[0, 0]), params)
             elif readings is None:
                 first_reading = state[:n_positions] + sensor_noise * noise_rng.standard_normal(n_positions)
@@ -132,7 +139,8 @@ def run_trial(
             break
         solve_times.append(solve_time)
         recovered += int(retried)
-        next_command, was_late = _resolve_applied_control(command, solve_time, dt, applied, enforce_deadline, mpc.planned_command)
+        if not isinstance(mpc, NativeController):
+            next_command, _ = _resolve_applied_control(command, solve_time, dt, applied, enforce_deadline, mpc.planned_command)
         late += int(solve_time > dt)
         if sensor_noise is None:
             force = applied if params.compensate_solve_time else next_command
@@ -218,9 +226,14 @@ _WORKER: Dict[str, Any] = {}
 def _build_controller(
     n_links: int, enforce_deadline: bool, backend: Optional[str] = None, sensor_noise: Optional[float] = None,
 ) -> Tuple[Any, SimulationParams]:
+    from native_controller import NativeController
     from simulation import build_controller
 
     params = get_default_parameters(n_links)
+    if backend == "native":
+        if sensor_noise is not None:
+            raise ValueError("The C++ controller has no state estimator for noisy readings yet.")
+        return NativeController(params, enforce_deadline=enforce_deadline), params
     if backend is not None:
         params = params.with_overrides(solver_backend=backend)
     mpc = build_controller(
@@ -262,10 +275,12 @@ def run_benchmark(
 ) -> Dict[str, Any]:
     """Run the benchmark for one link count and save the results as JSON.
 
+    ``backend`` is a solver name, or "native" for the complete C++ controller.
     A sensor noise of None gives the controller the exact state.
     """
     backend = backend or get_default_parameters(n_links).solver_backend
-    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS[backend] if enforce_deadline is None else enforce_deadline
+    real_time_links = DEADLINE_DEFAULT_MAX_LINKS["chain" if backend == "native" else backend]
+    enforce = n_links <= real_time_links if enforce_deadline is None else enforce_deadline
     _, params = _build_controller(n_links, enforce, backend)  # compile once before the workers load it
     jobs = [
         (n_links, seed, float(error), enforce, backend, noise)
@@ -291,6 +306,8 @@ def run_benchmark(
         "trials": [asdict(result) for result in results],
     }
     default_directory = RESULTS_DIRECTORY if tuple(sensor_noises) == (None,) else SENSOR_NOISE_RESULTS_DIRECTORY
+    if backend == "native":
+        default_directory = NATIVE_RESULTS_DIRECTORY
     directory = default_directory if output_directory is None else output_directory
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{n_links}_link.json"
