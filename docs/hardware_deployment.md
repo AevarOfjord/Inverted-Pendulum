@@ -67,7 +67,7 @@ This is the closer path to eventual hardware integration because it removes Pyth
 
 ## Native Runtime
 
-The whole controller is one C++ class, `chain::Controller` in [`cpp_solver/controller.hpp`](../cpp_solver/controller.hpp). It holds the link mass estimate, the prediction over the computing time, the [solver](chain_solver.md), recovery from failed solves and the deadline. It needs a C++17 compiler (GCC or Clang) and nothing else, no Python and no acados.
+The whole controller is one C++ class, `chain::Controller` in [`cpp_solver/controller.hpp`](../cpp_solver/controller.hpp). It holds the link mass estimate, the [state estimator](solver_design.md) for encoder readings, the prediction over the computing time, the [solver](chain_solver.md), recovery from failed solves and the deadline. It needs a C++17 compiler (GCC or Clang) and nothing else, no Python and no acados.
 
 The program in [`cpp_runtime/src/pendulum_runtime.cpp`](../cpp_runtime/src/pendulum_runtime.cpp) runs it against a simulated pendulum.
 
@@ -86,9 +86,44 @@ Results of the [robustness benchmark](robustness.md) with this controller, 20 ms
 
 These are simulations with an exactly known state. The files are in `data/robustness/native/`.
 
+The same controller from encoder readings, with noise of 3e-5 rad, masses off by up to 5% and the flaws of a real chain (see [robustness.md](robustness.md)):
+
+| Links | Friction | Encoder offsets | Late motor | Push | All but push | All | Median step | Worst step | Late |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.07 ms | 2.0 ms | 0 of 89630 |
+| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.16 ms | 2.6 ms | 0 of 93473 |
+| 3 | 50/50 | 50/50 | 50/50 | 44/50 | 50/50 | 44/50 | 0.41 ms | 81.8 ms | 1 of 92457 |
+| 4 | 50/50 | 50/50 | 50/50 | 46/50 | 48/50 | 37/50 | 0.71 ms | 6.5 ms | 0 of 103349 |
+| 5 | 49/50 | 48/50 | 44/50 | 35/50 | 45/50 | 24/50 | 1.10 ms | 70.6 ms | 1 of 106654 |
+
+These files are in `data/robustness/native/realism/`. The Python controller has the same starts and flaws in `data/robustness/realism/`. Both estimators give the same numbers for the same readings. The runs still differ, because the C++ controller finishes its estimate sooner and so corrects the force earlier in each interval.
+
 ### Using The Controller On Hardware
 
-The [first rig](hardware/README.md) uses the Python controller with the state estimator, because it reads only positions. The code below is for programs that already know the whole state.
+The [first rig](hardware/README.md) still runs the Python controller.
+
+With encoders that read only positions:
+
+```cpp
+const RuntimeConfig config = load_runtime_config("runtime_config.json");
+auto controller = make_controller(config, true);
+const int ticks = config.estimator.ticks;           // 20 readings per interval, one per ms
+double force = controller->begin(first_reading).force;   // the chain hangs still, no force yet
+// after every control interval, with the readings of all its ticks:
+if (!controller->react(readings, applied, force, forces)) stop();
+apply(forces);                                      // for the interval that starts now, one per tick
+force = controller->plan().force;                   // the solve, for the interval after that
+```
+
+- A reading is the cart position (m) and the angle of each joint relative to the link below (rad), the first one from upright. `readings` has one row per tick, `applied` the force commanded in each tick.
+- `react()` takes a fraction of a millisecond, `plan()` holds the solve. Send the forces before calling `plan()`.
+- A reading that is not a number is ignored, so a short dropout of an encoder is survived. `react()` returns false when the estimate broke down.
+- `controller.answer_delay_s` in the settings file is the time from `react()` returning to the motor acting on its forces. Subtract it from `deadline_s` too.
+- The forces include the cart's estimated friction. Set `controller.compensate_friction` to 0 if the motor controller already removes it.
+- `estimator` in the settings file holds the sensor noise (`reading_std`) and what is expected of masses and friction.
+- From Python: `NativeController(params, sensors=Sensors(reading_std=3e-5))`.
+
+With a sensor system that measures the whole state:
 
 ```cpp
 const RuntimeConfig config = load_runtime_config("runtime_config.json");
@@ -121,6 +156,7 @@ Example run:
 ```bash
 make run-native-4
 ./cpp_runtime/build/pendulum_runtime --links 4 --mass-scale 1.05,0.95,1.02,0.97   # masses the controller does not know
+./cpp_runtime/build/pendulum_runtime --links 4 --sensor-noise 3e-5                 # from noisy encoder readings
 ```
 
 ## What Would Need To Improve Next
@@ -131,7 +167,6 @@ For higher-link deployment claims, the current bottlenecks are:
 - tighter solver/runtime margins as link count increases
 - sensor precision: 5 links need joint angle readings with noise of about 3e-5 rad or less
 - firmware compensation of cart friction, if any, has to stay below the real friction (see [solver_design.md](solver_design.md#limits))
-- state estimation from sensor readings runs only in the Python benchmark, not yet in the C++ runtime
 - the lack of physical hardware validation
 
 Likely future levers include:
