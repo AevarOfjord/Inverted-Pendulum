@@ -471,13 +471,13 @@ def test_a_finished_force_is_only_corrected_near_upright():
     solver.feedback = np.array([0.0, 0.0, 0.0, 10.0, 0.0, 0.0])
     solver.command_state = np.zeros(6)
     moving = np.array([0.0, 0.1, 2.0 * np.pi, 0.5, 0.0, 0.0])
-    assert simulation._correct_near_upright(solver, 7.0, moving, params) == pytest.approx(12.0)
+    assert simulation.correct_near_upright(solver, 7.0, moving, params) == pytest.approx(12.0)
     moving[3] = 100.0
-    assert simulation._correct_near_upright(solver, 7.0, moving, params) == params.force_limit
+    assert simulation.correct_near_upright(solver, 7.0, moving, params) == params.force_limit
     tilted = np.array([0.0, 0.5, 0.0, 0.5, 0.0, 0.0])
-    assert simulation._correct_near_upright(solver, 7.0, tilted, params) == 7.0
+    assert simulation.correct_near_upright(solver, 7.0, tilted, params) == 7.0
     solver.command_state = None
-    assert simulation._correct_near_upright(solver, 7.0, moving, params) == 7.0
+    assert simulation.correct_near_upright(solver, 7.0, moving, params) == 7.0
 
 
 def test_control_from_readings_applies_the_old_force_until_the_estimate_is_ready():
@@ -517,3 +517,21 @@ def test_late_command_falls_back_to_the_planned_one():
         np.array([[5.0]]), 0.03, 0.02, np.array([[1.0]]), True, np.array([[2.0]]),
     )
     assert late and applied[0, 0] == 2.0
+
+
+def test_an_expected_value_without_doubt_stays_fixed():
+    params = get_default_parameters(2)
+    estimator = StateEstimator(params, 1.0e-4)
+    estimator.expect("joint_dry_friction_nm", [2.0e-4, 1.0e-4], 0.0)
+    estimator.expect("mass_scale", 1.02, 0.0)
+    estimator.offset_std = 0.0
+    hanging = np.array([0.0, np.pi, 0.0])
+    estimator.reset(hanging)
+    readings = np.tile(hanging, (20, 1))
+    readings[:, 0] += np.linspace(0.0, 2.0e-3, 20)
+    for _ in range(3):
+        estimator.update(readings, 30.0)
+    # The filter keeps a rounding-sized doubt about everything, so not exactly.
+    np.testing.assert_allclose(estimator.joint_friction[1], [2.0e-4, 1.0e-4], atol=1.0e-9)
+    np.testing.assert_allclose(estimator.scale, 1.02, atol=1.0e-6)
+    np.testing.assert_allclose(estimator.offsets, 0.0, atol=1.0e-6)
