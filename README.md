@@ -24,7 +24,8 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 
 - **1 to 7 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
 - **8 links**: balances in 144 of 150 trials under the same conditions.
-- **Hardware**: not tested. In simulation the controller also works from noisy position readings, but 5 links need sensors of about 16 bits or better (see [below](#with-sensor-noise)). Sensor bias, friction errors and pushes are not simulated.
+- **Hardware**: not built or tested yet. There is a [design for a first rig](docs/hardware/README.md) with one or two links, including parts, drawings, firmware and a simulation of the complete machine.
+- **Sensors**: in simulation the controller also works from noisy position readings, but 5 links need sensors of about 16 bits or better (see [below](#with-sensor-noise)). Sensor bias, friction errors and pushes are not simulated.
 
 ## How Often It Works
 
@@ -187,6 +188,7 @@ One run per link count and mode, from the fixed start used by `make run-N`, with
 - [Full pipeline guide](docs/full_pipeline.md) for `make full-N`
 - [Sweep methodology](docs/sweep_methodology.md) for the timing-grid workflow and ranking logic
 - [Sweep results](docs/sweep_results.md) for the timing sweeps of the previous controller
+- [Building a rig](docs/hardware/README.md) for the design, parts list, wiring and first swing-up of a physical pendulum
 - [Hardware deployment notes](docs/hardware_deployment.md) for conservative wording around deployability
 - [Solver design](docs/solver_design.md) for how the controller works, and why
 - [Chain solver](docs/chain_solver.md) for the project's own solver and why it is fast
