@@ -320,3 +320,24 @@ def test_cart_mass_and_friction_are_found():
 def test_the_commands_run_on_the_simulated_rig(capsys, arguments, expected):
     assert main([*arguments, "--simulate"]) == 0
     assert expected in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("n_links", [1, 2])
+def test_benchmark_uses_the_chosen_rig_file(n_links, monkeypatch):
+    import rig.__main__ as command_line
+    import rig.benchmark as rig_benchmark
+
+    chosen = DEFAULT_RIG.with_name("printed_rig.toml")
+    calls = []
+
+    def record(links, trials, first_seed, workers, output, rig_file):
+        calls.append((links, output, rig_file))
+        return {"summary": {}}
+
+    monkeypatch.setattr(rig_benchmark, "benchmark", record)
+    for arguments in ([], ["--rig", str(chosen)]):
+        assert command_line.main(["benchmark", "--links", str(n_links), *arguments]) == 0
+    assert calls == [
+        (n_links, rig_benchmark.RESULTS, DEFAULT_RIG),
+        (n_links, rig_benchmark.RESULTS / "printed_rig", chosen),
+    ]
