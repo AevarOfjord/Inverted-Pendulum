@@ -84,6 +84,7 @@ class AcadosSolverWrapper:
         # The state estimator also estimates the masses and replaces mass_estimator.
         self.state_estimator: Any = None
         self.balance_feedback: Any = None
+        self.expected_state: Optional[np.ndarray] = None  # where the running interval should end
         self.deadline_terminated: bool = False
 
     def set(self, stage: int, field: str, value: Any) -> None:
@@ -104,6 +105,7 @@ class AcadosSolverWrapper:
         """Forget the previous run, including the link masses learned in it."""
         self.reset()
         self.command_state = None
+        self.expected_state = None
         if self.balance_feedback is not None:
             self.balance_feedback.reset()
         if self.state_estimator is not None:
@@ -111,6 +113,9 @@ class AcadosSolverWrapper:
         elif self.mass_estimator is not None:
             self.mass_estimator.reset()
             self.set_mass_scale(self.mass_estimator.scale)
+
+    def set_joint_friction(self, damping_scale: np.ndarray, dry_friction_nm: np.ndarray, speed_rad_s: float) -> None:
+        """Do nothing: joint friction is compiled into the generated solver."""
 
     def set_mass_scale(self, scale: np.ndarray) -> None:
         """Make the solver and its prediction model use these relative link masses."""

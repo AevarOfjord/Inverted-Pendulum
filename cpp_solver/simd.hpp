@@ -34,6 +34,11 @@ inline void store(double* target, Vec value) { std::memcpy(target, &value, sizeo
 // Bitwise selection: `mask` lanes are all ones (take `yes`) or all zeros (take `no`).
 inline Vec select(IVec mask, Vec yes, Vec no) { return (Vec)((mask & (IVec)yes) | (~mask & (IVec)no)); }
 
+inline Vec square_root(Vec value) {
+    for (int lane = 0; lane < kWidth; ++lane) value[lane] = __builtin_sqrt(value[lane]);
+    return value;
+}
+
 // Sine and cosine of every lane, accurate to a few ulp for |angle| < 1e5.
 inline void sincos(Vec angle, Vec& sine, Vec& cosine) {
     const Vec shifter = broadcast(6755399441055744.0);  // 1.5 * 2^52: adding it rounds to an integer

@@ -28,8 +28,12 @@ struct ChainModel {
     double D[N][N];  // link-link coupling, without the inertia on the diagonal
     double inertia[N];
     double damping[N];
+    // Dry friction of each joint follows dry[j] * y / sqrt(1 + y^2), y = joint speed / friction_speed.
+    double dry[N] = {};
+    double friction_speed = 1.0;
+    bool has_dry = false;
 
-    void set(const ModelData& data, const double* scale) {
+    void set(const ModelData& data, const double* scale, const double* damping_scale) {
         total_mass = data.cart_mass;
         cart_damping = data.cart_damping;
         regularization = data.regularization;
@@ -41,7 +45,7 @@ struct ChainModel {
             const double mass = data.masses[i] * scale[i];
             total_mass += mass;
             inertia[i] = data.inertias[i] * scale[i];
-            damping[i] = data.damping[i];
+            damping[i] = data.damping[i] * damping_scale[i];
             const auto arm = [&](int j) { return j < i ? data.lengths[j] : data.com[i]; };
             for (int j = 0; j <= i; ++j) {
                 b[j] += mass * arm(j);
@@ -49,6 +53,15 @@ struct ChainModel {
             }
         }
         for (int j = 0; j < N; ++j) gb[j] = data.gravity * b[j];
+    }
+
+    void set_dry_friction(const double* values, double speed) {
+        friction_speed = speed;
+        has_dry = false;
+        for (int j = 0; j < N; ++j) {
+            dry[j] = values[j];
+            has_dry = has_dry || values[j] != 0.0;
+        }
     }
 
     struct Point {
@@ -87,6 +100,14 @@ struct ChainModel {
                 M[1 + j][1 + k] = p.cd[j][k];
                 r[1 + j] -= p.sd[j][k] * rate[k] * rate[k];
                 r[1 + k] += p.sd[j][k] * rate[j] * rate[j];
+            }
+        }
+        if (has_dry) {
+            for (int j = 0; j < N; ++j) {
+                const Vec y = (j > 0 ? rate[j] - rate[j - 1] : rate[0]) / friction_speed;
+                const Vec torque = dry[j] * y / square_root(1.0 + y * y);
+                r[1 + j] -= torque;
+                if (j > 0) r[j] += torque;
             }
         }
         for (int j = 0; j < NQ; ++j) {
@@ -129,6 +150,19 @@ struct ChainModel {
                 angle_part[1 + k][k] -= by_j;
                 rate_part[1 + j][k] = -2.0 * sine * rate[k];
                 rate_part[1 + k][j] = 2.0 * sine * rate[j];
+            }
+        }
+        if (has_dry) {
+            for (int j = 0; j < N; ++j) {
+                const Vec y = (j > 0 ? rate[j] - rate[j - 1] : rate[0]) / friction_speed;
+                const Vec inverse = 1.0 / (1.0 + y * y);
+                const Vec slope = dry[j] / friction_speed * inverse * square_root(inverse);
+                rate_part[1 + j][j] -= slope;
+                if (j > 0) {
+                    rate_part[1 + j][j - 1] += slope;
+                    rate_part[j][j] += slope;
+                    rate_part[j][j - 1] -= slope;
+                }
             }
         }
         for (int col = 0; col < NS; ++col) {
