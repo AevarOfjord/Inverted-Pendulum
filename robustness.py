@@ -171,21 +171,20 @@ def summarize(results: Sequence[TrialResult]) -> List[Dict[str, Any]]:
 _WORKER: Dict[str, Any] = {}
 
 
-def _build_controller(n_links: int, enforce_deadline: bool) -> Tuple[Any, SimulationParams]:
-    from simulation import attach_controller_models
-    from template_mpc import template_mpc
+def _build_controller(n_links: int, enforce_deadline: bool, backend: Optional[str] = None) -> Tuple[Any, SimulationParams]:
+    from simulation import build_controller
 
     params = get_default_parameters(n_links)
-    mpc = template_mpc(params, verbose=False, cache_root=SOLVER_CACHE, force_deadline=enforce_deadline)
-    attach_controller_models(mpc, params)
-    return mpc, params
+    if backend is not None:
+        params = params.with_overrides(solver_backend=backend)
+    return build_controller(params, verbose=False, cache_root=SOLVER_CACHE, force_deadline=enforce_deadline), params
 
 
-def _worker_trial(job: Tuple[int, int, float, bool]) -> TrialResult:
-    n_links, seed, mass_error, enforce_deadline = job
-    key = (n_links, enforce_deadline)
+def _worker_trial(job: Tuple[int, int, float, bool, Optional[str]]) -> TrialResult:
+    n_links, seed, mass_error, enforce_deadline, backend = job
+    key = (n_links, enforce_deadline, backend)
     if _WORKER.get("key") != key:
-        _WORKER["controller"] = _build_controller(n_links, enforce_deadline)
+        _WORKER["controller"] = _build_controller(*key)
         _WORKER["key"] = key
     mpc, params = _WORKER["controller"]
     return run_trial(mpc, params, seed, mass_error, enforce_deadline)
@@ -209,11 +208,13 @@ def run_benchmark(
     enforce_deadline: Optional[bool] = None,
     output_directory: Optional[Path] = None,
     first_seed: int = FIRST_HELD_OUT_SEED,
+    backend: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run the benchmark for one link count and save the results as JSON."""
-    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS if enforce_deadline is None else enforce_deadline
-    _, params = _build_controller(n_links, enforce)  # compile once before the workers load it
-    jobs = [(n_links, seed, float(error), enforce) for error in mass_errors for seed in range(first_seed, first_seed + trials)]
+    backend = backend or get_default_parameters(n_links).solver_backend
+    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS[backend] if enforce_deadline is None else enforce_deadline
+    _, params = _build_controller(n_links, enforce, backend)  # compile once before the workers load it
+    jobs = [(n_links, seed, float(error), enforce, backend) for error in mass_errors for seed in range(first_seed, first_seed + trials)]
     if workers > 1:
         with ProcessPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(_worker_trial, jobs))
@@ -222,6 +223,7 @@ def run_benchmark(
 
     payload = {
         "n_links": n_links,
+        "solver": backend,
         "deadline_enforced": enforce,
         "control_interval_s": params.t_step,
         "horizon": params.n_horizon,

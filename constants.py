@@ -71,8 +71,11 @@ DUAL_MODE_MIN_LINKS: int = 1             # minimum link count that gets dual-mod
 EXPLICIT_INTEGRATOR_MAX_LINKS: int = 5
 # Above this count the angular-rate bounds are always soft.
 HARD_RATE_BOUND_MAX_LINKS: int = 3
+# Which solver runs use: "chain" (chain_solver.py) or "acados".  The environment variable
+# PENDULUM_SOLVER overrides it, and reaches parallel workers too.
+DEFAULT_SOLVER_BACKEND: str = "chain"
 # Runs that do not say otherwise enforce the solve deadline up to this count.
-DEADLINE_DEFAULT_MAX_LINKS: int = 5
+DEADLINE_DEFAULT_MAX_LINKS: dict[str, int] = {"acados": 5, "chain": 8}
 
 # ── Visualization constants ──────────────────────────────────────────────────
 PLOT_DPI: int = 180

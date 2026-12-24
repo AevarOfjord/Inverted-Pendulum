@@ -10,6 +10,7 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import casadi as ca
 import numpy as np
 
+from constants import DEFAULT_SOLVER_BACKEND
 from params_schema import SimulationConfig, SimulationParams
 from runtime_env import configure_project_environment
 
@@ -485,6 +486,7 @@ def _finalize_parameters(user_params: Dict[str, Any]) -> SimulationParams:
         cart_position_margin=float(raw.get("cart_position_margin", 0.0)),
         compensate_solve_time=bool(raw.get("compensate_solve_time", False)),
         estimate_link_masses=bool(raw.get("estimate_link_masses", False)),
+        solver_backend=str(raw.get("solver_backend") or os.environ.get("PENDULUM_SOLVER", DEFAULT_SOLVER_BACKEND)),
         force_limit=float(raw["force_limit"]),
         angular_velocity_limit=float(raw["angular_velocity_limit"]),
         mass_matrix_regularization=float(raw["mass_matrix_regularization"]),
@@ -798,6 +800,15 @@ def compute_upright_lqr_cost(
     return np.asarray([cost_to_go(row) for row in np.atleast_2d(mass_scales)])
 
 
+def upright_lqr_factors(params: SimulationParams, f_expl: ca.Function) -> Tuple[np.ndarray, np.ndarray]:
+    """Return the Cholesky factor R (cost-to-go = R'R) for nominal masses and its slope by each mass scale."""
+    n_links = params.n_links
+    step = 1.0e-3
+    offsets = step * np.vstack((np.zeros((1, n_links)), np.eye(n_links), -np.eye(n_links)))
+    factors = np.linalg.cholesky(compute_upright_lqr_cost(params, f_expl, 1.0 + offsets)).transpose(0, 2, 1)
+    return factors[0], (factors[1 : 1 + n_links] - factors[1 + n_links :]) / (2.0 * step)
+
+
 def _upright_lqr_square_root(params: SimulationParams, f_expl: ca.Function, mass_scale: ca.SX) -> ca.SX:
     """Return R(mass_scale) with R'R close to the LQR cost-to-go for those masses.
 
@@ -805,13 +816,9 @@ def _upright_lqr_square_root(params: SimulationParams, f_expl: ca.Function, mass
     mass error, so it has to follow the mass estimate.  Solving the Riccati equation
     online is avoided by expanding its Cholesky factor to first order.
     """
-    n_links = params.n_links
-    step = 1.0e-3
-    offsets = step * np.vstack((np.zeros((1, n_links)), np.eye(n_links), -np.eye(n_links)))
-    factors = np.linalg.cholesky(compute_upright_lqr_cost(params, f_expl, 1.0 + offsets)).transpose(0, 2, 1)
-    square_root = ca.SX(ca.DM(factors[0]))
-    for idx in range(n_links):
-        slope = (factors[1 + idx] - factors[1 + n_links + idx]) / (2.0 * step)
+    factor, slopes = upright_lqr_factors(params, f_expl)
+    square_root = ca.SX(ca.DM(factor))
+    for idx, slope in enumerate(slopes):
         square_root += (mass_scale[idx] - 1.0) * ca.DM(slope)
     return square_root
 
