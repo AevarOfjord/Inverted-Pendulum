@@ -10,10 +10,9 @@ The same pendulum as the [first rig](README.md), changed so that every part is e
 
 ## Assumptions
 
-No printer, plastic or budget was given, so we chose:
+The print files are made for a **Bambu Lab A1** with a 256 x 256 mm bed. The A1 mini is too small. We chose the rest, because no plastic or budget was given:
 
-- a 0.4 mm nozzle and **PETG**. PLA is the wrong choice: it creeps more under steady load and softens near a warm motor
-- a print bed of at least **235 x 235 mm**. Link 1 lies diagonally and needs 231 mm, without a brim. A 250 mm bed is more comfortable
+- **PETG** and the 0.4 mm nozzle that comes with the printer. Bambu lists PETG as ideal for the A1. PLA is the wrong choice: it creeps more under steady load and softens near a warm motor
 - one or two links of 0.25 m, as before
 
 ## What Changed From The First Rig
@@ -91,11 +90,36 @@ Together this is roughly **€1,150**, and nothing goes to a machine shop. Leavi
 | `controller_box` | 1 | front | 3 | 30% |
 | `switch_cam` | 1, and 1 mirrored | back | 4 | 60% |
 
-Print from the seven `all_parts-plate-*.3mf` files, which carry these settings and fit a 256 x 256 mm bed. Check that your slicer kept the walls and infill. For a smaller bed or a spare part, use the `.stl` files. They lie on the right face but carry no settings, and the links must be turned to about 45 degrees on a 235 mm bed. Only `motor_bracket` needs supports, in four screw recesses 4 mm high.
+Print from the seven `all_parts-plate-*.3mf` files, which carry these settings:
+
+| Plate | Parts |
+| ---: | --- |
+| 1 | `link_1` |
+| 2 | `link_2` |
+| 3 | `link_single` |
+| 4 | `cart_body`, `bearing_cap`, `encoder_plate`, `controller_box`, `bearing_spacer_1` |
+| 5 | `motor_bracket`, one `end_plate`, `sensor_holder`, `weight_lid` |
+| 6 | the other `end_plate`, `idler_back`, both pulleys, `slip_ring_bracket`, one `switch_cam`, `bearing_spacer_2` |
+| 7 | the other `switch_cam`, `belt_clamp`, `belt_clamp_plate` |
+
+For one link, skip plates 1 and 2. For two links, skip plate 3.
+
+Every part stays at least 12 mm from the edges of the bed and out of its front left corner, which some Bambu printers cannot reach.
+
+In Bambu Studio:
+
+1. Choose the A1 with the 0.4 mm nozzle, a PETG filament and the plate that is on your printer.
+2. Open a plate. **Check that the walls and infill match the table** under Process > Objects, below the part. We checked the files themselves, but have not opened them in Bambu Studio.
+3. Only `motor_bracket` needs supports, in four screw recesses 4 mm high.
+4. Add a brim to `belt_clamp`. It is 72 mm tall on a small foot, and the A1 moves its bed.
+
+[Bambu's advice for PETG](https://wiki.bambulab.com/en/general/filament-guide-material-table): dry it for 8 hours at 70 °C, set the bed to 60 to 80 °C, use glue, and do not use the Cool Plate. Avoid carbon or glass fiber plastics, which Bambu does not recommend on the A1.
+
+The `.stl` files are for single spare parts. They lie on the right face but carry no settings.
 
 **The walls and infill are part of the strength calculation.** Fewer walls make weaker parts.
 
-Print `bearing_cap` and a small test ring first. The seats are drawn 0.1 mm wider than the bearings (28.1 and 22.1 mm). Bearings should slide in with firm thumb pressure. Change the seat size in the model until they do. Do not hammer them in or let them rattle.
+**Print `bearing_fit_test.stl` first.** Its two rings have the same seats as the real parts, 0.1 mm wider than the bearings (28.1 and 22.1 mm). Print it with 5 walls. Bearings should slide in with firm thumb pressure. If they do not, change `seat_d` in the 3D model of `cart_body` or `link_1`, and print the test again. Do not hammer them in or let them rattle.
 
 ## Assembly
 
