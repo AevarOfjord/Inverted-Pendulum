@@ -31,7 +31,7 @@ struct ChainModel {
     double D[N][N];  // link-link coupling, without the inertia on the diagonal
     double inertia[N];
     double damping[N];
-    // Dry friction of each joint follows dry[j] * y / sqrt(1 + y^2), y = joint speed / friction_speed.
+    // Dry friction of each joint follows dry[j] * y / (1 + y^4)^(1/4), y = joint speed / friction_speed.
     double dry[N] = {};
     double friction_speed = 1.0;
     bool has_dry = false;
@@ -113,7 +113,7 @@ struct ChainModel {
         if (has_dry) {
             for (int j = 0; j < N; ++j) {
                 const Vec y = (j > 0 ? rate[j] - rate[j - 1] : rate[0]) / friction_speed;
-                const Vec torque = dry[j] * y / square_root(1.0 + y * y);
+                const Vec torque = dry[j] * y / square_root(square_root(1.0 + y * y * y * y));
                 r[1 + j] -= torque;
                 if (j > 0) r[j] += torque;
             }
@@ -182,8 +182,8 @@ struct ChainModel {
         if (has_dry) {
             for (int j = 0; j < N; ++j) {
                 const Vec y = (j > 0 ? rate[j] - rate[j - 1] : rate[0]) / friction_speed;
-                const Vec inverse = 1.0 / (1.0 + y * y);
-                const Vec slope = dry[j] / friction_speed * inverse * square_root(inverse);
+                const Vec inverse = 1.0 / (1.0 + y * y * y * y);
+                const Vec slope = dry[j] / friction_speed * inverse * square_root(square_root(inverse));
                 rate_part[1 + j][j] -= slope;
                 if (j > 0) {
                     rate_part[1 + j][j - 1] += slope;

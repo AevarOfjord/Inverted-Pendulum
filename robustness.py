@@ -7,7 +7,10 @@ gets upright within the swing-up time and then stays inside the balance band for
 an unbroken hold, with the cart on the track throughout.
 
 With ``sensor_noise`` the controller does not get the state.  It gets the cart
-position and the link angles once per physics tick, each with random noise.
+position and the joint angles once per physics tick, each with random noise.
+``flaws`` adds more of what a real machine has: see ``realistic_plant.FLAW_CASES``.
+In a trial with a push the chain has to balance for a second, is then pushed, and must
+get back into the balance band and hold it.
 
 Every trial charges the controller for its solve time in the same way as
 ``simulation.execute_closed_loop``.
@@ -28,6 +31,7 @@ import numpy as np
 from constants import DEADLINE_DEFAULT_MAX_LINKS
 from metrics import state_within_balance_thresholds
 from params_schema import SimulationParams
+from realistic_plant import FLAW_CASES, PUSH_DURATION_S, Flaws, RealisticPlant
 from template_model import get_default_parameters, pack_state
 
 START_ANGLE_SPREAD_RAD = 0.2
@@ -37,6 +41,11 @@ MASS_ERRORS = (0.0, 0.02, 0.05)
 # 3e-5 is about 16 bits, 1e-4 about 14 bits and 1e-3 about 11 bits.
 SENSOR_NOISE_LEVELS = (1.0e-5, 3.0e-5, 1.0e-4, 3.0e-4, 1.0e-3)
 SENSOR_NOISE_MASS_ERROR = 0.05
+# About a 16-bit encoder.
+REALISM_SENSOR_NOISE = 3.0e-5
+REALISM_MASS_ERROR = 0.05
+HOLD_BEFORE_PUSH_S = 1.0
+RECOVERY_TIME_S = 5.0
 HOLD_TIME_S = 3.0
 # A chain that ends this close to upright did not fall, even if it missed the band.
 UPRIGHT_ANGLE_RAD = 0.3
@@ -48,6 +57,7 @@ SOLVER_CACHE = Path(__file__).resolve().parent / "c_generated_code" / "robustnes
 RESULTS_DIRECTORY = Path(__file__).resolve().parent / "data" / "robustness"
 NATIVE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "native"
 SENSOR_NOISE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "sensor_noise"
+REALISM_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "realism"
 
 
 @dataclass(frozen=True)
@@ -65,6 +75,7 @@ class TrialResult:
     solve_ms_p99: float
     solve_ms_max: float
     sensor_noise: Optional[float] = None
+    flaws: Optional[str] = None
 
 
 def sample_scenario(
@@ -87,29 +98,43 @@ def sample_scenario(
 
 def run_trial(
     mpc: Any, params: SimulationParams, seed: int, mass_error: float, enforce_deadline: bool,
-    sensor_noise: Optional[float] = None,
+    sensor_noise: Optional[float] = None, flaws: Optional[str] = None,
 ) -> TrialResult:
     """Run one randomized swing-up with an already built controller.
 
-    With ``sensor_noise`` the controller must have been built for sensor readings.
+    With ``sensor_noise`` the controller must have been built for sensor readings.  ``flaws``
+    names one of ``FLAW_CASES`` and needs sensor readings too.
     """
     from native_controller import NativeController
     from simulation import _resolve_applied_control, compute_control, control_from_readings
     from template_simulator import Rk4Model
 
     state, plant_params = sample_scenario(params, seed, mass_error)
-    plant = Rk4Model(plant_params)
+    if flaws is not None and sensor_noise is None:
+        raise ValueError("The flaws of a real chain are only simulated together with sensor noise.")
+    size = Flaws() if flaws is None else FLAW_CASES[flaws]
     mpc.start_run()
     if (sensor_noise is None) != (mpc.state_estimator is None):
         raise ValueError("The controller was not built for this kind of measurement.")
-    n_positions = 1 + params.n_links
     noise_rng = np.random.default_rng([seed, params.n_links, 1])
+    flaw_rng = np.random.default_rng([seed, params.n_links, 2])
+    if sensor_noise is None:
+        plant: Any = Rk4Model(plant_params)
+    else:
+        mass_scale = np.asarray(plant_params.link_masses) / np.asarray(params.link_masses)
+        plant = RealisticPlant.draw(params, mass_scale, size, flaw_rng)
+    push = np.zeros(1 + params.n_links)
+    push[flaw_rng.integers(1, 1 + params.n_links)] = flaw_rng.choice([-1.0, 1.0]) * size.push_impulse_ns / PUSH_DURATION_S
+    push_step: Optional[int] = None  # when the push starts
     readings: Optional[np.ndarray] = None
     forces: Any = 0.0
 
     dt = float(params.t_step)
     hold_needed = max(1, round(HOLD_TIME_S / dt))
     swingup_steps = round(params.max_swingup_time_s / dt)
+    steps_before_push, push_steps = round(HOLD_BEFORE_PUSH_S / dt), round(PUSH_DURATION_S / dt)
+    recovery_steps = round(RECOVERY_TIME_S / dt)
+    last_start = swingup_steps  # the final hold must begin before this step
     applied = np.zeros((1, 1))
     solve_times: List[float] = []
     late = recovered = held = 0
@@ -117,7 +142,7 @@ def run_trial(
     outcome = "never_balanced"
     balance_time: Optional[float] = None
 
-    for step in range(swingup_steps + hold_needed):
+    for step in range(swingup_steps + steps_before_push + recovery_steps + hold_needed):
         try:
             if isinstance(mpc, NativeController):
                 native = mpc.compute(state, float(applied[0, 0]))
@@ -127,8 +152,7 @@ def run_trial(
             elif sensor_noise is None:
                 command, solve_time, retried = compute_control(mpc, state, float(applied[0, 0]), params)
             elif readings is None:
-                first_reading = state[:n_positions] + sensor_noise * noise_rng.standard_normal(n_positions)
-                mpc.state_estimator.reset(first_reading)
+                mpc.state_estimator.reset(plant.readings(state, sensor_noise, noise_rng)[0])
                 command, solve_time, retried = compute_control(mpc, mpc.state_estimator.state, 0.0, params)
             else:
                 forces, command, solve_time, retried = control_from_readings(
@@ -146,10 +170,10 @@ def run_trial(
             force = applied if params.compensate_solve_time else next_command
             state = plant.advance(state, float(force[0, 0]), dt)
         else:
-            tick_states = plant.tick_states(state, forces, dt)
+            being_pushed = push_step is not None and push_step <= step < push_step + push_steps
+            tick_states = plant.tick_states(state, forces, push if being_pushed else 0.0)
             state = tick_states[-1]
-            positions = tick_states[:, :n_positions]
-            readings = positions + sensor_noise * noise_rng.standard_normal(positions.shape)
+            readings = plant.readings(tick_states, sensor_noise, noise_rng)
         applied = next_command
 
         if not np.all(np.isfinite(state)):
@@ -160,15 +184,19 @@ def run_trial(
             outcome = "left_track"
             break
         held = held + 1 if state_within_balance_thresholds(state, params) else 0
-        if held >= hold_needed:
+        if size.push_impulse_ns > 0.0 and push_step is None:
+            if held >= steps_before_push:
+                push_step, held = step + 1, 0
+                last_start = push_step + recovery_steps
+        elif held >= hold_needed and (push_step is None or step >= push_step + push_steps):
             outcome = "balanced"
             balance_time = round((step + 2 - held) * dt, 4)
             break
-        if held == 0 and step + 1 >= swingup_steps:
+        if held == 0 and step + 1 >= last_start:
             break
 
     if outcome == "never_balanced" and sensor_noise is not None:
-        angles = state[1:n_positions]
+        angles = state[1 : 1 + params.n_links]
         if np.max(np.abs(np.arctan2(np.sin(angles), np.cos(angles)))) < UPRIGHT_ANGLE_RAD:
             outcome = "upright_outside_band"
     times_ms = 1000.0 * np.asarray(solve_times or [math.nan])
@@ -178,7 +206,7 @@ def run_trial(
         late_solves=late, recovered_solves=recovered,
         solve_ms_p50=round(float(np.percentile(times_ms, 50)), 3),
         solve_ms_p99=round(float(np.percentile(times_ms, 99)), 3),
-        solve_ms_max=round(float(np.max(times_ms)), 3), sensor_noise=sensor_noise,
+        solve_ms_max=round(float(np.max(times_ms)), 3), sensor_noise=sensor_noise, flaws=flaws,
     )
 
 
@@ -194,18 +222,23 @@ def wilson_interval(successes: int, trials: int, z: float = 1.96) -> Tuple[float
 
 
 def summarize(results: Sequence[TrialResult]) -> List[Dict[str, Any]]:
-    """Aggregate trials per mass error and sensor noise."""
+    """Aggregate trials per mass error, sensor noise and flaws."""
     summary = []
     # An exactly measured state (None) sorts before any noise.
-    conditions = {(result.mass_error, result.sensor_noise) for result in results}
-    for mass_error, noise in sorted(conditions, key=lambda pair: (pair[0], -1.0 if pair[1] is None else pair[1])):
-        group = [result for result in results if (result.mass_error, result.sensor_noise) == (mass_error, noise)]
+    cases = [None, *FLAW_CASES]
+    groups: Dict[Tuple[float, Optional[float], Optional[str]], List[TrialResult]] = {}
+    for result in results:
+        groups.setdefault((result.mass_error, result.sensor_noise, result.flaws), []).append(result)
+    for (mass_error, noise, flaws), group in sorted(
+        groups.items(), key=lambda item: (item[0][0], -1.0 if item[0][1] is None else item[0][1], cases.index(item[0][2])),
+    ):
         wins = [result for result in group if result.success]
         low, high = wilson_interval(len(wins), len(group))
         outcomes = [result.outcome for result in group]
         summary.append({
             "mass_error": mass_error,
             "sensor_noise": noise,
+            "flaws": flaws,
             "trials": len(group),
             "successes": len(wins),
             "success_rate": len(wins) / len(group),
@@ -242,14 +275,14 @@ def _build_controller(
     return mpc, params
 
 
-def _worker_trial(job: Tuple[int, int, float, bool, Optional[str], Optional[float]]) -> TrialResult:
-    n_links, seed, mass_error, enforce_deadline, backend, sensor_noise = job
+def _worker_trial(job: Tuple[int, int, float, bool, Optional[str], Optional[float], Optional[str]]) -> TrialResult:
+    n_links, seed, mass_error, enforce_deadline, backend, sensor_noise, flaws = job
     key = (n_links, enforce_deadline, backend, sensor_noise)
     if _WORKER.get("key") != key:
         _WORKER["controller"] = _build_controller(*key)
         _WORKER["key"] = key
     mpc, params = _WORKER["controller"]
-    return run_trial(mpc, params, seed, mass_error, enforce_deadline, sensor_noise)
+    return run_trial(mpc, params, seed, mass_error, enforce_deadline, sensor_noise, flaws)
 
 
 def _cpu_name() -> str:
@@ -272,19 +305,21 @@ def run_benchmark(
     first_seed: int = FIRST_HELD_OUT_SEED,
     sensor_noises: Sequence[Optional[float]] = (None,),
     backend: Optional[str] = None,
+    flaw_cases: Sequence[Optional[str]] = (None,),
 ) -> Dict[str, Any]:
     """Run the benchmark for one link count and save the results as JSON.
 
     ``backend`` is a solver name, or "native" for the complete C++ controller.
-    A sensor noise of None gives the controller the exact state.
+    A sensor noise of None gives the controller the exact state.  ``flaw_cases`` are names from
+    ``FLAW_CASES``, or None for a chain without them.
     """
     backend = backend or get_default_parameters(n_links).solver_backend
     real_time_links = DEADLINE_DEFAULT_MAX_LINKS["chain" if backend == "native" else backend]
     enforce = n_links <= real_time_links if enforce_deadline is None else enforce_deadline
     _, params = _build_controller(n_links, enforce, backend)  # compile once before the workers load it
     jobs = [
-        (n_links, seed, float(error), enforce, backend, noise)
-        for noise in sensor_noises for error in mass_errors for seed in range(first_seed, first_seed + trials)
+        (n_links, seed, float(error), enforce, backend, noise, flaws)
+        for flaws in flaw_cases for noise in sensor_noises for error in mass_errors for seed in range(first_seed, first_seed + trials)
     ]
     if workers > 1:
         with ProcessPoolExecutor(max_workers=workers) as pool:
@@ -306,6 +341,8 @@ def run_benchmark(
         "trials": [asdict(result) for result in results],
     }
     default_directory = RESULTS_DIRECTORY if tuple(sensor_noises) == (None,) else SENSOR_NOISE_RESULTS_DIRECTORY
+    if tuple(flaw_cases) != (None,):
+        default_directory = REALISM_RESULTS_DIRECTORY
     if backend == "native":
         default_directory = NATIVE_RESULTS_DIRECTORY
     directory = default_directory if output_directory is None else output_directory
@@ -316,6 +353,8 @@ def run_benchmark(
     print(f"{params.system_label}: deadline {'enforced' if enforce else 'not enforced'}")
     for row in payload["summary"]:
         noise = "" if row["sensor_noise"] is None else f", sensor noise {row['sensor_noise']:.0e}"
+        if row["flaws"] is not None:
+            noise += f", {row['flaws']}"
         print(
             f"  mass error ±{100 * row['mass_error']:.0f}%{noise}: {row['successes']}/{row['trials']} balanced "
             f"{row['outcomes']} | solve median {row['median_solve_ms']:.1f} ms, worst {row['worst_solve_ms']:.1f} ms, "
