@@ -469,7 +469,7 @@ def compute_control(
     return u_next, solve_time + preparation_time, retried
 
 
-def _correct_near_upright(mpc: Any, force: float, state: np.ndarray, params: SimulationParams) -> float:
+def correct_near_upright(mpc: Any, force: float, state: np.ndarray, params: SimulationParams) -> float:
     """Adapt a finished solve's force to readings that arrived since.
 
     The force was computed for the state predicted one interval earlier.  The solver also
@@ -506,7 +506,7 @@ def control_from_readings(
     expected = (estimator.state, estimator.acting_force) if mpc.expected_state is None else mpc.expected_state
     _, _, uncorrected = estimator.compensate(*expected, next_force)
     state = estimator.update(readings, applied_forces)
-    corrected = _correct_near_upright(mpc, next_force, estimator.lead(state, estimator.acting_force), params)
+    corrected = correct_near_upright(mpc, next_force, estimator.lead(state, estimator.acting_force), params)
     ready_tick = min(estimator.ticks, math.ceil((time.perf_counter() - tic) / PHYSICS_DT_S))
     planned = np.full(estimator.ticks, corrected)
     planned[:ready_tick] = next_force
@@ -515,13 +515,28 @@ def control_from_readings(
         forces[:ready_tick] = uncorrected[:ready_tick]
         end, acting_force = estimator.predict(forces)
     mpc.expected_state = (end, acting_force)
-    # The next command takes effect a little after the interval starts.
-    x_solve = estimator.lead(end, acting_force)
+    command, computation_time, retried = solve_from_estimate(
+        mpc, end, acting_force, params, time_used_s=time.perf_counter() - tic,
+    )
+    return forces, command, computation_time, retried
+
+
+def solve_from_estimate(
+    mpc: Any, state: np.ndarray, acting_force: float, params: SimulationParams, time_used_s: float = 0.0,
+) -> Tuple[np.ndarray, float, bool]:
+    """Compute the command for the interval that starts at ``state``, with everything learned so far.
+
+    Returns (command, computation time including ``time_used_s``, retried).
+    """
+    tic = time.perf_counter()
+    estimator = mpc.state_estimator
+    # The command takes effect a little after the interval starts.
+    x_solve = estimator.lead(state, acting_force)
     mpc.set_mass_scale(estimator.scale)
     mpc.set_joint_friction(*estimator.joint_friction)
-    preparation_time = time.perf_counter() - tic
+    preparation_time = time_used_s + time.perf_counter() - tic
     command, solve_time, retried = _timed_make_step(mpc, x_solve, params=params, time_used_s=preparation_time)
-    return forces, command, solve_time + preparation_time, retried
+    return command, solve_time + preparation_time, retried
 
 
 def _resolve_applied_control(

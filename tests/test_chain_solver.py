@@ -82,17 +82,22 @@ def test_cost_matches_the_residuals_acados_uses(n_links):
 
 
 def test_solution_matches_ipopt_with_active_limits():
-    """Solve the same problem with a general solver, with force and link rate limits reached."""
-    params = get_default_parameters(1).with_overrides(force_limit=12.0, angular_velocity_limit=6.0)
+    """Solve the same problem with a general solver, with force and link rate limits reached.
+
+    With some force limits (11 or 12 N) one force only just touches its limit.  Both solvers are
+    interior-point methods and stop a little short of such a limit, each by its own distance, so
+    the forces are compared at a limit where that does not happen.
+    """
+    params = get_default_parameters(1).with_overrides(force_limit=10.0, angular_velocity_limit=6.0)
     solver = build_chain_solver(params)
     states, inputs = load_initial_guess(params)
     # The stored plan moves faster than this problem allows, so only its forces serve as the guess.
-    start, inputs = states[0].copy(), np.clip(inputs, -12, 12)
+    start, inputs = states[0].copy(), np.clip(inputs, -10, 10)
     solver.states[:], solver.inputs[:] = NativeRk4Model(params).rollout(start, inputs, params.t_step), inputs
     solver.set(0, "lbx", start)
     solver.options_set("max_iter", 200)
     assert solver.solve() == 0
-    assert np.isclose(np.abs(solver.inputs).max(), 12.0, atol=1e-3)
+    assert np.isclose(np.abs(solver.inputs).max(), 10.0, atol=1e-3)
     assert np.abs(solver.states[:, 3]).max() > 6.0 - 1e-3
 
     symbolic = build_symbolic_model(params)
@@ -106,7 +111,7 @@ def test_solution_matches_ipopt_with_active_limits():
     bounds = np.array([params.cart_position_limit - params.cart_position_margin, params.cart_velocity_limit, 6.0])
     cost = terminal(x[:, -1], 1.0)
     problem.subject_to(x[:, 0] == start)
-    problem.subject_to(problem.bounded(-12.0, u, 12.0))
+    problem.subject_to(problem.bounded(-10.0, u, 10.0))
     problem.subject_to(ca.vec(slack) >= 0)
     for k in range(solver.N):
         problem.subject_to(x[:, k + 1] == interval(x[:, k], u[k], 1.0)[0])
