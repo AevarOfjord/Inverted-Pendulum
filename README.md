@@ -1,6 +1,6 @@
 # N-Link Inverted Pendulum on a Cart
 
-Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inverted pendulums on a cart. The repo combines CasADi-based symbolic dynamics, acados-generated nonlinear MPC solvers, Python-side orchestration and reporting, and a native C++ runtime that reuses the same generated solver artifacts.
+Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inverted pendulums on a cart. The repo combines CasADi-based symbolic dynamics, a purpose-built nonlinear MPC solver (with acados as the reference), Python-side orchestration and reporting, and a native C++ runtime that runs the generated acados solver.
 
 <p align="center">
   <img src="data/7%20Pendulums/Results/Nonfeasible/septuple_inverted_pendulum.gif" alt="7-link inverted pendulum swing-up" width="700">
@@ -11,6 +11,7 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 - one symbolic cart-pendulum stack reused across `1..8` link counts
 - dual-mode evaluation: `Real Time Feasible` versus `Non Real Time Feasible`
 - timing sweeps over control interval and horizon, followed by serial revalidation
+- [its own solver](docs/chain_solver.md), written for this problem and checked against acados and IPOPT
 - commands computed one interval ahead, so the solver has the whole interval to finish
 - link masses estimated from the motion while the controller runs
 - a robustness benchmark over random starts and unknown mass errors
@@ -20,9 +21,8 @@ Nonlinear Model Predictive Control for swing-up and balance of `1..8` linked inv
 
 ## Current Status
 
-- **1 to 5 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
-- **6 to 7 links**: balance in simulation only when solve time is ignored, and in about two of three trials when the masses are off. A typical solve takes 70 to 110 ms, far longer than the 20 ms interval.
-- **8 links**: not solved.
+- **1 to 7 links**: reliable in simulation at 50 updates per second, from random starts and with link masses that are off by up to 5%.
+- **8 links**: balances in 144 of 150 trials under the same conditions.
 - **Hardware**: not tested. The simulation assumes perfect state measurements. With 5 links, even very small measurement noise makes the current controller fail (see [solver design](docs/solver_design.md#limits)).
 
 ## How Often It Works
@@ -32,13 +32,14 @@ Each entry counts successful swing-ups from random starts up to 0.2 rad (11 degr
 <!-- ROBUSTNESS_TABLE_START -->
 | Links | exact masses | masses off by up to 2% | masses off by up to 5% | Median solve [ms] | Late solves |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50/50 | 50/50 | 50/50 | 1.9 | 3 of 50094 |
-| 2 | 50/50 | 50/50 | 50/50 | 2.5 | 3 of 47185 |
-| 3 | 50/50 | 50/50 | 50/50 | 2.5 | 22 of 38864 |
-| 4 | 50/50 | 50/50 | 50/50 | 4.2 | 32 of 40616 |
-| 5 | 50/50 | 48/50 | 50/50 | 9.1 | 67 of 41152 |
-| 6 | 12/12 | 9/12 | 8/12 | 74.4 | 10915 of 10915, not charged |
-| 7 | 12/12 | 7/12 | 8/12 | 111.8 | 10798 of 10798, not charged |
+| 1 | 50/50 | 50/50 | 50/50 | 0.2 | 3 of 50063 |
+| 2 | 50/50 | 50/50 | 50/50 | 0.3 | 4 of 47367 |
+| 3 | 50/50 | 50/50 | 50/50 | 0.5 | 4 of 38880 |
+| 4 | 50/50 | 50/50 | 50/50 | 0.5 | 5 of 40542 |
+| 5 | 50/50 | 50/50 | 50/50 | 0.8 | 5 of 41033 |
+| 6 | 50/50 | 50/50 | 50/50 | 2.1 | 4 of 40905 |
+| 7 | 50/50 | 50/50 | 50/50 | 3.7 | 3 of 40493 |
+| 8 | 49/50 | 47/50 | 48/50 | 9.2 | 47 of 42848 |
 <!-- ROBUSTNESS_TABLE_END -->
 
 Run it yourself with `make robust-N`. The method and its limits are in [docs/robustness.md](docs/robustness.md).
@@ -138,7 +139,7 @@ This gallery shows the published `1..7` run animations plus the combined showcas
 
 ## Published Runs
 
-One run per link count and mode, from the fixed start used by `make run-N`, with exact masses. These are the runs shown in the gallery. `Late solves` counts solves that took longer than the control interval. For how reliable each controller is, use the success-rate table above.
+One run per link count and mode, from the fixed start used by `make run-N`, with exact masses. These runs were made with the acados solver, before the project had its own, so 6 to 8 links do much better now than this table shows. These are the runs shown in the gallery. `Late solves` counts solves that took longer than the control interval. For how reliable each controller is, use the success-rate table above.
 
 <!-- PUBLISHED_RUNS_TABLE_START -->
 | Links | Mode | Interval | Horizon [s] | Balanced after [s] | P95 solve [ms] | Max solve [ms] | Late solves | Cart max [m] | Force max [N] |
@@ -170,6 +171,7 @@ One run per link count and mode, from the fixed start used by `make run-N`, with
 - [Sweep results](docs/sweep_results.md) for the timing sweeps of the previous controller
 - [Hardware deployment notes](docs/hardware_deployment.md) for conservative wording around deployability
 - [Solver design](docs/solver_design.md) for how the controller works, and why
+- [Chain solver](docs/chain_solver.md) for the project's own solver and why it is fast
 - [Robustness benchmark](docs/robustness.md) for how success rates are measured
 - [MPC cost function](docs/cost_function.md) for the stage and terminal objective design
 - [Extending the controller](docs/extending.md) for adding new link counts

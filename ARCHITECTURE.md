@@ -4,7 +4,7 @@ This document describes the maintained execution paths, the ownership of the mai
 
 ## Layers
 
-The repo has two execution layers that share the same generated acados artifacts:
+The repo has two execution layers. They share the generated acados artifacts when the Python side runs with `PENDULUM_SOLVER=acados`; by default it uses the project's own solver instead:
 
 ```text
 ┌────────────────────────────────────────────────────────────┐
@@ -33,6 +33,7 @@ The repo has two execution layers that share the same generated acados artifacts
 | `sweep.py` | timing sweep execution, analysis, revalidation, showdown, compare flows |
 | `template_model.py` | symbolic N-link dynamics and per-link default parameters |
 | `template_mpc.py` | acados solver construction, cache signature, runtime overrides |
+| `chain_solver.py`, `cpp_solver/` | the project's own MPC solver, used by default in Python-side runs |
 | `template_simulator.py` | 1 kHz plant simulator used by Python-side execution |
 | `mass_estimator.py` | online estimate of the link masses from the measured motion |
 | `swingup_plan.py` | offline swing-up plans used as the first solver guess |
@@ -154,7 +155,7 @@ A command computed during one control interval is applied in the next, and the c
 - the Python path is the orchestration and reporting path
 - the native C++ path is the timing-sensitive execution path
 
-Both use the same generated acados artifacts, so differences are mainly loop-overhead and postprocessing differences rather than controller-design differences.
+The Python path uses the [chain solver](docs/chain_solver.md) by default, and the native runtime uses the generated acados solver. Both solve the same control problem. Set `PENDULUM_SOLVER=acados` to run the Python path on the same generated artifacts as the native runtime.
 
 ### Feasible-First Ranking
 
