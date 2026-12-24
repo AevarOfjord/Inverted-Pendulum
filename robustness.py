@@ -6,6 +6,9 @@ masses that the controller is not told about.  A trial succeeds when the chain
 gets upright within the swing-up time and then stays inside the balance band for
 an unbroken hold, with the cart on the track throughout.
 
+With ``sensor_noise`` the controller does not get the state.  It gets the cart
+position and the link angles once per physics tick, each with random noise.
+
 Every trial charges the controller for its solve time in the same way as
 ``simulation.execute_closed_loop``.
 """
@@ -29,7 +32,14 @@ from template_model import get_default_parameters, pack_state
 
 START_ANGLE_SPREAD_RAD = 0.2
 MASS_ERRORS = (0.0, 0.02, 0.05)
+# Standard deviation of every position reading, in rad for angles and m for the cart.
+# An encoder with 2^b steps per turn has a rounding error of 2 pi / 2^b / sqrt(12):
+# 3e-5 is about 16 bits, 1e-4 about 14 bits and 1e-3 about 11 bits.
+SENSOR_NOISE_LEVELS = (1.0e-5, 3.0e-5, 1.0e-4, 3.0e-4, 1.0e-3)
+SENSOR_NOISE_MASS_ERROR = 0.05
 HOLD_TIME_S = 3.0
+# A chain that ends this close to upright did not fall, even if it missed the band.
+UPRIGHT_ANGLE_RAD = 0.3
 DEFAULT_TRIALS = 50
 # Published results use seeds from here up. Tune on lower seeds, so that the
 # published success rates come from starts the controller was not tuned on.
@@ -37,6 +47,7 @@ FIRST_HELD_OUT_SEED = 1000
 SOLVER_CACHE = Path(__file__).resolve().parent / "c_generated_code" / "robustness"
 RESULTS_DIRECTORY = Path(__file__).resolve().parent / "data" / "robustness"
 NATIVE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "native"
+SENSOR_NOISE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "sensor_noise"
 
 
 @dataclass(frozen=True)
@@ -53,6 +64,7 @@ class TrialResult:
     solve_ms_p50: float
     solve_ms_p99: float
     solve_ms_max: float
+    sensor_noise: Optional[float] = None
 
 
 def sample_scenario(
@@ -75,15 +87,25 @@ def sample_scenario(
 
 def run_trial(
     mpc: Any, params: SimulationParams, seed: int, mass_error: float, enforce_deadline: bool,
+    sensor_noise: Optional[float] = None,
 ) -> TrialResult:
-    """Run one randomized swing-up with an already built controller."""
+    """Run one randomized swing-up with an already built controller.
+
+    With ``sensor_noise`` the controller must have been built for sensor readings.
+    """
     from native_controller import NativeController
-    from simulation import _resolve_applied_control, compute_control
+    from simulation import _resolve_applied_control, compute_control, control_from_readings
     from template_simulator import Rk4Model
 
     state, plant_params = sample_scenario(params, seed, mass_error)
     plant = Rk4Model(plant_params)
     mpc.start_run()
+    if (sensor_noise is None) != (mpc.state_estimator is None):
+        raise ValueError("The controller was not built for this kind of measurement.")
+    n_positions = 1 + params.n_links
+    noise_rng = np.random.default_rng([seed, params.n_links, 1])
+    readings: Optional[np.ndarray] = None
+    forces: Any = 0.0
 
     dt = float(params.t_step)
     hold_needed = max(1, round(HOLD_TIME_S / dt))
@@ -102,19 +124,32 @@ def run_trial(
                 if native.failed:
                     raise RuntimeError("The C++ controller found no usable command.")
                 solve_time, retried, next_command = native.seconds, native.recovered, np.array([[native.force]])
-            else:
+            elif sensor_noise is None:
                 command, solve_time, retried = compute_control(mpc, state, float(applied[0, 0]), params)
-                next_command, _ = _resolve_applied_control(
-                    command, solve_time, dt, applied, enforce_deadline, mpc.planned_command,
+            elif readings is None:
+                first_reading = state[:n_positions] + sensor_noise * noise_rng.standard_normal(n_positions)
+                mpc.state_estimator.reset(first_reading)
+                command, solve_time, retried = compute_control(mpc, mpc.state_estimator.state, 0.0, params)
+            else:
+                forces, command, solve_time, retried = control_from_readings(
+                    mpc, readings, forces, float(applied[0, 0]), params,
                 )
-        except RuntimeError:
+        except (RuntimeError, FloatingPointError):
             outcome = "solver_failed"
             break
         solve_times.append(solve_time)
         recovered += int(retried)
+        if not isinstance(mpc, NativeController):
+            next_command, _ = _resolve_applied_control(command, solve_time, dt, applied, enforce_deadline, mpc.planned_command)
         late += int(solve_time > dt)
-        force = applied if params.compensate_solve_time else next_command
-        state = plant.advance(state, float(force[0, 0]), dt)
+        if sensor_noise is None:
+            force = applied if params.compensate_solve_time else next_command
+            state = plant.advance(state, float(force[0, 0]), dt)
+        else:
+            tick_states = plant.tick_states(state, forces, dt)
+            state = tick_states[-1]
+            positions = tick_states[:, :n_positions]
+            readings = positions + sensor_noise * noise_rng.standard_normal(positions.shape)
         applied = next_command
 
         if not np.all(np.isfinite(state)):
@@ -132,6 +167,10 @@ def run_trial(
         if held == 0 and step + 1 >= swingup_steps:
             break
 
+    if outcome == "never_balanced" and sensor_noise is not None:
+        angles = state[1:n_positions]
+        if np.max(np.abs(np.arctan2(np.sin(angles), np.cos(angles)))) < UPRIGHT_ANGLE_RAD:
+            outcome = "upright_outside_band"
     times_ms = 1000.0 * np.asarray(solve_times or [math.nan])
     return TrialResult(
         seed=seed, mass_error=mass_error, success=outcome == "balanced", outcome=outcome,
@@ -139,7 +178,7 @@ def run_trial(
         late_solves=late, recovered_solves=recovered,
         solve_ms_p50=round(float(np.percentile(times_ms, 50)), 3),
         solve_ms_p99=round(float(np.percentile(times_ms, 99)), 3),
-        solve_ms_max=round(float(np.max(times_ms)), 3),
+        solve_ms_max=round(float(np.max(times_ms)), 3), sensor_noise=sensor_noise,
     )
 
 
@@ -155,15 +194,18 @@ def wilson_interval(successes: int, trials: int, z: float = 1.96) -> Tuple[float
 
 
 def summarize(results: Sequence[TrialResult]) -> List[Dict[str, Any]]:
-    """Aggregate trials per mass error."""
+    """Aggregate trials per mass error and sensor noise."""
     summary = []
-    for mass_error in sorted({result.mass_error for result in results}):
-        group = [result for result in results if result.mass_error == mass_error]
+    # An exactly measured state (None) sorts before any noise.
+    conditions = {(result.mass_error, result.sensor_noise) for result in results}
+    for mass_error, noise in sorted(conditions, key=lambda pair: (pair[0], -1.0 if pair[1] is None else pair[1])):
+        group = [result for result in results if (result.mass_error, result.sensor_noise) == (mass_error, noise)]
         wins = [result for result in group if result.success]
         low, high = wilson_interval(len(wins), len(group))
         outcomes = [result.outcome for result in group]
         summary.append({
             "mass_error": mass_error,
+            "sensor_noise": noise,
             "trials": len(group),
             "successes": len(wins),
             "success_rate": len(wins) / len(group),
@@ -181,26 +223,33 @@ def summarize(results: Sequence[TrialResult]) -> List[Dict[str, Any]]:
 _WORKER: Dict[str, Any] = {}
 
 
-def _build_controller(n_links: int, enforce_deadline: bool, backend: Optional[str] = None) -> Tuple[Any, SimulationParams]:
+def _build_controller(
+    n_links: int, enforce_deadline: bool, backend: Optional[str] = None, sensor_noise: Optional[float] = None,
+) -> Tuple[Any, SimulationParams]:
     from native_controller import NativeController
     from simulation import build_controller
 
     params = get_default_parameters(n_links)
     if backend == "native":
+        if sensor_noise is not None:
+            raise ValueError("The C++ controller has no state estimator for noisy readings yet.")
         return NativeController(params, enforce_deadline=enforce_deadline), params
     if backend is not None:
         params = params.with_overrides(solver_backend=backend)
-    return build_controller(params, verbose=False, cache_root=SOLVER_CACHE, force_deadline=enforce_deadline), params
+    mpc = build_controller(
+        params, verbose=False, cache_root=SOLVER_CACHE, force_deadline=enforce_deadline, reading_std=sensor_noise,
+    )
+    return mpc, params
 
 
-def _worker_trial(job: Tuple[int, int, float, bool, Optional[str]]) -> TrialResult:
-    n_links, seed, mass_error, enforce_deadline, backend = job
-    key = (n_links, enforce_deadline, backend)
+def _worker_trial(job: Tuple[int, int, float, bool, Optional[str], Optional[float]]) -> TrialResult:
+    n_links, seed, mass_error, enforce_deadline, backend, sensor_noise = job
+    key = (n_links, enforce_deadline, backend, sensor_noise)
     if _WORKER.get("key") != key:
         _WORKER["controller"] = _build_controller(*key)
         _WORKER["key"] = key
     mpc, params = _WORKER["controller"]
-    return run_trial(mpc, params, seed, mass_error, enforce_deadline)
+    return run_trial(mpc, params, seed, mass_error, enforce_deadline, sensor_noise)
 
 
 def _cpu_name() -> str:
@@ -221,16 +270,22 @@ def run_benchmark(
     enforce_deadline: Optional[bool] = None,
     output_directory: Optional[Path] = None,
     first_seed: int = FIRST_HELD_OUT_SEED,
+    sensor_noises: Sequence[Optional[float]] = (None,),
     backend: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run the benchmark for one link count and save the results as JSON.
 
     ``backend`` is a solver name, or "native" for the complete C++ controller.
+    A sensor noise of None gives the controller the exact state.
     """
     backend = backend or get_default_parameters(n_links).solver_backend
-    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS["chain" if backend == "native" else backend] if enforce_deadline is None else enforce_deadline
+    real_time_links = DEADLINE_DEFAULT_MAX_LINKS["chain" if backend == "native" else backend]
+    enforce = n_links <= real_time_links if enforce_deadline is None else enforce_deadline
     _, params = _build_controller(n_links, enforce, backend)  # compile once before the workers load it
-    jobs = [(n_links, seed, float(error), enforce, backend) for error in mass_errors for seed in range(first_seed, first_seed + trials)]
+    jobs = [
+        (n_links, seed, float(error), enforce, backend, noise)
+        for noise in sensor_noises for error in mass_errors for seed in range(first_seed, first_seed + trials)
+    ]
     if workers > 1:
         with ProcessPoolExecutor(max_workers=workers) as pool:
             results = list(pool.map(_worker_trial, jobs))
@@ -250,15 +305,19 @@ def run_benchmark(
         "summary": summarize(results),
         "trials": [asdict(result) for result in results],
     }
-    directory = output_directory or (NATIVE_RESULTS_DIRECTORY if backend == "native" else RESULTS_DIRECTORY)
+    default_directory = RESULTS_DIRECTORY if tuple(sensor_noises) == (None,) else SENSOR_NOISE_RESULTS_DIRECTORY
+    if backend == "native":
+        default_directory = NATIVE_RESULTS_DIRECTORY
+    directory = default_directory if output_directory is None else output_directory
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{n_links}_link.json"
     path.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
 
     print(f"{params.system_label}: deadline {'enforced' if enforce else 'not enforced'}")
     for row in payload["summary"]:
+        noise = "" if row["sensor_noise"] is None else f", sensor noise {row['sensor_noise']:.0e}"
         print(
-            f"  mass error ±{100 * row['mass_error']:.0f}%: {row['successes']}/{row['trials']} balanced "
+            f"  mass error ±{100 * row['mass_error']:.0f}%{noise}: {row['successes']}/{row['trials']} balanced "
             f"{row['outcomes']} | solve median {row['median_solve_ms']:.1f} ms, worst {row['worst_solve_ms']:.1f} ms, "
             f"late {row['late_solves']}/{row['solves']}"
         )
