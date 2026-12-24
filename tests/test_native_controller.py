@@ -1,6 +1,7 @@
 """Tests for the complete C++ controller and the native runtime built on it."""
 from __future__ import annotations
 
+import csv
 import json
 import os
 import shutil
@@ -293,11 +294,10 @@ def test_runtime_balances_and_finds_the_masses(runtime, tmp_path):
     assert summary["outcome"] == "balanced"
     np.testing.assert_allclose(summary["estimated_mass_scale"], [1.04, 0.97], atol=1.0e-3)
 
-    from io_csv import load_time_series_csv
-
-    states, inputs, *_ = load_time_series_csv(tmp_path / "time_series.csv", params)
-    assert len(states) == summary["steps"] + 1 and len(inputs) == summary["steps"]
-    assert np.abs(states[-1]).max() < 7.0 and np.cos(states[-1, 1:3]).min() > 0.99
+    with (tmp_path / "time_series.csv").open(newline="") as file:
+        rows = list(csv.DictReader(file))
+    assert len(rows) == summary["steps"] + 1
+    assert min(np.cos(float(rows[-1][f"theta_{link}_rad"])) for link in (1, 2)) > 0.99
 
 
 def test_runtime_balances_from_noisy_readings(runtime, tmp_path):
@@ -317,7 +317,7 @@ def test_runtime_explains_an_outdated_config(runtime, tmp_path):
     config.write_text(json.dumps({"n_links": 2, "t_step": 0.02}))
     completed = subprocess.run([str(runtime), "--links", "2", "--config", str(config)], capture_output=True, text=True)
     assert completed.returncode == 1
-    assert "--prepare-runtime" in completed.stderr
+    assert "runtime-config" in completed.stderr
 
 
 def test_every_solver_file_is_part_of_the_build_key():

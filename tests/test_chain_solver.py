@@ -60,7 +60,7 @@ def test_native_model_matches_the_casadi_model(n_links):
 
 
 @pytest.mark.parametrize("n_links", [1, 5])
-def test_cost_matches_the_residuals_acados_uses(n_links):
+def test_cost_matches_the_residuals_of_the_model(n_links):
     params = get_default_parameters(n_links)
     symbolic = build_symbolic_model(params)
     arguments = [symbolic["x"], symbolic["u"], symbolic["p"]]

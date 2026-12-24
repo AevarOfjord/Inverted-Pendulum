@@ -46,7 +46,7 @@ inline RuntimeConfig load_runtime_config(const std::filesystem::path& path) {
     std::ifstream input(path);
     if (!input) {
         throw std::runtime_error("Unable to open runtime config " + path.string() +
-                                 ". Write it with: python main.py --prepare-runtime --links N");
+                                 ". Write it with: python main.py runtime-config N");
     }
     RuntimeConfig config;
     try {
@@ -109,7 +109,7 @@ inline RuntimeConfig load_runtime_config(const std::filesystem::path& path) {
         j.at("output_folder_name").get_to(config.output_folder_name);
     } catch (const nlohmann::json::exception& error) {
         throw std::runtime_error("Runtime config " + path.string() + " is not usable (" + error.what() +
-                                 "). Write it again with: python main.py --prepare-runtime --links N");
+                                 "). Write it again with: python main.py runtime-config N");
     }
     const std::size_t nx = config.state_size(), n = config.n_links;
     if (config.problem.horizon < 2 || config.problem.substeps < 1 || !(config.controller.interval_s > 0.0) ||

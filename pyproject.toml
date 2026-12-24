@@ -1,11 +1,11 @@
 [build-system]
 requires = ["setuptools>=68"]
-build-backend = "setuptools.backends.legacy:build"
+build-backend = "setuptools.build_meta"
 
 [project]
 name = "inverted-pendulum-mpc"
-version = "0.1.0"
-description = "Nonlinear MPC swing-up and stabilization for N-link cart-pendulum systems"
+version = "1.0.0"
+description = "Swinging up and balancing one to eight linked pendulums on a cart"
 requires-python = ">=3.9"
 dependencies = [
     "numpy>=2.0,<3.0",
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [tool.ruff]
-extend-exclude = ["acados", "c_generated_code"]
+extend-exclude = ["c_generated_code"]
 line-length = 100
 target-version = "py39"
 
@@ -25,7 +25,7 @@ target-version = "py39"
 select = ["E", "F", "W", "I", "N", "UP"]
 ignore = [
     "E501",   # line too long (handled by formatter)
-    "N803",   # argument name should be lowercase (CasADi uses camelCase in some APIs)
+    "N803",   # argument name should be lowercase
     "UP006",  # typing.List and friends: annotations are uniform across the codebase
     "UP007",  # Optional/Union spelling
     "UP035",  # deprecated typing imports, same reason as UP006
