@@ -18,6 +18,7 @@ are processed together:
 """
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 import casadi as ca
@@ -136,6 +137,48 @@ class _IntervalFunctions:
         )
 
 
+@dataclass
+class Expectations:
+    """What is known about the chain's unknowns before any motion is seen.
+
+    Each vector holds the ``ChainUnknowns`` followed by the force lag.
+    """
+
+    prior: np.ndarray
+    std: np.ndarray
+    lower: np.ndarray
+    upper: np.ndarray
+
+    @classmethod
+    def nominal(cls, n: int) -> Expectations:
+        nominal = ChainUnknowns.nominal(n).vector()
+        speed_logs = nominal[-2:]
+        return cls(
+            prior=np.append(nominal, NOMINAL_FORCE_LAG),
+            std=np.concatenate((
+                np.full(n, PRIOR_STD), np.full(n + 1, DAMPING_SCALE_STD),
+                [CART_DRY_FRICTION_STD_N], np.full(n, JOINT_DRY_FRICTION_STD_NM),
+                np.full(2, LOG_FRICTION_SPEED_STD), [FORCE_LAG_STD],
+            )),
+            lower=np.concatenate((
+                np.full(n, MIN_SCALE), np.zeros(n + 1), [-20.0], np.zeros(n), speed_logs - 2.5, FORCE_LAG_LIMITS[:1],
+            )),
+            upper=np.concatenate((
+                np.full(n, MAX_SCALE), np.full(n + 1, 3.0), [20.0], np.full(n, 1.0e-2), speed_logs + 2.5,
+                FORCE_LAG_LIMITS[1:],
+            )),
+        )
+
+    def expect(self, n: int, name: str, value: Any, std: Any) -> None:
+        """Replace one unknown, as for ``StateEstimator.expect``."""
+        where = {
+            "mass_scale": slice(0, n), "cart_damping_scale": slice(n, n + 1),
+            "joint_damping_scale": slice(n + 1, 2 * n + 1), "cart_dry_friction_n": slice(2 * n + 1, 2 * n + 2),
+            "joint_dry_friction_nm": slice(2 * n + 2, 3 * n + 2), "force_lag_ticks": slice(3 * n + 4, 3 * n + 5),
+        }[name]
+        self.prior[where], self.std[where] = value, std
+
+
 class StateEstimator:
     """Estimates the state and the chain's unknowns from cart and joint encoder readings."""
 
@@ -154,22 +197,9 @@ class StateEstimator:
 
         self._drift = np.zeros(self._size)
         self._drift[self.n_readings : self._nx] = RATE_DRIFT_STD**2
-        # What each unknown is expected to be before any motion is seen, and how far it may be off.
-        self._prior = np.append(ChainUnknowns.nominal(n).vector(), NOMINAL_FORCE_LAG)
-        self._prior_std = np.concatenate((
-            np.full(n, PRIOR_STD), np.full(n + 1, DAMPING_SCALE_STD),
-            [CART_DRY_FRICTION_STD_N], np.full(n, JOINT_DRY_FRICTION_STD_NM),
-            np.full(2, LOG_FRICTION_SPEED_STD), [FORCE_LAG_STD],
-        ))
+        self._expected = Expectations.nominal(n)
+        self._lower, self._upper = self._expected.lower, self._expected.upper
         self.offset_std = float(offset_std)  # used from the next reset on
-        self._speed_logs = ChainUnknowns.nominal(n).vector()[-2:]
-        self._lower = np.concatenate((
-            np.full(n, MIN_SCALE), np.zeros(n + 1), [-20.0], np.zeros(n), self._speed_logs - 2.5, FORCE_LAG_LIMITS[:1],
-        ))
-        self._upper = np.concatenate((
-            np.full(n, MAX_SCALE), np.full(n + 1, 3.0), [20.0], np.full(n, 1.0e-2), self._speed_logs + 2.5,
-            FORCE_LAG_LIMITS[1:],
-        ))
         self.reset(np.zeros(self.n_readings))
 
     def expect(self, name: str, value: Any, std: Any) -> None:
@@ -178,13 +208,7 @@ class StateEstimator:
         ``name`` is a field of ``ChainUnknowns``, except for the two speeds, or ``force_lag_ticks``.
         A ``std`` of 0 fixes the value.
         """
-        n = self.n_links
-        where = {
-            "mass_scale": slice(0, n), "cart_damping_scale": slice(n, n + 1),
-            "joint_damping_scale": slice(n + 1, 2 * n + 1), "cart_dry_friction_n": slice(2 * n + 1, 2 * n + 2),
-            "joint_dry_friction_nm": slice(2 * n + 2, 3 * n + 2), "force_lag_ticks": slice(3 * n + 4, 3 * n + 5),
-        }[name]
-        self._prior[where], self._prior_std[where] = value, std
+        self._expected.expect(self.n_links, name, value, std)
 
     def allow_rate_drift(self, std: float) -> None:
         """Set the link rate error per interval that the model may not be able to explain."""
@@ -196,7 +220,7 @@ class StateEstimator:
         positions = decode @ np.asarray(first_reading, dtype=float).reshape(-1)
         self.state = np.concatenate((positions, np.zeros(self.n_readings)))
         self.acting_force = 0.0  # what the motor delivers at the moment of ``state``
-        self.unknowns = self._prior.copy()
+        self.unknowns = self._expected.prior.copy()
         self.offsets = np.zeros(self.n_links)
         self.pushed = False
         self._intervals = 0
@@ -208,7 +232,7 @@ class StateEstimator:
         rates = slice(self.n_readings, self._nx)
         covariance[rates, rates] = np.eye(self.n_readings) * INITIAL_RATE_STD**2
         dynamic = slice(self._nx, self._n_dynamic)
-        covariance[dynamic, dynamic] = np.diag(self._prior_std**2)
+        covariance[dynamic, dynamic] = np.diag(self._expected.std**2)
         # An offset that reads high makes the first angles come out high too.
         offsets = slice(self._n_dynamic, self._size)
         covariance[offsets, offsets] = np.eye(self.n_links) * self.offset_std**2

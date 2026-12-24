@@ -77,6 +77,12 @@ DEFAULT_SOLVER_BACKEND: str = "chain"
 # Runs that do not say otherwise enforce the solve deadline up to this count.
 DEADLINE_DEFAULT_MAX_LINKS: dict[str, int] = {"acados": 5, "chain": 8}
 
+# ── Correction from new readings ─────────────────────────────────────────────
+# A finished solve's force is corrected with newer readings while every link is this close to
+# upright and this slow.
+CORRECTION_MAX_ANGLE_RAD: float = 0.3
+CORRECTION_MAX_RATE_RAD_S: float = 3.0
+
 # ── Visualization constants ──────────────────────────────────────────────────
 PLOT_DPI: int = 180
 GIF_DPI: int = 100
