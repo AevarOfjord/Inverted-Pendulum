@@ -1,0 +1,61 @@
+# V3, the printed rig: bought parts and 3D printed parts only.  One or two links.  SI units.
+#
+# Every value marked ESTIMATE is a calculation or an engineering guess.  Replace it with the
+# measured value during bring-up (docs/hardware/bring_up.md says how), before the first swing-up.  The parts are in
+# docs/hardware/printed_rig.md.
+
+[drive]
+pulley_radius = 0.03183        # 40 teeth x 5 mm belt pitch / (2 pi)
+rotor_inertia = 6.0e-4         # ESTIMATE: motor rotor; the maker does not publish it
+pulley_inertia = 6.5e-5        # ESTIMATE: two printed pulleys
+cart_mass = 1.50               # ESTIMATE: from the 3D model, with belt and cables; weigh the cart
+viscous_friction = 1.0         # ESTIMATE: N per m/s
+dry_friction = 5.0             # ESTIMATE: N
+friction_compensation = 0.8    # share of dry_friction that the firmware cancels
+tracking_bandwidth = 100.0     # rad/s, firmware loop that removes the rest; 0 turns it off
+tracking_lag = 0.006           # ESTIMATE: s, from a force being due to the measured speed showing it
+
+[limits]
+force = 60.0                   # N, for the controller and the firmware
+position = 0.50                # m from the center; the controller keeps 0.05 m further inside
+speed = 1.9                    # m/s, for the controller
+trip_position = 0.55           # m, the firmware brakes beyond this; also where the limit switches sit
+trip_speed = 2.2               # m/s, the firmware brakes beyond this
+bumper_position = 0.60         # m, where the cart hits the rubber
+
+[sensors]
+joint_noise = 3.0e-4           # rad, what the controller assumes; includes the 0.31 and 0.38 mrad steps
+rate_drift = 0.03              # rad/s per 20 ms that joint friction may add unpredictably
+mass_uncertainty = 0.0         # 0 keeps the weighed link masses; see docs/hardware/README.md
+joint_1_sign = 1               # -1 if the raw reading rises when the tip of the hanging link moves to +x
+joint_2_sign = 1
+
+[control]
+max_swingup_time = 10.0        # s
+
+# One table per link, from the cart outwards.  com is the distance from the link's own joint to
+# its center of mass and inertia is about that center.  From the 3D model
+# with the printed weights.
+[[one_link]]
+length = 0.25
+mass = 0.3893
+com = 0.1061
+inertia = 0.0041128
+damping = 5.0e-4               # ESTIMATE: N m per rad/s
+dry_friction = 2.0e-3          # ESTIMATE: N m, bearings only; one link needs no slip ring
+
+[[two_links]]
+length = 0.25
+mass = 0.3737
+com = 0.0962
+inertia = 0.0039845
+damping = 5.0e-4               # ESTIMATE
+dry_friction = 4.0e-3          # ESTIMATE: N m, bearings and slip ring
+
+[[two_links]]
+length = 0.25
+mass = 0.3068
+com = 0.1299
+inertia = 0.0031243
+damping = 2.0e-4               # ESTIMATE
+dry_friction = 1.0e-3          # ESTIMATE
