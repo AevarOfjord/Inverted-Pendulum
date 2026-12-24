@@ -66,13 +66,13 @@ A success means no safety stop and all links within 0.1 rad of upright for the l
 | | 1 link | 2 links |
 | --- | ---: | ---: |
 | Successes | 50 of 50 | 50 of 50 |
-| Upright after (median) | 1.1 s | 1.3 s |
-| Worst tilt in the last 5 s | 0.0007 rad | 0.056 rad |
-| Worst distance from the center in the last 5 s | 0.018 m | 0.056 m |
+| Upright after (median) | 1.1 s | 1.2 s |
+| Worst tilt in the last 5 s | 0.0006 rad | 0.055 rad |
+| Worst distance from the center in the last 5 s | 0.018 m | 0.055 m |
 | Largest travel | 0.42 m | 0.48 m |
 | Highest speed | 1.2 m/s | 1.7 m/s |
-| Highest mechanical power | 55 W | 65 W |
-| Late solves | 2 | 2 |
+| Highest mechanical power | 49 W | 66 W |
+| Late solves | 1 | 0 |
 
 With two links the pendulum sways slightly the whole time, because joint friction grips and lets go. The files are in [`data/rig/`](../../data/rig).
 
