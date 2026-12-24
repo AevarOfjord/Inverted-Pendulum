@@ -141,7 +141,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--prepare-runtime",
         action="store_true",
-        help="Generate/update the acados assets and native runtime manifest.",
+        help="Write the settings file of the native C++ runtime (and generate acados code with PENDULUM_SOLVER=acados).",
     )
     parser.add_argument(
         "--horizon-override",

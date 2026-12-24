@@ -223,6 +223,7 @@ run-$(1):
 
 run-native-$(1):
 	@if [ ! -f $(CPP_RUNTIME_BIN) ]; then printf "Runtime missing. Run 'make build-native' or 'make build-native-fresh' first.\n"; exit 1; fi
+	@$(PYTHON) main.py --links $(1) --prepare-runtime
 	@$(CPP_RUNTIME_BIN) --links $(1)
 	@$(PYTHON) main.py --postprocess-only --links $(1)
 endef
@@ -465,6 +466,7 @@ LINKS ?= 1
 benchmark-native:
 	@printf "\033[1;36m>> Running C++ benchmark for $(LINKS) link(s)\033[0m\n"
 	@if [ ! -f $(CPP_RUNTIME_BIN) ]; then echo "Runtime missing. Run 'make build-native' or 'make build-native-fresh' first."; exit 1; fi
+	@$(PYTHON) main.py --links $(LINKS) --prepare-runtime
 	$(CPP_RUNTIME_BIN) --links $(LINKS) --steps 20 --warmup 3 --quiet --no-csv --json-timing
 
 postprocess-native:
@@ -499,9 +501,9 @@ help:
 	@printf "  venv-shell                 Open a new interactive shell with .venv activated\n"
 	@printf "  build-acados-openmp        Build acados with OpenMP\n"
 	@printf "  build-acados-no-openmp     Build acados without OpenMP\n"
-	@printf "  prepare-runtime-all        Generate C++ solver code for all link counts\n"
-	@printf "  build-native               Build C++ runtime from existing generated runtime assets\n"
-	@printf "  build-native-fresh         Regenerate all runtime assets, then build C++ runtime\n"
+	@printf "  prepare-runtime-all        Write the native runtime settings for all link counts\n"
+	@printf "  build-native               Build the C++ runtime\n"
+	@printf "  build-native-fresh         Write all settings, then build the C++ runtime\n"
 	@printf "  clean                      Remove build artifacts and generated solver code\n"
 	@printf "  distclean                  Deep clean: remove venv, acados, and all data\n"
 	@printf "\n"

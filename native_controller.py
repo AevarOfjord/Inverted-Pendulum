@@ -114,6 +114,7 @@ class NativeController:
             raise RuntimeError("native_controller.py and cpp_solver/controller.hpp disagree on a structure.")
         problem, settings, lqr, plan = _controller_inputs(params, enforce_deadline)
         plan_x, plan_u = (np.ascontiguousarray(part, dtype=float) for part in plan) if plan else (None, None)
+        self.state_estimator = None  # needs the full state, unlike a Python controller built for readings
         self._state_size = int(params.state_size)
         self._handle: Optional[int] = self._library.controller_create(
             int(params.n_links), ctypes.byref(problem), ctypes.byref(settings),
