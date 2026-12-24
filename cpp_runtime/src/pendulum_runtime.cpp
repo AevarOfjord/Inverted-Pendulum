@@ -10,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <numeric>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -28,6 +29,8 @@ struct RuntimeOptions {
     bool json_timing = false;
     std::vector<double> mass_scale;  // plant only: the controller has to find it
     std::vector<double> start_angles;
+    double sensor_noise = -1.0;  // from 0 up, the controller gets noisy encoder readings instead of the state
+    unsigned seed = 0;
     std::filesystem::path config_path;
     std::filesystem::path output_dir;
 };
@@ -78,6 +81,11 @@ RuntimeOptions parse_args(int argc, char** argv) {
             options.mass_scale = parse_list(require_value(argument));
         } else if (argument == "--start-angles") {
             options.start_angles = parse_list(require_value(argument));
+        } else if (argument == "--sensor-noise") {
+            options.sensor_noise = std::stod(require_value(argument));
+            if (!(options.sensor_noise >= 0.0)) throw std::runtime_error("--sensor-noise must be >= 0");
+        } else if (argument == "--seed") {
+            options.seed = static_cast<unsigned>(std::stoul(require_value(argument)));
         } else if (argument == "--config") {
             options.config_path = require_value(argument);
         } else if (argument == "--output-dir") {
@@ -311,6 +319,25 @@ public:
         std::copy(trajectory_.begin() + static_cast<std::ptrdiff_t>(state.size()), trajectory_.end(), state.begin());
     }
 
+    // Apply one force per physics tick and read the encoders after each of them.
+    void advance(std::vector<double>& state, const std::vector<double>& forces, double noise, std::mt19937& random,
+                 std::vector<double>& readings) {
+        const std::size_t nx = state.size(), nq = nx / 2;
+        for (std::size_t tick = 0; tick < forces.size(); ++tick) {
+            chain_rollout(model_, state.data(), &forces[tick], 1, interval_s_ / static_cast<double>(forces.size()), 1,
+                          trajectory_.data());
+            std::copy(trajectory_.begin() + static_cast<std::ptrdiff_t>(nx), trajectory_.end(), state.begin());
+            read(state, noise, random, &readings[tick * nq]);
+        }
+    }
+
+    // The cart position, and the angle of every joint relative to the link below.
+    static void read(const std::vector<double>& state, double noise, std::mt19937& random, double* reading) {
+        std::normal_distribution<double> normal;
+        for (std::size_t i = 0; i < state.size() / 2; ++i)
+            reading[i] = state[i] - (i > 1 ? state[i - 1] : 0.0) + noise * normal(random);
+    }
+
 private:
     void* model_ = nullptr;
     double interval_s_;
@@ -341,10 +368,25 @@ RunResult simulate(chain::Controller& controller, SimulatedPlant& plant, const R
     start.state = state;
     result.records.push_back(start);
     double force = 0.0;  // what the cart receives during this interval
+    const bool from_readings = controller.state_estimator() != nullptr;
+    const auto ticks = static_cast<std::size_t>(config.estimator.ticks);
+    std::vector<double> forces(ticks, 0.0), applied(ticks, 0.0), readings(ticks * (state.size() / 2));
+    std::mt19937 random(options.seed);
     int converged_at = -1, held = 0, balanced = 0;
 
     for (int step = 0; step < total_steps; ++step) {
-        const chain::Command command = controller.compute(state.data(), force);
+        chain::Command command;
+        if (!from_readings) {
+            command = controller.compute(state.data(), force);
+        } else if (step == 0) {
+            plant.read(state, options.sensor_noise, random, readings.data());
+            command = controller.begin(readings.data());
+        } else {
+            applied = forces;
+            const bool usable = controller.react(readings.data(), applied.data(), force, forces.data());
+            command = controller.plan();
+            command.failed |= !usable;
+        }
         result.solve_times.push_back(command.seconds);
         result.late += command.late;
         result.recovered += command.recovered;
@@ -356,7 +398,12 @@ RunResult simulate(chain::Controller& controller, SimulatedPlant& plant, const R
             break;
         }
 
-        plant.advance(state, force);
+        if (from_readings) {
+            plant.advance(state, forces, options.sensor_noise, random, readings);
+            force = std::accumulate(forces.begin(), forces.end(), 0.0) / static_cast<double>(ticks);
+        } else {
+            plant.advance(state, force);
+        }
         result.records.push_back(StepRecord{step + 1, (step + 1) * interval, elapsed(), command.seconds, force, state,
                                             command.recovered, command.late});
         force = command.force;
@@ -429,7 +476,7 @@ int main(int argc, char** argv) {
             options.output_dir.empty() ? (project_root / "data" / config.output_folder_name) : options.output_dir;
 
         const auto create_start = std::chrono::steady_clock::now();
-        const auto controller = make_controller(config);
+        const auto controller = make_controller(config, options.sensor_noise >= 0.0);
         const double create_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - create_start).count();
         SimulatedPlant plant(config, mass_scale);
 

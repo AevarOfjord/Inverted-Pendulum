@@ -114,7 +114,8 @@ def run_trial(
         raise ValueError("The flaws of a real chain are only simulated together with sensor noise.")
     size = Flaws() if flaws is None else FLAW_CASES[flaws]
     mpc.start_run()
-    if (sensor_noise is None) != (mpc.state_estimator is None):
+    native = isinstance(mpc, NativeController)
+    if (sensor_noise is None) != ((mpc.sensors if native else mpc.state_estimator) is None):
         raise ValueError("The controller was not built for this kind of measurement.")
     noise_rng = np.random.default_rng([seed, params.n_links, 1])
     flaw_rng = np.random.default_rng([seed, params.n_links, 2])
@@ -144,11 +145,18 @@ def run_trial(
 
     for step in range(swingup_steps + steps_before_push + recovery_steps + hold_needed):
         try:
-            if isinstance(mpc, NativeController):
-                native = mpc.compute(state, float(applied[0, 0]))
-                if native.failed:
+            if native:
+                usable = True
+                if sensor_noise is None:
+                    result = mpc.compute(state, float(applied[0, 0]))
+                elif readings is None:
+                    result = mpc.begin(plant.readings(state, sensor_noise, noise_rng)[0])
+                else:
+                    forces, usable = mpc.react(readings, forces, float(applied[0, 0]))
+                    result = mpc.plan()
+                if result.failed or not usable:
                     raise RuntimeError("The C++ controller found no usable command.")
-                solve_time, retried, next_command = native.seconds, native.recovered, np.array([[native.force]])
+                solve_time, retried, next_command = result.seconds, result.recovered, np.array([[result.force]])
             elif sensor_noise is None:
                 command, solve_time, retried = compute_control(mpc, state, float(applied[0, 0]), params)
             elif readings is None:
@@ -163,7 +171,7 @@ def run_trial(
             break
         solve_times.append(solve_time)
         recovered += int(retried)
-        if not isinstance(mpc, NativeController):
+        if not native:
             next_command, _ = _resolve_applied_control(command, solve_time, dt, applied, enforce_deadline, mpc.planned_command)
         late += int(solve_time > dt)
         if sensor_noise is None:
@@ -259,14 +267,13 @@ _WORKER: Dict[str, Any] = {}
 def _build_controller(
     n_links: int, enforce_deadline: bool, backend: Optional[str] = None, sensor_noise: Optional[float] = None,
 ) -> Tuple[Any, SimulationParams]:
-    from native_controller import NativeController
+    from native_controller import NativeController, Sensors
     from simulation import build_controller
 
     params = get_default_parameters(n_links)
     if backend == "native":
-        if sensor_noise is not None:
-            raise ValueError("The C++ controller has no state estimator for noisy readings yet.")
-        return NativeController(params, enforce_deadline=enforce_deadline), params
+        sensors = None if sensor_noise is None else Sensors(sensor_noise)
+        return NativeController(params, enforce_deadline=enforce_deadline, sensors=sensors), params
     if backend is not None:
         params = params.with_overrides(solver_backend=backend)
     mpc = build_controller(
@@ -344,7 +351,7 @@ def run_benchmark(
     if tuple(flaw_cases) != (None,):
         default_directory = REALISM_RESULTS_DIRECTORY
     if backend == "native":
-        default_directory = NATIVE_RESULTS_DIRECTORY
+        default_directory = NATIVE_RESULTS_DIRECTORY / default_directory.relative_to(RESULTS_DIRECTORY)
     directory = default_directory if output_directory is None else output_directory
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"{n_links}_link.json"
