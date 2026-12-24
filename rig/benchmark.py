@@ -11,7 +11,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
-from rig.config import load_rig
+from rig.config import DEFAULT_RIG, load_rig
 from rig.controller import RigController
 from rig.protocol import State
 from rig.run import Connection, prepare, swing_up
@@ -34,11 +34,11 @@ MOTOR_LAG_S = (0.0005, 0.002)
 FORCE_DELAY_TICKS = (1, 2)
 START_ANGLE_RAD = 0.02
 
-_controllers: Dict[int, Tuple[Any, RigController]] = {}
+_controllers: Dict[Tuple[int, Path], Tuple[Any, RigController]] = {}
 
 
-def sample_truth(n_links: int, seed: int) -> Truth:
-    rig = load_rig(n_links)
+def sample_truth(n_links: int, seed: int, rig_file: Path = DEFAULT_RIG) -> Truth:
+    rig = load_rig(n_links, rig_file)
     rng = np.random.default_rng([seed, n_links, 7])
     return Truth(
         mass_scale=tuple(1.0 + MASS_ERROR * rng.uniform(-1, 1, 2)),
@@ -53,14 +53,14 @@ def sample_truth(n_links: int, seed: int) -> Truth:
     )
 
 
-def run_trial(job: Tuple[int, int]) -> Dict[str, Any]:
+def run_trial(job: Tuple[int, int, Path]) -> Dict[str, Any]:
     """Success: no safety stop, and every link within 0.1 rad of upright for the last five seconds."""
-    n_links, seed = job
-    truth = sample_truth(n_links, seed)
-    if n_links not in _controllers:
-        rig = load_rig(n_links)
-        _controllers[n_links] = rig, RigController(rig, np.zeros(2))
-    rig, controller = _controllers[n_links]
+    n_links, seed, rig_file = job
+    truth = sample_truth(n_links, seed, rig_file)
+    if (n_links, rig_file) not in _controllers:
+        rig = load_rig(n_links, rig_file)
+        _controllers[n_links, rig_file] = rig, RigController(rig, np.zeros(2))
+    rig, controller = _controllers[n_links, rig_file]
     controller.joint_zero = np.asarray(truth.joint_zero[:n_links])
     simulated = SimulatedRig(rig, truth, seed)
     connection = Connection(simulated)
@@ -93,8 +93,10 @@ def run_trial(job: Tuple[int, int]) -> Dict[str, Any]:
     }
 
 
-def benchmark(n_links: int, trials: int, first_seed: int, workers: int, output: Optional[Path] = RESULTS) -> Dict[str, Any]:
-    jobs = [(n_links, seed) for seed in range(first_seed, first_seed + trials)]
+def benchmark(
+    n_links: int, trials: int, first_seed: int, workers: int, output: Optional[Path] = RESULTS, rig_file: Path = DEFAULT_RIG
+) -> Dict[str, Any]:
+    jobs = [(n_links, seed, rig_file) for seed in range(first_seed, first_seed + trials)]
     with ProcessPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(run_trial, jobs))
     wins = [result for result in results if result["success"]]

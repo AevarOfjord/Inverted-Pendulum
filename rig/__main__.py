@@ -152,9 +152,11 @@ def swing(options: argparse.Namespace, rig: Rig) -> int:
 
 
 def benchmark(options: argparse.Namespace, rig: Rig) -> int:
+    from rig.benchmark import RESULTS
     from rig.benchmark import benchmark as run_benchmark
 
-    payload = run_benchmark(options.links, options.trials, options.first_seed, options.workers)
+    output = RESULTS if options.rig.resolve() == DEFAULT_RIG else RESULTS / options.rig.stem
+    payload = run_benchmark(options.links, options.trials, options.first_seed, options.workers, output, options.rig.resolve())
     print(payload["summary"])
     return 0
 
