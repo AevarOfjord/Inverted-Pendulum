@@ -159,15 +159,22 @@ The cart body has almost no margin beyond its goal when it hits a bumper. Hard b
 | --- | ---: | ---: |
 | Successes | 50 of 50 | 50 of 50 |
 | Upright after (median) | 1.1 s | 1.1 s |
-| Worst tilt in the last 5 s | 0.0015 rad | 0.087 rad |
-| Worst distance from the center in the last 5 s | 0.018 m | 0.070 m |
+| Worst tilt in the last 5 s | 0.0014 rad | 0.086 rad |
+| Worst distance from the center in the last 5 s | 0.018 m | 0.069 m |
 | Largest travel | 0.39 m | 0.46 m |
-| Highest speed | 1.1 m/s | 1.8 m/s |
-| Highest mechanical power | 49 W | 72 W |
-| Late solves | 0 | 2 |
+| Highest speed | 1.1 m/s | 1.9 m/s |
+| Highest mechanical power | 50 W | 74 W |
+| Late solves | 1 | 0 |
 
-**Two links have little margin.** The worst sway, 0.087 rad, is close to the 0.1 rad that counts as a failure. It comes from the assumed joint friction, so choose a slip ring and bearings that turn easily, and measure the friction.
+**Two links have little margin.** The worst sway, 0.086 rad, is close to the 0.1 rad that counts as a failure. It comes from the assumed joint friction, so choose a slip ring and bearings that turn easily, and measure the friction.
 
-**Do not use a busy computer.** A first two-link run shared the processor with other calculations and succeeded in only 47 of 50. In all three failures the computer answered late, and the firmware stopped the rig as it should. The table shows the repeat with nothing else running.
+**Keep the control computer free.** The rig stops itself when the computer answers late twice in a row. We repeated the two-link test while six other programs sorted large arrays on the same four cores:
+
+| Two links, busy computer | Successes | Late solves |
+| --- | ---: | ---: |
+| C++ controller, used now | 50 of 50 | 2 |
+| Python controller, used before | 49 of 50 | 18 |
+
+The C++ controller handles load better, but it does not make a normal desktop computer a real-time one.
 
 **Not simulated:** bending links, belt stretch, play in printed clamps, and a beam that moves. The printed links bend more than metal ones, 2 to 4 mm at the tip while swinging, so these gaps matter more here than for the first rig.
