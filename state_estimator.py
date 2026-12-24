@@ -39,11 +39,12 @@ MIN_READING_STD = 1.0e-6
 LINEARIZATION_TICKS = 5
 
 
-def _interval_function(params: Mapping[str, Any], model: Rk4Model, ticks: int) -> ca.Function:
+def _interval_function(params: Mapping[str, Any], ticks: int) -> ca.Function:
     """Return (state, force per tick, scales) -> states after each tick, and their sensitivities.
 
     The sensitivities are stacked per tick: d state / d (initial state, scales).
     """
+    model = Rk4Model(params)
     symbolic = build_symbolic_model(params)
     nx, n_links = symbolic["x"].numel(), symbolic["p"].numel()
     size = nx + n_links
@@ -77,13 +78,13 @@ def _interval_function(params: Mapping[str, Any], model: Rk4Model, ticks: int) -
 class StateEstimator:
     """Estimates the state and one mass scale per link from position readings."""
 
-    def __init__(self, params: Mapping[str, Any], model: Rk4Model, reading_std: float):
+    def __init__(self, params: Mapping[str, Any], reading_std: float):
         self.n_links = int(params["n_links"])
         self.n_readings = 1 + self.n_links
         self._nx = 2 * self.n_readings
         self._size = self._nx + self.n_links
         self.ticks = max(1, round(float(params["t_step"]) / PHYSICS_DT_S))
-        self._interval = _interval_function(params, model, self.ticks)
+        self._interval = _interval_function(params, self.ticks)
         self._drift = np.zeros(self._size)
         self._drift[self.n_readings : self._nx] = RATE_DRIFT_STD**2
         self.reading_std = max(float(reading_std), MIN_READING_STD)

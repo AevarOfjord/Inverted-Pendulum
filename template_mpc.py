@@ -573,7 +573,7 @@ def template_mpc(
         deadline_s=(
             float(params.t_step) if force_deadline is True
             else 0.0 if force_deadline is False
-            else float(params.t_step) if params.n_links <= DEADLINE_DEFAULT_MAX_LINKS else 0.0
+            else float(params.t_step) if params.n_links <= DEADLINE_DEFAULT_MAX_LINKS["acados"] else 0.0
         ),
     )
 

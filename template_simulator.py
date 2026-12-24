@@ -225,6 +225,24 @@ class Rk4Model:
         return np.vstack((start, states.T))
 
 
+class Rk4Plant:
+    """Plant with the interface of ``PhysicsSimulator`` that needs no generated acados code."""
+
+    def __init__(self, params: Mapping[str, Any]):
+        self._model = Rk4Model(params)
+        self._interval_s = float(params["t_step"])
+        self.current_state = np.zeros((int(params["state_size"]), 1))
+
+    def set_initial_state(self, x0: np.ndarray) -> None:
+        self.current_state = np.asarray(x0, dtype=float).reshape(-1, 1).copy()
+
+    def make_step(self, u: np.ndarray) -> np.ndarray:
+        """Advance by one control interval under constant force."""
+        force = float(np.asarray(u, dtype=float).reshape(-1)[0])
+        self.current_state = self._model.advance(self.current_state, force, self._interval_s).reshape(-1, 1)
+        return self.current_state.copy()
+
+
 class PhysicsSimulator:
     """Decoupled plant simulator: takes N substeps of PHYSICS_DT_S per control tick.
 

@@ -11,7 +11,7 @@ One successful swing-up shows that a swing-up is possible. This benchmark measur
 
 The balance band is the one used everywhere in the project: every link within 0.05 rad, every rate below 0.25 rad/s, and the cart within 0.1 m of center.
 
-The same starts are used for every mass error, so the columns can be compared directly. Links 1 to 5 run with the 20 ms deadline enforced. Links 6 and up run without it, because their solves are too slow.
+The same starts are used for every mass error, so the columns can be compared directly. The 20 ms deadline is enforced for every link count. With `PENDULUM_SOLVER=acados` it is enforced only up to 5 links, because longer chains take acados too long.
 
 ## With Sensor Noise
 

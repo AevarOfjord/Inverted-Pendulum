@@ -40,11 +40,10 @@ If the unconstrained run is also deadline-safe and scores better, it can be prom
 
 | Links | Accurate wording |
 | ---: | --- |
-| 1 to 5 | real-time in simulation, with high success rates from random starts and with masses off by up to 5% |
-| 6 to 7 | balances in simulation only when solve time is ignored, less often when the masses are off |
-| 8 | not solved |
+| 1 to 7 | real-time in simulation, with high success rates from random starts and with masses off by up to 5% |
+| 8 | real-time in simulation, balances in most trials (144 of 150) |
 
-The measured rates are in the [README](../README.md).
+The measured rates are in the [README](../README.md). They are for the [chain solver](chain_solver.md) in the Python-side simulation. The native runtime uses acados, which is too slow for 6 or more links.
 
 ## Runtime Paths
 

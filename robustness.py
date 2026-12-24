@@ -216,22 +216,24 @@ _WORKER: Dict[str, Any] = {}
 
 
 def _build_controller(
-    n_links: int, enforce_deadline: bool, sensor_noise: Optional[float] = None,
+    n_links: int, enforce_deadline: bool, backend: Optional[str] = None, sensor_noise: Optional[float] = None,
 ) -> Tuple[Any, SimulationParams]:
-    from simulation import attach_controller_models
-    from template_mpc import template_mpc
+    from simulation import build_controller
 
     params = get_default_parameters(n_links)
-    mpc = template_mpc(params, verbose=False, cache_root=SOLVER_CACHE, force_deadline=enforce_deadline)
-    attach_controller_models(mpc, params, reading_std=sensor_noise)
+    if backend is not None:
+        params = params.with_overrides(solver_backend=backend)
+    mpc = build_controller(
+        params, verbose=False, cache_root=SOLVER_CACHE, force_deadline=enforce_deadline, reading_std=sensor_noise,
+    )
     return mpc, params
 
 
-def _worker_trial(job: Tuple[int, int, float, bool, Optional[float]]) -> TrialResult:
-    n_links, seed, mass_error, enforce_deadline, sensor_noise = job
-    key = (n_links, enforce_deadline, sensor_noise)
+def _worker_trial(job: Tuple[int, int, float, bool, Optional[str], Optional[float]]) -> TrialResult:
+    n_links, seed, mass_error, enforce_deadline, backend, sensor_noise = job
+    key = (n_links, enforce_deadline, backend, sensor_noise)
     if _WORKER.get("key") != key:
-        _WORKER["controller"] = _build_controller(n_links, enforce_deadline, sensor_noise)
+        _WORKER["controller"] = _build_controller(*key)
         _WORKER["key"] = key
     mpc, params = _WORKER["controller"]
     return run_trial(mpc, params, seed, mass_error, enforce_deadline, sensor_noise)
@@ -256,15 +258,17 @@ def run_benchmark(
     output_directory: Optional[Path] = None,
     first_seed: int = FIRST_HELD_OUT_SEED,
     sensor_noises: Sequence[Optional[float]] = (None,),
+    backend: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run the benchmark for one link count and save the results as JSON.
 
     A sensor noise of None gives the controller the exact state.
     """
-    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS if enforce_deadline is None else enforce_deadline
-    _, params = _build_controller(n_links, enforce)  # compile once before the workers load it
+    backend = backend or get_default_parameters(n_links).solver_backend
+    enforce = n_links <= DEADLINE_DEFAULT_MAX_LINKS[backend] if enforce_deadline is None else enforce_deadline
+    _, params = _build_controller(n_links, enforce, backend)  # compile once before the workers load it
     jobs = [
-        (n_links, seed, float(error), enforce, noise)
+        (n_links, seed, float(error), enforce, backend, noise)
         for noise in sensor_noises for error in mass_errors for seed in range(first_seed, first_seed + trials)
     ]
     if workers > 1:
@@ -275,6 +279,7 @@ def run_benchmark(
 
     payload = {
         "n_links": n_links,
+        "solver": backend,
         "deadline_enforced": enforce,
         "control_interval_s": params.t_step,
         "horizon": params.n_horizon,
