@@ -248,7 +248,7 @@ def attach_controller_models(mpc: Any, params: SimulationParams, reading_std: Op
         if not (params.compensate_solve_time and params.estimate_link_masses):
             raise ValueError("Control from sensor readings needs compensate_solve_time and estimate_link_masses.")
         mpc.state_estimator = StateEstimator(params, reading_std)
-        mpc.recovery_model.tick_states(upright, 0.0, params.t_step)
+        mpc.expected_state = None
         mpc.balance_feedback = BalanceFeedback(params)
     elif params.estimate_link_masses:
         mpc.mass_estimator = LinkMassEstimator(params, mpc.recovery_model)
@@ -444,16 +444,15 @@ def _timed_make_step(
 
 
 def compute_control(
-    mpc: Any, x_current: np.ndarray, applied_force: Any, params: SimulationParams, time_used_s: float = 0.0,
+    mpc: Any, x_current: np.ndarray, applied_force: float, params: SimulationParams,
 ) -> Tuple[np.ndarray, float, bool]:
     """Compute the next command, returning (command, computation time, retried).
 
     With ``compensate_solve_time`` the command takes effect one control interval
     after ``x_current`` is measured.  ``applied_force`` is what the cart receives
-    until then (one value, or one per physics tick), so the solver starts from the state the model predicts for that
+    until then, so the solver starts from the state the model predicts for that
     moment.  When the link masses are estimated, the newest measurement updates the
-    model first.  Both steps are part of the reported computation time, and so is
-    ``time_used_s``, the part of the interval spent before this call.
+    model first.  Both steps are part of the reported computation time.
     """
     tic = time.perf_counter()
     estimator = getattr(mpc, "mass_estimator", None)
@@ -463,15 +462,12 @@ def compute_control(
         estimator.observe(x_current, None if params.compensate_solve_time else applied_force)
         mpc.set_mass_scale(estimator.scale)
     if params.compensate_solve_time:
-        if np.ndim(applied_force) > 0:
-            x_solve = mpc.recovery_model.tick_states(x_current, applied_force, params.t_step)[-1].reshape(-1, 1)
-        else:
-            x_solve = mpc.recovery_model.advance(x_current, applied_force, params.t_step).reshape(-1, 1)
+        x_solve = mpc.recovery_model.advance(x_current, applied_force, params.t_step).reshape(-1, 1)
         if estimator is not None:
             estimator.announce_force(applied_force)
     else:
         x_solve = x_current
-    preparation_time = time_used_s + time.perf_counter() - tic
+    preparation_time = time.perf_counter() - tic
     u_next, solve_time, retried = _timed_make_step(mpc, x_solve, params=params, time_used_s=preparation_time)
     return u_next, solve_time + preparation_time, retried
 
@@ -479,26 +475,35 @@ def compute_control(
 def control_from_readings(
     mpc: Any, readings: np.ndarray, applied_forces: Any, next_force: float, params: SimulationParams,
 ) -> Tuple[np.ndarray, np.ndarray, float, bool]:
-    """Run one control interval on position readings instead of an exact state.
+    """Run one control interval on encoder readings instead of an exact state.
 
-    ``readings`` holds the cart position and link angles after every physics tick of
-    the interval that just ended, during which ``applied_forces`` acted.
-    ``next_force`` was computed during that interval.  The cart gets it until the new
-    estimate is ready, and the corrected force from then on.  Returns (force in each
-    tick of the interval that starts now, command for the next interval, computation
-    time, retried).
+    ``readings`` holds the cart position and joint angles after every physics tick of the
+    interval that just ended, during which ``applied_forces`` acted.  ``next_force`` was
+    computed during that interval.  The cart gets it until the new estimate is ready, and
+    the corrected force from then on.  Both include the estimated friction of the cart,
+    which the solver's model leaves out.  Returns (force in each tick of the interval that
+    starts now, command for the next interval, computation time, retried).
     """
     tic = time.perf_counter()
     estimator = mpc.state_estimator
+    # Until the new estimate is ready, the friction expected from the previous one must do.
+    expected_state = estimator.state if mpc.expected_state is None else mpc.expected_state
+    _, uncorrected = estimator.compensate(expected_state, next_force)
     state = estimator.update(readings, applied_forces)
-    corrected = mpc.balance_feedback.correct(next_force, mpc.command_state, state, estimator.scale)
+    corrected = mpc.balance_feedback.correct(next_force, mpc.command_state, state, estimator.upright_slope)
     ready_tick = min(estimator.ticks, math.ceil((time.perf_counter() - tic) / PHYSICS_DT_S))
-    forces = np.full(estimator.ticks, corrected)
-    forces[:ready_tick] = next_force
+    planned = np.full(estimator.ticks, corrected)
+    planned[:ready_tick] = next_force
+    x_solve, forces = estimator.compensate(state, planned)
+    if ready_tick > 0:
+        forces[:ready_tick] = uncorrected[:ready_tick]
+        x_solve = estimator.predict(forces)
+    mpc.expected_state = x_solve
     mpc.set_mass_scale(estimator.scale)
-    estimation_time = time.perf_counter() - tic
-    command, solve_time, retried = compute_control(mpc, state, forces, params, time_used_s=estimation_time)
-    return forces, command, solve_time, retried
+    mpc.set_joint_friction(*estimator.joint_friction)
+    preparation_time = time.perf_counter() - tic
+    command, solve_time, retried = _timed_make_step(mpc, x_solve, params=params, time_used_s=preparation_time)
+    return forces, command, solve_time + preparation_time, retried
 
 
 def _resolve_applied_control(

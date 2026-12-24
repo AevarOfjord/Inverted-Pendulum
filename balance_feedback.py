@@ -12,14 +12,12 @@ MPC force is used unchanged.
 """
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
-import casadi as ca
 import numpy as np
 from scipy.linalg import expm, solve_discrete_are
 
 from params_schema import SimulationParams
-from template_model import build_symbolic_model
 
 # The feedback acts while every link is this close to upright and this slow.
 MAX_ANGLE_RAD = 0.3
@@ -40,20 +38,17 @@ class BalanceFeedback:
         self.n_links = params.n_links
         self._interval_s = float(params.t_step)
         self._force_limit = float(params.force_limit)
-        symbolic = build_symbolic_model(params)
-        x, u, p = symbolic["x"], symbolic["u"], symbolic["p"]
-        slope = ca.jacobian(symbolic["f_expl"], ca.vertcat(x, u))
-        upright = ca.substitute(slope, ca.vertcat(x, u), ca.DM.zeros(x.numel() + 1))
-        self._linearize = ca.Function("linearize_upright", [p], [upright], {"cse": True})
         self.reset()
 
     def reset(self) -> None:
-        """Forget the gain, which belongs to the link masses of one run."""
+        """Forget the gain, which belongs to the chain of one run."""
         self._gain: Optional[np.ndarray] = None
 
-    def gain(self, mass_scale: np.ndarray) -> np.ndarray:
-        """Return the LQR gain for a force held over one control interval."""
-        slope = np.asarray(self._linearize(mass_scale), dtype=float)
+    def gain(self, slope: np.ndarray) -> np.ndarray:
+        """Return the LQR gain for a force held over one control interval.
+
+        ``slope`` is the Jacobian of the motion at upright by (state, force).
+        """
         nx = slope.shape[0]
         augmented = np.zeros((nx + 1, nx + 1))
         augmented[:nx] = slope * self._interval_s
@@ -74,12 +69,17 @@ class BalanceFeedback:
         rates = state[2 + self.n_links :]
         return bool(np.max(np.abs(wrapped)) < MAX_ANGLE_RAD and np.max(np.abs(rates)) < MAX_RATE_RAD_S)
 
-    def correct(self, force: float, planned_state: Any, state: np.ndarray, mass_scale: np.ndarray) -> float:
-        """Return the force to apply at ``state`` when it was computed for ``planned_state``."""
+    def correct(
+        self, force: float, planned_state: Any, state: np.ndarray, upright_slope: Callable[[], np.ndarray],
+    ) -> float:
+        """Return the force to apply at ``state`` when it was computed for ``planned_state``.
+
+        ``upright_slope`` gives the argument for ``gain``, and is only called when one is needed.
+        """
         actual = np.asarray(state, dtype=float).reshape(-1)
         if planned_state is None or not self.near_upright(actual):
             return float(force)
         if self._gain is None:
-            self._gain = self.gain(mass_scale)
+            self._gain = self.gain(upright_slope())
         deviation = actual - np.asarray(planned_state, dtype=float).reshape(-1)
         return float(np.clip(force - self._gain @ deviation, -self._force_limit, self._force_limit))
