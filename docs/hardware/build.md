@@ -38,6 +38,8 @@ Prices were read on 2026-12-24 unless marked *est.*, and exclude shipping. Suppl
 
 Together this is roughly **€1,100** with a compatible rail and €1,500 with a HIWIN rail. The machined parts come on top if someone else makes them. For one link alone, leave out the joint 2 encoder, slip ring and link 2 parts, which saves about €100.
 
+**The ODrive must sit right behind the motor**, because its sensor reads a magnet on the motor shaft. Our 3D model of this rig wrongly shows it on the bench. To put it there, add an [ODrive OA1](https://shop.odriverobotics.com/products/odrive-rs485-magnetic-encoder) sensor behind the motor, as the [printed rig](printed_rig.md) does.
+
 The E5 has many order codes. We read `E5-5000-394-IE-D-H` plus a base and a packaging code from its data sheet. Confirm the code in the maker's configurator.
 
 ## Parts To Make

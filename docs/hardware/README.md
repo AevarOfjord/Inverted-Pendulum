@@ -5,6 +5,7 @@ A design for a physical pendulum with **one or two links**, the software that ru
 1. This page: the design and what it is expected to do.
 2. [Build](build.md): parts, prices, drawings, assembly, wiring and motor settings.
 3. [Bring-up](bring_up.md): safety tests, measurements and the first swing-up, in order.
+4. [Printed rig](printed_rig.md): a version without machined parts, made from bought and 3D printed parts only.
 
 ## Design
 
