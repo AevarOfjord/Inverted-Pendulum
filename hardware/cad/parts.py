@@ -30,9 +30,11 @@ RAIL_Y = -20.0
 CARRIAGE_SPACING = 90.0
 PULLEY_RADIUS = 40 * 5.0 / (2 * math.pi)  # 40 teeth, 5 mm pitch
 BELT_Y = -95.0
-PULLEY_Y = BELT_Y - PULLEY_RADIUS
+BELT_BACK = 1.13  # the belt's back runs this far outside its pitch line (HTD 5M)
+PULLEY_Y = BELT_Y - BELT_BACK - PULLEY_RADIUS  # so that the belt leaves the pulley level with the clamp
 BELT_Z = -11.0
 MOTOR_X = 930.0
+BUMPER_DEPTH = 37.0  # the encoder of joint 2 swings past, 39 mm in front of the beam
 
 
 def cylinder(diameter: float, z0: float, z1: float, x: float = 0.0, y: float = 0.0) -> cq.Workplane:
@@ -82,31 +84,41 @@ def bearing_housing() -> cq.Workplane:
 
 
 def shaft_1() -> cq.Workplane:
-    """10 mm h6 steel, 6 mm bore for the wires of encoder 2, which enter through the cross hole."""
-    shaft = cylinder(10, -14, 77, y=PIVOT_Y).cut(cylinder(6, -100, 100, y=PIVOT_Y))
-    return shaft.cut(cq.Workplane("XZ", origin=(0, PIVOT_Y, 64)).circle(2.5).extrude(20))
+    """10 mm h6 steel, 6 mm bore for the wires of encoder 2, which enter through the cross hole.
+
+    The cross hole is on the side of the shaft.  A knock on the link bends the shaft most at the
+    side that faces along the link, and a hole there would let it yield.
+    """
+    shaft = cylinder(10, -14, 79, y=PIVOT_Y).cut(cylinder(6, -100, 100, y=PIVOT_Y))
+    return shaft.cut(cq.Workplane("YZ", origin=(0, PIVOT_Y, 64)).circle(2.5).extrude(20))
 
 
 def hub(shaft_diameter: float, z0: float, z1: float, y: float, wire_hole: bool) -> cq.Workplane:
-    """Aluminium, turned.  Fixed to its shaft by two M4 set screws on filed flats."""
+    """Aluminium, turned.  Fixed to its shaft by two M4 set screws on filed flats.
+
+    With a wire hole, the link screws sit at 45 degrees so that none of them crosses the wires.
+    """
     part = cylinder(30, z0, z1, y=y).cut(cylinder(shaft_diameter, -100, 200, y=y))
-    part = drill(part, 3.3, ring(4, 22, y=y, first_deg=0))      # M4 thread: link
+    part = drill(part, 3.3, ring(4, 22, y=y, first_deg=45 if wire_hole else 0))  # M4 thread: link
     middle = (z0 + z1) / 2
-    for degrees in (45, 135):
+    for degrees in (0, 90) if wire_hole else (45, 135):  # 0 is up, 90 is -x
         screw = cq.Workplane("XZ", origin=(0, 0, 0)).circle(1.65).extrude(-30)
         part = part.cut(screw.rotate((0, 0, 0), (0, 0, 1), degrees).translate((0, y, middle)))
     if wire_hole:
-        part = part.cut(cq.Workplane("XZ", origin=(0, y, middle)).circle(2.5).extrude(20))
+        part = part.cut(cq.Workplane("YZ", origin=(0, y, middle)).circle(2.5).extrude(20))
     return part
 
 
 def link_1() -> cq.Workplane:
-    """6 mm aluminium flat bar, 30 mm wide, hanging down from joint 1."""
+    """8 mm aluminium flat bar, 30 mm wide, hanging down from joint 1.
+
+    At 6 mm a sideways knock of 50 N bent its tip by 11 mm.
+    """
     end = PIVOT_Y - LINK_LENGTH
-    bar = box(-15, 15, end, PIVOT_Y, 71, 77)
-    bar = bar.union(cylinder(30, 71, 77, y=PIVOT_Y)).union(cylinder(36, 71, 77, y=end))
+    bar = box(-15, 15, end, PIVOT_Y, 71, 79)
+    bar = bar.union(cylinder(30, 71, 79, y=PIVOT_Y)).union(cylinder(36, 71, 79, y=end))
     bar = drill(bar, 10.0, [(0, PIVOT_Y)])
-    bar = drill(bar, 4.3, ring(4, 22, y=PIVOT_Y, first_deg=0))
+    bar = drill(bar, 4.3, ring(4, 22, y=PIVOT_Y))
     bar = drill(bar, 8.0, [(0, end)])
     bar = drill(bar, 3.2, ring(4, 27, y=end))
     slot = box(-7, 7, end + 40, PIVOT_Y - 40, 60, 90).edges("|Z").fillet(6)
@@ -190,6 +202,62 @@ def motor_plate(slotted: bool) -> cq.Workplane:
     return drill(plate, 8.4, [(x, y) for x in (-35, 35) for y in (-20, -60)])
 
 
+STAND_X = 700.0
+STAND_HEIGHT = 210.0  # beam top to stand base; the plates of motor and idler reach down to 180
+
+
+def countersink(part: cq.Workplane, diameter: float, points: list[tuple[float, float, float]], direction: tuple[float, float, float]) -> cq.Workplane:
+    """Widen holes to 90 degree countersinks.  Each point is on the surface; direction leads into the part."""
+    for point in points:
+        part = part.cut(cq.Workplane(obj=cq.Solid.makeCone(diameter / 2, 0.0, diameter / 2, cq.Vector(*point), cq.Vector(*direction))))
+    return part
+
+
+def stand_upright() -> cq.Workplane:
+    """10 mm aluminium, bolted to both slots at the back of the beam with four M8 screws."""
+    plate = box(-50, 50, -STAND_HEIGHT, 0, -50, -40)
+    plate = drill(plate, 8.4, [(x, y) for x in (-35, 35) for y in (-20, -60)])
+    for x in (-38, 38):                                         # M6 thread from below: base
+        plate = plate.cut(cq.Workplane("XZ", origin=(x, -STAND_HEIGHT, -45)).circle(2.5).extrude(-18))
+    screws = [(0, 40 - STAND_HEIGHT), (0, 100 - STAND_HEIGHT)]
+    plate = drill(plate, 5.5, screws)
+    return countersink(plate, 11, [(x, y, -40) for x, y in screws], (0, 0, -1))
+
+
+def stand_base() -> cq.Workplane:
+    """10 mm aluminium, screwed to the bench behind the beam with four M8 screws."""
+    y0, y1 = -STAND_HEIGHT - 10, -STAND_HEIGHT
+    plate = box(-70, 70, y0, y1, -170, -40)
+    holes = [(-38, -45, 6.5), (38, -45, 6.5), (0, -110, 5.5)] + [(x, z, 8.4) for x in (-58, 58) for z in (-65, -155)]
+    for x, z, diameter in holes:
+        plate = plate.cut(cq.Workplane("XZ", origin=(x, 0, z)).circle(diameter / 2).extrude(300))
+    plate = countersink(plate, 13, [(-38, y0, -45), (38, y0, -45)], (0, 1, 0))
+    return countersink(plate, 11, [(0, y0, -110)], (0, 1, 0))
+
+
+def stand_gusset() -> cq.Workplane:
+    """10 mm aluminium.  Keeps the upright square to the base when the cart brakes."""
+    h = STAND_HEIGHT
+    outline = [(-50, -h), (-150, -h), (-150, 15 - h), (-65, 130 - h), (-50, 130 - h)]
+    web = cq.Workplane("YZ", origin=(-5, 0, 0)).polyline([(y, z) for z, y in outline]).close().extrude(10)
+    for y in (40 - h, 100 - h):                                 # M5 thread: upright
+        web = web.cut(cylinder(4.2, -66, -50, 0, y))
+    return web.cut(cq.Workplane("XZ", origin=(0, -h, -110)).circle(2.1).extrude(-14))  # M5 thread: base
+
+
+def bumper_bracket() -> cq.Workplane:
+    """Aluminium angle on the lower front slot of the beam.  The left one is its mirror image."""
+    bracket = box(0, 45, -80, -46, 0, 10).union(box(0, 12, -80, -46, 0, BUMPER_DEPTH))
+    bracket = bracket.cut(cq.Workplane("YZ", origin=(0, -63, 22)).circle(3.4).extrude(12))  # M8 thread
+    return drill(bracket, 8.4, [(31, -60)])
+
+
+def switch_cam() -> cq.Workplane:
+    """Printed or milled.  Presses the limit switch from 700 mm up to the bumper."""
+    cam = box(0, 66, -69, -39, 0, 3.2).faces("<X").edges(">Z").chamfer(2.4)
+    return countersink(drill(cam, 4.3, [(40, -60)]), 8.4, [(40, -60, 3.2)], (0, 0, -1))
+
+
 def slip_ring_bracket() -> cq.Workplane:
     """4 mm printed plastic or aluminium, on two 40 mm spacers behind the cart plate."""
     plate = box(-68, 68, 28, 72, -28, -24).edges("|Z").fillet(6)
@@ -215,6 +283,11 @@ CUSTOM = {
     "link_2": (link_2, ALUMINIUM, "link_2"),
     "motor_plate": (lambda: motor_plate(False), ALUMINIUM, "beam"),
     "idler_plate": (lambda: motor_plate(True), ALUMINIUM, "beam"),
+    "stand_upright": (stand_upright, ALUMINIUM, "beam"),
+    "stand_base": (stand_base, ALUMINIUM, "beam"),
+    "stand_gusset": (stand_gusset, ALUMINIUM, "beam"),
+    "bumper_bracket": (bumper_bracket, ALUMINIUM, "beam"),
+    "switch_cam": (switch_cam, PLASTIC, "beam"),
 }
 
 # Purchased parts: mass in kg and distance below joint 1 in mm.  The AMT22 mass is from its
@@ -225,6 +298,10 @@ BOUGHT_ON_LINKS = {
     "link_2": [("screws", 0.006, LINK_LENGTH)],
 }
 BOUGHT_ON_CART = [("two MGN15H carriages", 0.18), ("two 6000 bearings", 0.038), ("encoder 1", 0.03), ("slip ring", 0.03), ("electronics and box", 0.15), ("screws", 0.06), ("belt", 0.25), ("cable chain, moving half", 0.15)]
+
+
+# Where along the track the parts on the beam sit.  Stands, bumper brackets and cams come in pairs.
+PLACES = {"motor_plate": MOTOR_X, "idler_plate": -MOTOR_X, "stand_upright": STAND_X, "stand_base": STAND_X, "stand_gusset": STAND_X, "bumper_bracket": TRAVEL + 112, "switch_cam": TRAVEL + 17}
 
 
 def envelopes() -> dict[str, tuple[cq.Workplane, str]]:
@@ -240,7 +317,7 @@ def envelopes() -> dict[str, tuple[cq.Workplane, str]]:
         "pulley": (cylinder(70, -23.5, 1.5, MOTOR_X, PULLEY_Y), "beam"),
         "belt_top": (box(-MOTOR_X, MOTOR_X, BELT_Y - 4.0, BELT_Y, BELT_Z - 7.5, BELT_Z + 7.5), "belt"),
         "belt_bottom": (box(-MOTOR_X, MOTOR_X, 2 * PULLEY_Y - BELT_Y, 2 * PULLEY_Y - BELT_Y + 4.0, BELT_Z - 7.5, BELT_Z + 7.5), "belt"),
-        "bumpers": (box(-862, -830, -90, -45, 0, 40).union(box(830, 862, -90, -45, 0, 40)).cut(box(-900, 900, -100, -88, -40, 10)), "beam"),
+        "bumpers": (box(-862, -832, -78, -48, 7, BUMPER_DEPTH).union(box(832, 862, -78, -48, 7, BUMPER_DEPTH)), "beam"),
     }
 
 
@@ -271,8 +348,7 @@ def check_clearances(shapes: dict[str, cq.Workplane]) -> int:
     groups: dict[str, list[tuple[str, cq.Workplane]]] = {}
     for name, (_, _, group) in CUSTOM.items():
         shape = shapes[name]
-        if name in ("motor_plate", "idler_plate"):
-            shape = shape.translate((MOTOR_X if name == "motor_plate" else -MOTOR_X, 0, 0))
+        shape = shape.translate((PLACES.get(name, 0.0), 0, 0))
         if group == "one_link":
             continue  # fits inside the envelope of the joint 2 housing it replaces
         groups.setdefault("link_1" if group == "joint_2" else group, []).append((name, shape))
@@ -301,6 +377,11 @@ def check_clearances(shapes: dict[str, cq.Workplane]) -> int:
     for x in (-TRAVEL, 0.0, TRAVEL):
         moved = [(name, shape.translate((x, 0, 0))) for name, shape in groups["cart"]]
         overlap(moved, groups["beam"] + groups["belt"], f"with the cart at {x:.0f} mm")
+    bumpers = [item for item in groups["beam"] if item[0] in ("bumpers", "bumper_bracket")]
+    for angle_1 in range(0, 360, 15):  # joint 2 meets the bumpers before the cart does
+        for x in range(500, 751, 50):
+            shifted = [(name, shape.translate((x, 0, 0))) for name, shape in turned(groups["link_1"], angle_1, PIVOT_Y)]
+            overlap(shifted, bumpers, f"at link 1 angle {angle_1}, cart {x} mm")
     for angle_1 in range(0, 360, 30):
         link_1_now = turned(groups["link_1"], angle_1, PIVOT_Y)
         for x in (-TRAVEL, 0.0, TRAVEL):
