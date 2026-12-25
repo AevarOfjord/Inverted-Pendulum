@@ -6,7 +6,12 @@ A design for a real pendulum on a cart, with the software that runs it and a sim
 2. [Build](build.md): parts, prices, printing, assembly, wiring and motor settings.
 3. [Bring-up](bring_up.md): safety tests, measurements and the first swing-up, in order.
 
-The [3D model](https://claude.ai/artifact/JGeDnUnb5A3eausoBoTus9) shows all five links, and lets you pick one to five and play a simulated swing-up (private until its owner shares it).
+There is a 3D model of each build, with its parts and screws, the strength estimates, and a simulated swing-up to play:
+
+- [printed, one to three links](https://claude.ai/artifact/1qeLeFypwh9x5dsw4ZH4xb)
+- [metal, four and five links](https://claude.ai/artifact/JGeDnUnb5A3eausoBoTus9)
+
+Both are private until their owner shares them.
 
 ## How Many Links
 
@@ -87,9 +92,9 @@ We chose these without asking:
 | **Balanced**: every link within 0.1 rad for the last 5 s | 50 of 50 | 50 of 50 | 50 of 50 | 48 of 50 | **11 of 50** |
 | Stayed up: every link within 0.5 rad for the last 5 s | 50 of 50 | 50 of 50 | 50 of 50 | 49 of 50 | **16 of 50** |
 | Time until upright, median | 1.1 s | 1.1 s | 1.7 s | 3.3 s | 5.6 s |
-| Farthest from the middle | 0.36 m | 0.72 m | 0.91 m | 1.15 m | 1.21 m |
-| Highest cart speed | 1.4 m/s | 2.2 m/s | 2.5 m/s | 3.4 m/s | 3.3 m/s |
-| Highest motor power at the cart | 44 W | 132 W | 157 W | 357 W | 210 W |
+| Farthest from the middle | 0.36 m | 0.71 m | 0.91 m | 1.15 m | 1.21 m |
+| Highest cart speed | 1.4 m/s | 2.2 m/s | 2.4 m/s | 3.4 m/s | 3.3 m/s |
+| Highest motor power at the cart | 44 W | 128 W | 158 W | 357 W | 210 W |
 
 Distance, speed and power are the largest values in the tries that balanced.
 

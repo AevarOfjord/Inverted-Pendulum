@@ -9,7 +9,7 @@ Commands start with `.venv/bin/python -m rig`. Add `--port /dev/ttyACM0` (`COM3`
 Leave the 24 V supply unplugged and power the Teensy by USB. Remove the links.
 
 1. Measure every Teensy input with a multimeter before connecting it: never above 3.3 V.
-2. Check that the emergency stop opens the Teensy loop at once and the contactor after 0.5 s, and that the screen's door and any wire of either loop you pull out do the same.
+2. Check that the emergency stop opens the Teensy loop at once and the contactor after 0.5 s, and that the door lock's escape release and any wire of either loop you pull out do the same.
 3. Check that each limit switch opens at ±1.25 m and stays open until the bumper.
 4. Push the cart into each bumper by hand. Nothing else may touch.
 
@@ -41,7 +41,8 @@ Every command that drives the motor first lets the cart find the track's center.
 | --- | --- |
 | Press the emergency stop | brakes at once, and the motor loses power after 0.5 s |
 | Press the emergency stop with the Teensy's stop wire bridged | no braking, but the motor still loses power after 0.5 s. Remove the bridge afterwards |
-| Open the screen's door | the same as the emergency stop |
+| Pull on the screen's door | it stays locked, and the cart keeps moving |
+| Press the emergency stop, then pull on the door | it stays locked until the timer has run out. The same must hold when you unplug the 24 V supply |
 | Pull the USB cable | brakes and stops within 0.1 s |
 
 Then try to start in two states that you prepare with the supply unplugged. With the CAN connector pulled, and with the battery of joint 1 switched off, it must refuse.
@@ -112,7 +113,7 @@ The program takes "hanging still" as straight down. Friction makes that slightly
 Add **one link at a time**, and only when the present number succeeds ten times in a row for 20 seconds. Then repeat step 2 for the new joint, step 4 and step 5.
 
 - **Stop at three links with the printed build.** Change to the [metal build](build.md#the-metal-build-for-four-and-five-links) before the fourth.
-- **Every try ends with a fall.** After each one, wait until every link hangs still, unplug the 24 V supply and clamp the cart. Then look at the shafts, link ends, clamps and bearings before you start again. Replace a bearing that feels rough and a shaft that is no longer straight.
+- **Every try ends with a fall.** After each one, wait until every link hangs still, unplug the 24 V supply and clamp the cart. Then look at the shafts, link ends, clamps and bearings before you start again. Replace a bearing that feels rough and a shaft that is no longer straight. Replace printed link ends at the first crack or white line, and after 50 hard falls at the latest. The 50 is a guess, because we only estimated single falls.
 - **With five links, expect failed tries even when everything is right.** The [overview](README.md#expected-results) shows how many failed in simulation.
 
 Keep the logs. The columns hold every reading, force and estimate, which shows where the machine and the model differ.

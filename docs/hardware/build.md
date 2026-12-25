@@ -2,7 +2,7 @@
 
 The design and what to expect are in the [overview](README.md). When the rig is built, continue with the [bring-up](bring_up.md).
 
-**Nobody has built or tested this.** Everything here comes from drawings, data sheets and simulation. Have someone with mechanical and electrical experience check it before you power it. The [3D model](https://claude.ai/artifact/JGeDnUnb5A3eausoBoTus9) shows every part and screw in place (private until its owner shares it).
+**Nobody has built or tested this.** Everything here comes from drawings, data sheets and simulation. Have someone with mechanical and electrical experience check it before you power it. The 3D models show the machine with its screws in place, but not the screen, its door lock, the stop button or the wires. **You need those too before the motor gets power.** There are two models: the [printed build](https://claude.ai/artifact/1qeLeFypwh9x5dsw4ZH4xb) for one to three links, and the [metal build](https://claude.ai/artifact/JGeDnUnb5A3eausoBoTus9) for four and five (private until their owner shares them).
 
 ## Safety
 
@@ -12,7 +12,7 @@ The design and what to expect are in the [overview](README.md). When the rig is 
 - **The belt can pull in fingers.** A rim around each pulley leaves only two slots for the belt. The long strands between them are open. Keep hands off the track while the motor has power.
 - **The emergency stop brakes first and cuts the power half a second later.** The microcontroller brakes, and a relay cuts the power whatever the microcontroller does. If the microcontroller has failed, the cart coasts into the foam buffers. At full speed they may not save the cart.
 - **The rig hangs on a wall.** Screw it into wooden studs or use anchors made for your wall. Do not use drywall anchors.
-- **Lithium cells** ride on the links. Use cells with a protection circuit, take them off to charge them, hold each one with a strap, and replace any that is dented or swollen.
+- **Lithium cells** ride on the links. Use cells with a protection circuit, take them off to charge them, keep each one behind its screwed cover, and replace any that is dented or swollen.
 - **Mains voltage:** the power supply has open mains terminals. Have an electrician mount it in a closed, earthed metal box with a fused mains inlet. Connect the box's earth to the aluminium beam. Unplug it before you touch the wiring.
 - The limits in the microcontroller are not a certified safety system.
 
@@ -28,7 +28,7 @@ Only the links change. The track, cart drive, electronics and software are the s
 | 4 | aluminium | 2.6 m | 5.2 m |
 | 5 | aluminium | 3.2 m | 5.7 m |
 
-The height is centered on the first joint, because the links reach as far up as down. The width covers the links at both ends of the track.
+The height is centered on the first joint, because the links reach as far up as down. **Hang the rig so that the first joint is 1.1 m above the floor for one to three links, 1.4 m for four and 1.7 m for five.** Check that the ceiling is high enough. The width covers the links at both ends of the track.
 
 **Start with one link, even if you want five.** Each added link uses the same parts again.
 
@@ -86,11 +86,12 @@ US prices were read on 2026-12-24 or 2026-12-25 where a link is given. The rest 
 | Joint 1 | the parts for one joint, below | |
 | Power supply | 24 V, 25 A from a known maker, such as the [Mean Well PSP-600-24](https://uk.rs-online.com/web/p/switching-power-supplies/6448278) | $150 *est.* |
 | Mains box | closed metal box with a fused mains inlet, vents and strain relief, fitted by an electrician | $60 *est.*, plus the work |
-| Stop chain | stop button with two normally closed contacts, 24 V contactor for 40 A DC, 25 A fuse, two normally closed roller switches, a normally closed safety switch with two contacts for the screen's door, a 90 °C thermostat for the brake resistor | $60 *est.* |
+| Stop chain | stop button with two normally closed contacts, 24 V contactor for 40 A DC, 25 A fuse, two normally closed roller switches, a 90 °C thermostat for the brake resistor | $60 *est.* |
 | Stop delay | 24 V off-delay relay, set to 0.5 s, with a contact for the contactor's coil | $25 *est.* |
+| Door lock | 24 V safety switch with guard locking, power to release, escape release, two contacts for "closed and locked", and a timer relay of 10 minutes or more | $150 *est.* |
 | Signals | 3.3 V CAN transceiver, USB isolator for 480 Mbit/s, shielded cable | $50 *est.* |
 | Mounting board | plywood, 700 x 300 x 12 mm | $15 *est.* |
-| Screws, slot nuts, heat-set inserts | M2.5 to M8, wall screws 8 x 90 mm. The 3D model lists each size | $70 *est.* |
+| Screws, slot nuts, heat-set inserts | M2.5 to M8, wall screws 8 x 90 mm. The 3D models list each size | $70 *est.* |
 | Filament | 3 kg PETG | $50 *est.* |
 
 ### For Every Link
@@ -106,7 +107,7 @@ US prices were read on 2026-12-24 or 2026-12-25 where a link is given. The rest 
 | Collar and shims | DIN 705 A10 collar, two 10 x 16 x 1 mm shims | $3 *est.* |
 | Tube | 6061-T6 aluminium, 3/4 in outside, 0.049 in wall, 260 mm | $4 *est.* |
 
-That is roughly **$1,450 to $1,800 for one link**, and about **$55 for each further link**.
+That is roughly **$1,600 to $1,950 for one link**, and about **$55 for each further link**.
 
 **For four and five links**, also order from an online machining service. We guess $700 to $1,500 for a set. The STEP files are in [`hardware/metal/`](../../hardware/metal).
 
@@ -146,6 +147,8 @@ The files in [`hardware/printed/`](../../hardware/printed) are for a **Bambu Lab
 | `lower_end` | N - 1 | 8 | 80% | yes |
 | `upper_end_tip` | 1 | 8 | 80% | yes |
 | `tip_end` | 1 | 4 | 40% | |
+| `link_cover` | N - 1 | 3 | 100% | |
+| `cart_cover` | 2 | 3 | 100% | |
 | `inner_spacer`, `outer_spacer`, `sensor_cap` | N of each | 4 | 100% | |
 | `motor_bracket` | 1 | 9 | 80% | yes |
 | `drive_pulley`, `idler_pulley` | 1 of each | 6 | 60% | |
@@ -156,7 +159,7 @@ The files in [`hardware/printed/`](../../hardware/printed) are for a **Bambu Lab
 | `switch_holder` | 2 | 4 | 100% | |
 | `receiver_box` | 1 | 3 | 30% | |
 
-**Four and five links** use the folder [`four_and_five/`](../../hardware/printed/four_and_five) instead of `cart_body`, `upper_end`, `lower_end`, `upper_end_tip`, the spacers and `sensor_cap`:
+**Four and five links** use the folder [`four_and_five/`](../../hardware/printed/four_and_five) instead of `cart_body`, `upper_end`, `lower_end`, `upper_end_tip`, `link_cover`, `cart_cover`, the spacers and `sensor_cap`:
 
 | File | How many | Walls | Infill |
 | --- | --- | ---: | ---: |
@@ -188,7 +191,7 @@ Do not do this to the idler bearings.
 5. Fit the cart body on all carriages with four M3 screws each.
 6. **Joint 1:** slide the two bearings with the spacers and the collar into the cart body. Push the shaft through, with the magnet glued to its rear end. The magnet must sit within 0.2 mm of the shaft's center. Close with the sensor cap. The sensor chip sits about 1 mm behind the magnet.
 7. **Links:** put a tube in its two ends, use the holes in the ends to guide a 3 mm drill, and bolt it with M3 screws and lock nuts. Every link but the last gets a `lower_end`. The last one gets the `tip_end`. **Do not add weight to the tip.** It makes the chain harder to balance.
-8. Fit bearings, sensor, radio board and battery into every `lower_end` as in step 6. Hold the battery and the board with a tight strap around the part.
+8. Fit bearings, sensor, radio board and battery into every `lower_end` as in step 6. Measure the battery with its protection board before you order: it must fit a pocket of 31 x 21 x 5.5 mm. **Never press it in.** Put a strip of thin foam behind the battery and the board, so that they cannot rattle. Lay the wires in the channel at the lower edge of the `link_cover`, slide it down the tube over both, and close it with two M2.5 x 6 mm screws. **Check that no wire is under the edge of the cover.** Smooth the holes and the channel with a file first. **Put the cover on the tube before the `upper_end`**, because it does not fit over it. To charge a battery, take out the two screws and slide the cover up. The battery and the board on the cart sit behind a `cart_cover` each, with two M2.5 x 8 mm screws.
 9. Clamp each link's hub on the shaft of the joint before it, and tighten the collar behind the front bearing, so that the shaft cannot slide out. Put medium threadlocker on both screws, tighten them to the makers' torque, mark them with a paint line, and check the marks before every run. Each link swings in front of the one before.
 10. Bolt the motor bracket to the right end and both idler plates to the left end. The idler bolt must be held by **both** plates.
 11. Clamp the belt with its teeth in the grooves. Slide the idler until each strand pulls with about 100 N. A free strand of length L (m) then hums at `sqrt(100 / belt mass per meter) / (2 L)` Hz.
@@ -201,9 +204,11 @@ Do not do this to the idler bearings.
 It keeps people out and stops parts that come loose. We did not calculate or test it.
 
 - **Where:** across the front, at least 0.75 m from the wall, and across both ends. The wall closes the back.
-- **How large:** at least the free height in the table [above](#choose-the-number-of-links-first) and 200 mm more than its free width, and down to the floor.
+- **How high:** from the floor to at least 2.4 m for one to three links, 3.0 m for four and 3.5 m for five, with the first joint at the height given [above](#choose-the-number-of-links-first). If the joint hangs higher, make the screen higher by the same amount. If it would reach the ceiling, close it there.
+- **How wide:** 200 mm more than the free width in that table.
 - **How:** a frame of 2 x 4 in lumber, screwed to the wall and the floor, covered with welded steel mesh of 1/2 in, 16 gauge or thicker. Put 3/16 in clear polycarbonate on the part you look through. Do not use acrylic, which breaks into sharp pieces.
-- **Door:** one, with a normally closed safety switch in series with the stop button. Never tape or bridge it. Nothing in this guide needs the motor while the door is open: the cart finds the ends of the track by itself. A door latch that only opens without power for the motor is better still.
+- **Door:** one, with a normally closed safety switch in series with the stop button. Never tape or bridge it. Nothing in this guide needs the motor while the door is open: the cart finds the ends of the track by itself. That switch only stops the motor, and the links swing on for minutes. So the door also needs a lock:
+- **Door lock:** a safety switch with guard locking that stays locked without power ("power to release") and has an escape release on the inside. Release it through a timer relay that starts when the contactor drops out. Set the timer longer than the longest time you measure until every link hangs still, and start with 10 minutes. Test both before the first swing-up: the door must stay shut when the motor stops, and when the power fails.
 - **Sign on the door:** *Keep closed until every link hangs still. Then unplug the 24 V supply.*
 
 Plan about $150 *est.* for one link and $300 *est.* for five.
@@ -227,7 +232,7 @@ Nothing on the cart or the links needs a cable. Each joint has its own battery a
 
 - **Motor power:** 24 V supply, fuse, contactor, ODrive. The first stop button contact, the door switch and the brake resistor's thermostat, all in series, feed the off-delay relay, and that relay feeds the contactor coil, with a flyback diode across the coil. Pressing the button makes the Teensy brake at once, and cuts the power 0.5 s later. A broken wire does the same.
 - **Motor power wires:** 10 AWG copper from the supply to the ODrive and the motor.
-- **Brake resistor:** a driver that fails could heat it with almost 300 W, and the fuse would not blow. Screw a normally closed thermostat that opens at 90 °C to it, and wire that in series with the stop button. Put a perforated metal cover over it. Connect it to the ODrive and mount it on the aluminium beam, at least 100 mm from plywood, plastic and cables. It gets hot. It is not in the 3D model.
+- **Brake resistor:** a driver that fails could heat it with almost 300 W, and the fuse would not blow. Screw a normally closed thermostat that opens at 90 °C to it, and wire that in series with the stop button. Put a perforated metal cover over it. Connect it to the ODrive and mount it on the aluminium beam, at least 100 mm from plywood, plastic and cables. It gets hot.
 - **CAN:** twisted pair at 1 Mbit/s, with 120 Ω at both ends and a shared ground wire.
 - **OA1:** to the RS485 port of the ODrive.
 - Keep motor wires short and away from the receiver board.

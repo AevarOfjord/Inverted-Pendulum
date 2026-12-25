@@ -41,9 +41,9 @@ horizons = [50, 50, 75, 80, 90, 100]  # look-ahead in steps of 20 ms, for 1 to 6
 # Every link but the last.  Mass and inertia include the next joint with its sensor and battery.
 [links.middle]
 length = 0.30
-mass = 0.327
-com = 0.1494                # from its joint to its center of mass
-inertia = 0.005594          # about its center of mass
+mass = 0.337
+com = 0.1518                # from its joint to its center of mass
+inertia = 0.005660          # about its center of mass
 damping = 2.0e-4            # N m s
 dry_friction = 2.5e-4       # N m.  Needs bearings without grease, with a drop of light oil
 
