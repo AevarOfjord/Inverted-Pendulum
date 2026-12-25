@@ -11,7 +11,7 @@ import numpy as np
 
 from rig import protocol
 from rig.config import Rig
-from rig.controller import LINK_LATENCY_S, RigController, Step
+from rig.controller import USB_DELAY_S, RigController, Step
 from rig.protocol import Decoder, Fault, StartReply, State, Telemetry
 
 
@@ -109,8 +109,12 @@ def prepare(connection: Connection, rig: Rig) -> Telemetry:
 
 def swing_up(connection: Connection, controller: RigController, seconds: float) -> RunResult:
     """Swing up and balance for ``seconds`` in total, then stop the cart."""
-    report = connection.next(newest=True)
-    controller.start(controller.positions(report)[-1])
+    positions = controller.positions(connection.next(newest=True))
+    complete = positions[np.isfinite(positions).all(axis=1)]
+    while not len(complete):  # the radio can lose a message, and without the last joint there is none
+        positions = controller.positions(connection.next(newest=True))
+        complete = positions[np.isfinite(positions).all(axis=1)]
+    controller.start(complete[-1])
     connection.send(protocol.start())
     interval_s = float(controller.params.t_step)
     reports: List[Telemetry] = []
@@ -143,8 +147,8 @@ def swing_up(connection: Connection, controller: RigController, seconds: float) 
             controller.absorb(missed)
         began = time.perf_counter()
 
-        def send_correction(push: protocol.Push, interval: int = report.interval + 1, began: float = began) -> None:
-            connection.send(protocol.correct(interval, push), time.perf_counter() - began + LINK_LATENCY_S)
+        def send_correction(forces: np.ndarray, interval: int = report.interval + 1, began: float = began) -> None:
+            connection.send(protocol.correct(interval, forces), time.perf_counter() - began + USB_DELAY_S)
 
         try:
             step = controller.step(report, send_correction)
@@ -153,7 +157,7 @@ def swing_up(connection: Connection, controller: RigController, seconds: float) 
             break
         reports.append(report)
         connection.send(
-            protocol.plan(report.interval + 2, step.push, step.reserve), time.perf_counter() - began + LINK_LATENCY_S,
+            protocol.plan(report.interval + 2, step.forces, step.reserve), time.perf_counter() - began + USB_DELAY_S,
         )
         steps.append(step)
         late += int(step.late)

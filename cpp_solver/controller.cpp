@@ -314,6 +314,17 @@ Command Controller::plan() {
     return solve(now_.data(), reacted_);
 }
 
+void Controller::forecast(double planned, double* forces) {
+    std::fill(planned_.begin(), planned_.end(), planned);
+    std::copy(planned_.begin(), planned_.end(), forces);
+    if (!settings_.compensate_friction) return;
+    std::copy_n(expected_.begin(), nx_, now_.begin());
+    double acting = expected_acting_;
+    state_estimator_->compensate(now_.data(), acting, planned_.data(), forces);
+    for (int k = 0; k < ticks_; ++k)
+        if (!std::isfinite(forces[k])) forces[k] = planned;
+}
+
 bool Controller::absorb(const double* readings, const double* applied) {
     const bool usable = state_estimator_->update(readings, applied);
     std::copy_n(state_estimator_->state(), nx_, expected_.begin());
@@ -350,6 +361,9 @@ const double* controller_mass_scale(void* controller) {
 int controller_estimator_settings_size() { return sizeof(chain::EstimatorSettings); }
 void controller_begin(void* controller, const double* first_reading, chain::Command* command) {
     *command = static_cast<chain::Controller*>(controller)->begin(first_reading);
+}
+void controller_forecast(void* controller, double planned, double* forces) {
+    static_cast<chain::Controller*>(controller)->forecast(planned, forces);
 }
 int controller_react(void* controller, const double* readings, const double* applied, double planned, double* forces) {
     return static_cast<chain::Controller*>(controller)->react(readings, applied, planned, forces);

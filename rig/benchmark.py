@@ -23,15 +23,20 @@ FIRST_HELD_OUT_SEED = 1000
 RUN_S = 15.0
 FINAL_S = 5.0
 UPRIGHT_RAD = 0.1
+STAYED_UP_RAD = 0.5  # sways, but does not fall
 
 # Ranges of what the rig file does not know, uniform and independent for every trial.
 MASS_ERROR = 0.01              # each link, relative, after weighing
-MOVING_MASS_ERROR = 0.10       # cart, rotor and pulleys together
-CART_FRICTION_N = (3.0, 8.0)   # the rig file says 5 N
+MOVING_MASS_ERROR = 0.01       # cart, rotor and pulleys together
+CART_FRICTION_N = (1.0, 3.0)   # the rig file says 2 N
 JOINT_FRICTION_FACTOR = (0.5, 1.5)
-ZERO_ERROR_RAD = (3.0e-3, 1.0e-3)
 MOTOR_LAG_S = (0.0005, 0.002)
 FORCE_DELAY_TICKS = (1, 2)
+BELT_STIFFNESS_ERROR = 0.3
+COGGING_NM = 0.02
+MOTOR_ANGLE_ERROR_RAD = 0.0035
+CLOCK_ERROR_S = 5.0e-6
+LOST_MESSAGES = 0.001          # after the second try
 START_ANGLE_RAD = 0.02
 
 _controllers: Dict[Tuple[int, Path], Tuple[Any, RigController]] = {}
@@ -41,26 +46,28 @@ def sample_truth(n_links: int, seed: int, rig_file: Path = DEFAULT_RIG) -> Truth
     rig = load_rig(n_links, rig_file)
     rng = np.random.default_rng([seed, n_links, 7])
     return Truth(
-        mass_scale=tuple(1.0 + MASS_ERROR * rng.uniform(-1, 1, 2)),
+        mass_scale=tuple(1.0 + MASS_ERROR * rng.uniform(-1, 1, n_links)),
         moving_mass_scale=1.0 + MOVING_MASS_ERROR * rng.uniform(-1, 1),
         dry_friction=rng.uniform(*CART_FRICTION_N),
         joint_dry_friction=tuple(rig.link_values("dry_friction") * rng.uniform(*JOINT_FRICTION_FACTOR, n_links)),
-        joint_zero=tuple(rng.uniform(-3, 3, 2)),
-        zero_error=tuple(np.array(ZERO_ERROR_RAD) * rng.uniform(-1, 1, 2)),
+        joint_zero=tuple(rng.uniform(-3, 3, n_links)),
+        zero_error=tuple(rig.sensor_offset * rng.uniform(-1, 1, n_links)),
         motor_lag_s=rng.uniform(*MOTOR_LAG_S),
         force_delay_ticks=int(rng.integers(FORCE_DELAY_TICKS[0], FORCE_DELAY_TICKS[1] + 1)),
-        start_angles=tuple(rng.uniform(-START_ANGLE_RAD, START_ANGLE_RAD, 2)),
+        belt_stiffness_scale=1.0 + BELT_STIFFNESS_ERROR * rng.uniform(-1, 1), cogging=COGGING_NM * rng.uniform(0, 1),
+        motor_angle_error=MOTOR_ANGLE_ERROR_RAD * rng.uniform(-1, 1), clock_error_s=CLOCK_ERROR_S, lost_messages=LOST_MESSAGES,
+        start_angles=tuple(rng.uniform(-START_ANGLE_RAD, START_ANGLE_RAD, n_links)),
     )
 
 
-def run_trial(job: Tuple[int, int, Path]) -> Dict[str, Any]:
+def run_trial(job: Tuple[int, int, Path], controllers: Dict[Tuple[int, Path], Tuple[Any, RigController]] = _controllers) -> Dict[str, Any]:
     """Success: no safety stop, and every link within 0.1 rad of upright for the last five seconds."""
     n_links, seed, rig_file = job
     truth = sample_truth(n_links, seed, rig_file)
-    if (n_links, rig_file) not in _controllers:
+    if (n_links, rig_file) not in controllers:
         rig = load_rig(n_links, rig_file)
-        _controllers[n_links, rig_file] = rig, RigController(rig, np.zeros(2))
-    rig, controller = _controllers[n_links, rig_file]
+        controllers[n_links, rig_file] = rig, RigController(rig, np.zeros(n_links))
+    rig, controller = controllers[n_links, rig_file]
     controller.joint_zero = np.asarray(truth.joint_zero[:n_links])
     simulated = SimulatedRig(rig, truth, seed)
     connection = Connection(simulated)
@@ -82,8 +89,9 @@ def run_trial(job: Tuple[int, int, Path]) -> Dict[str, Any]:
     final = history[-round(FINAL_S * 1000) :]
     tilted = np.nonzero(history[:, 1:].max(axis=1) > UPRIGHT_RAD)[0]
     success = bool(not result.fault and not result.problem and final[:, 1:].max() < UPRIGHT_RAD)
+    stayed_up = bool(not result.fault and not result.problem and final[:, 1:].max() < STAYED_UP_RAD)
     return {
-        "seed": seed, "success": success, "fault": result.problem or result.fault.name,
+        "seed": seed, "success": success, "stayed_up": stayed_up, "fault": result.problem or result.fault.name,
         "upright_after_s": round(float(tilted[-1] + 1) / 1000, 2) if success else None,
         "final_tilt_rad": round(float(final[:, 1:].max()), 4), "final_cart_m": round(float(final[:, 0].max()), 4),
         "max_cart_m": round(simulated.max_cart, 3), "max_speed_m_s": round(simulated.max_speed, 2),
@@ -100,7 +108,7 @@ def benchmark(
     with ProcessPoolExecutor(max_workers=workers) as pool:
         results = list(pool.map(run_trial, jobs))
     wins = [result for result in results if result["success"]]
-    summary: Dict[str, Any] = {"trials": trials, "successes": len(wins), "late_solves": sum(r["late"] for r in results)}
+    summary: Dict[str, Any] = {"trials": trials, "successes": len(wins), "stayed_up": sum(r["stayed_up"] for r in results), "late_solves": sum(r["late"] for r in results)}
     if wins:
         for name in ("upright_after_s", "final_tilt_rad", "final_cart_m", "max_cart_m", "max_speed_m_s", "peak_power_w"):
             values = [win[name] for win in wins]

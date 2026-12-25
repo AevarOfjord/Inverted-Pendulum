@@ -92,7 +92,7 @@ class Estimator final : public StateEstimator {
         std::fill(covariance_.begin(), covariance_.end(), 0.0);
         const auto at = [&](int i, int j) -> double& { return covariance_[i * SIZE + j]; };
         const double noise = s_.reading_std * s_.reading_std, offset = s_.offset_std * s_.offset_std;
-        at(0, 0) = noise;
+        at(0, 0) = s_.cart_reading_std * s_.cart_reading_std;
         for (int i = 0; i < N; ++i) {
             for (int j = 0; j < N; ++j) at(1 + i, 1 + j) = (std::min(i, j) + 1) * (noise + offset);
             for (int j = 0; j <= i; ++j) at(1 + i, DYNAMIC + j) = at(DYNAMIC + j, 1 + i) = -offset;
@@ -370,15 +370,25 @@ class Estimator final : public StateEstimator {
 
     // ---- Statistics ------------------------------------------------------------------
 
+    // Stretch per force: the short way to the motor and the long way round share the load.
+    double belt_compliance(double position) const {
+        if (!(s_.belt_stiffness > 0.0)) return 0.0;
+        const double near = std::min(std::max(s_.belt_to_motor - position, 0.0), s_.belt_length);
+        return near * (s_.belt_length - near) / (s_.belt_length * s_.belt_stiffness);
+    }
+
     // Errors of the simulated interval in standard deviations of a reading.
     void compare(const double* offsets, const double* readings) {
         counted_ = 0;
-        const double inverse = 1.0 / s_.reading_std;
         for (int k = 0; k < ticks_; ++k) {
             const double* x = &path_[(k + 1) * NX];
+            // The motor runs ahead of the cart by what its force, less that for the rotor, stretches the belt.
+            const double acceleration = (x[NQ] - x[NQ - NX]) / s_.tick_s;
+            const double stretch = belt_compliance(x[0]) * (actings_[k + 1] - s_.rotor_mass * acceleration);
             for (int i = 0; i < NQ; ++i) {
                 const double reading = readings[k * NQ + i];
-                const double expected = i == 0 ? x[0] : x[i] - (i > 1 ? x[i - 1] : 0.0) + offsets[i - 1];
+                const double expected = i == 0 ? x[0] + stretch : x[i] - (i > 1 ? x[i - 1] : 0.0) + offsets[i - 1];
+                const double inverse = 1.0 / (i == 0 ? s_.cart_reading_std : s_.reading_std);
                 const bool present = std::isfinite(reading);
                 double* row = &observed_[(k * NQ + i) * COLUMNS];
                 for (int j = 0; j < COLUMNS; ++j) row[j] *= present ? inverse : 0.0;

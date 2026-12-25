@@ -4,16 +4,16 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass
 from enum import IntEnum
-from typing import List, NamedTuple
+from typing import List, Sequence
 
 import numpy as np
 
 from rig.config import Rig
 
 TICKS = 20
-MAX_LINKS = 2
+MAX_LINKS = 6
 TELEMETRY = 16
-_MAX_PAYLOAD = 512
+_MAX_PAYLOAD = 1024
 _TELEMETRY_FORMAT = f"<I4Bf{TICKS}f{TICKS * MAX_LINKS}f{TICKS}f"
 
 
@@ -45,14 +45,6 @@ class StartReply(IntEnum):
     NOT_READY = 5
 
 
-class Push(NamedTuple):
-    """A force for one interval and the cart speed the model expects at its start and end."""
-
-    force: float
-    speed_start: float
-    speed_end: float
-
-
 @dataclass(frozen=True)
 class Telemetry:
     interval: int
@@ -62,7 +54,7 @@ class Telemetry:
     start_reply: StartReply
     cart_speed: float
     cart: np.ndarray    # [ticks], m
-    joint: np.ndarray   # [ticks, 2], rad, as the encoders read
+    joint: np.ndarray   # [ticks, MAX_LINKS], rad, as the encoders read
     force: np.ndarray   # [ticks], N
 
 
@@ -82,9 +74,8 @@ def _frame(kind: int, payload: bytes = b"") -> bytes:
 
 def configure(rig: Rig) -> bytes:
     return _frame(1, struct.pack(
-        "<B9f", rig.n_links, rig.pulley_radius, rig.moving_mass, rig.link_values("mass").sum(), rig.force_limit,
-        rig.dry_friction * rig.friction_compensation, rig.tracking_bandwidth,
-        rig.tracking_lag, rig.trip_position, rig.trip_speed,
+        "<B6f", rig.n_links, rig.pulley_radius, rig.moving_mass, rig.link_values("mass").sum(), rig.force_limit,
+        rig.trip_position, rig.trip_speed,
     ))
 
 
@@ -96,12 +87,14 @@ def stop() -> bytes:
     return _frame(3)
 
 
-def correct(interval: int, push: Push) -> bytes:
-    return _frame(4, struct.pack("<I3f", interval, *push))
+def correct(interval: int, forces: Sequence[float]) -> bytes:
+    """Better forces, one per tick, for the interval that is running."""
+    return _frame(4, struct.pack(f"<I{TICKS}f", interval, *forces))
 
 
-def plan(interval: int, push: Push, reserve: Push) -> bytes:
-    return _frame(5, struct.pack("<I6f", interval, *push, *reserve))
+def plan(interval: int, forces: Sequence[float], reserve: float) -> bytes:
+    """Forces, one per tick, for this interval, and one for the next in case the next plan is late."""
+    return _frame(5, struct.pack(f"<I{TICKS + 1}f", interval, *forces, reserve))
 
 
 def clear_fault() -> bytes:

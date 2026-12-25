@@ -9,8 +9,7 @@ from scipy.optimize import nnls
 from scipy.signal import savgol_filter
 
 from rig import protocol
-from rig.config import Rig
-from rig.protocol import Push, State
+from rig.protocol import State
 from rig.run import Connection, StartRefusedError
 
 
@@ -77,13 +76,8 @@ def fit_cart(cart: np.ndarray, force: np.ndarray, tick_s: float = 1.0e-3) -> Car
     return CartFit(*(float(value) for value in solution))
 
 
-def drive_cart(connection: Connection, rig: Rig, seconds: float = 12.0, amplitude: float = 0.25, limit: float = 25.0) -> Any:
-    """Move the bare cart back and forth, without friction compensation, and return (cart, force).
-
-    ``rig`` must have been sent with ``tracking_bandwidth`` and ``friction_compensation`` at 0.
-    """
-    if rig.tracking_bandwidth or rig.friction_compensation:
-        raise ValueError("Turn speed tracking and friction compensation off for this measurement.")
+def drive_cart(connection: Connection, seconds: float = 12.0, amplitude: float = 0.25, limit: float = 25.0) -> Any:
+    """Move the bare cart back and forth, and return (cart, force)."""
     connection.next(newest=True)
     connection.send(protocol.start())
     carts, forces = [], []
@@ -106,8 +100,7 @@ def drive_cart(connection: Connection, rig: Rig, seconds: float = 12.0, amplitud
         target = ramp * amplitude * (0.8 * np.sin(phase) + 0.2 * np.sin(fast))
         speed = ramp * amplitude * 2.0 * np.pi * (0.32 * np.cos(phase) + 0.22 * np.cos(fast))
         force = float(np.clip(120.0 * (target - report.cart[-1]) + 30.0 * (speed - report.cart_speed), -limit, limit))
-        push = Push(force, 0.0, 0.0)
-        connection.send(protocol.plan(report.interval + 2, push, push))
+        connection.send(protocol.plan(report.interval + 2, [force] * protocol.TICKS, force))
     connection.send(protocol.stop())
     return np.concatenate(carts), np.concatenate(forces)
 
@@ -118,4 +111,9 @@ def record_joints(connection: Connection, seconds: float = 12.0) -> Any:
     for _ in range(round(seconds / 0.02)):
         readings.append(connection.next().joint)
     joints = np.concatenate(readings)
-    return np.arange(len(joints)) * 1.0e-3, joints
+    times = np.arange(len(joints)) * 1.0e-3
+    for joint in joints.T:  # fill the few readings that the radio lost
+        known = np.isfinite(joint)
+        if known.any():
+            joint[~known] = np.interp(times[~known], times[known], joint[known])
+    return times, joints
