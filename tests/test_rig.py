@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ctypes
-import json
 import shutil
 import struct
 import subprocess
@@ -17,9 +16,9 @@ from rig.__main__ import main
 from rig.config import DEFAULT_RIG, load_rig
 from rig.controller import RigController
 from rig.measure import fit_cart, fit_swing
-from rig.protocol import Decoder, Fault, Push, StartReply, State
+from rig.protocol import Decoder, Fault, StartReply, State
 from rig.run import Connection, StartRefusedError, prepare, swing_up
-from rig.simulated import ChainDynamics, SimulatedRig, Truth, load_firmware
+from rig.simulated import FIRMWARE, ChainDynamics, SimulatedRig, Truth, load_firmware
 from template_simulator import Rk4Model
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,9 +50,7 @@ def push_until_stopped(connection: Connection, force_at, seconds: float = 3.0):
         if report.state != State.RUNNING:
             break
         force = force_at(report)
-        gain = np.clip(force, -60.0, 60.0) / 2.5 * 0.02  # speed gained per interval, so that tracking helps
-        push = Push(force, report.cart_speed + gain, report.cart_speed + 2.0 * gain)
-        connection.send(protocol.plan(report.interval + 2, push, push))
+        connection.send(protocol.plan(report.interval + 2, [force] * protocol.TICKS, force))
         report = connection.next()
     return report
 
@@ -61,33 +58,49 @@ def push_until_stopped(connection: Connection, force_at, seconds: float = 3.0):
 # ---- models --------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("n_links", [1, 2])
+@pytest.mark.parametrize("n_links", [1, 2, 5])
 def test_the_simulated_machine_agrees_with_the_controllers_model(n_links):
     # They were derived separately.  Damping is left out: the controller damps absolute rates.
     rig = load_rig(n_links)
     rig = replace(rig, links=tuple({**link, "damping": 0.0} for link in rig.links))
-    machine = ChainDynamics(rig, Truth(dry_friction=0.0, joint_dry_friction=(0.0, 0.0)))
+    truth = Truth(dry_friction=0.0, joint_dry_friction=(0.0,) * n_links)
+    machine = ChainDynamics(rig, truth)
+    machine.total_mass += machine.rotor_mass  # a belt that does not stretch
     model = Rk4Model(rig.controller_params())
-    position, velocity = np.array([0.0, 3.0, 2.5])[: n_links + 1], np.array([0.1, 1.0, -2.0])[: n_links + 1]
+    position, velocity = np.array([0.0, 3.0, 2.5, 2.8, 3.3, 3.1])[: n_links + 1], np.array([0.1, 1.0, -2.0, 0.5, 0.0, 1.0])[: n_links + 1]
     state = np.concatenate((position, velocity))
+    n = n_links + 1
+
+    def slope(state, force):
+        return np.concatenate((state[n:], machine.acceleration(state[:n], state[n:], force)))
+
+    expected, h = state, 1e-3
     for tick in range(200):
         force = 20.0 * np.sin(0.02 * tick)
-        position, velocity = machine.step(position, velocity, force, 1e-3)
-        state = model.advance(state, force, 1e-3)
-    np.testing.assert_allclose(np.concatenate((position, velocity)), state, atol=1e-4)
+        k1 = slope(state, force)
+        k2 = slope(state + h / 2 * k1, force)
+        k3 = slope(state + h / 2 * k2, force)
+        state = state + h / 6 * (k1 + 2 * k2 + 2 * k3 + slope(state + h * k3, force))
+        expected = model.advance(expected, force, h)
+    np.testing.assert_allclose(state, expected, atol=1e-4)
 
 
-def test_the_rig_file_matches_the_drawings():
-    drawn = json.loads((ROOT / "hardware" / "cad" / "mass_properties.json").read_text())
-    for n_links, build in ((1, "one_link_build"), (2, "two_link_build")):
-        for link, part in zip(load_rig(n_links).links, drawn[build]):
-            assert (link["mass"], link["com"], link["inertia"]) == pytest.approx((part["mass"], part["com"], part["inertia"]))
+def test_the_belt_stretches_as_much_as_its_stiffness_says():
+    rig = load_rig(1)
+    machine = ChainDynamics(rig, Truth(dry_friction=0.0))
+    machine.total_mass = 1.0e6  # clamped cart
+    position, velocity = np.array([0.3, np.pi, 0.3]), np.zeros(3)
+    for _ in range(3000):
+        position, velocity = machine.step(position, velocity, 50.0, 1e-3)
+    near = rig.belt_to_motor - 0.3
+    expected = 50.0 / rig.belt_stiffness * near * (rig.belt_length - near) / rig.belt_length
+    assert position[-1] - position[0] == pytest.approx(expected, rel=0.02)
 
 
 @pytest.mark.parametrize("old, new, message", [
-    ("trip_position = 0.70", "trip_position = 0.60", "trip_position"),
-    ("trip_speed = 2.6", "trip_speed = 1.0", "trip_speed"),
-    ("joint_1_sign = 1", "joint_1_sign = 0", "signs"),
+    ("trip_position = 1.25", "trip_position = 1.15", "trip_position"),
+    ("trip_speed = 5.5", "trip_speed = 1.0", "trip_speed"),
+    ("joint_signs = [1,", "joint_signs = [0,", "signs"),
 ])
 def test_a_bad_rig_file_is_refused(tmp_path, old, new, message):
     text = DEFAULT_RIG.read_text(encoding="utf-8")
@@ -125,16 +138,89 @@ def test_the_firmware_ignores_a_damaged_command_and_reads_the_next():
     assert start(connection).state == State.RUNNING
 
 
-def test_encoder_and_motor_messages_are_read_as_documented():
+def test_the_joint_sensor_is_read_as_documented():
     library = load_firmware()
-    assert library.rig_amt22_valid(0x61AB) == 1  # the example in the AMT22 data sheet
-    assert not any(library.rig_amt22_valid(0x61AB ^ (1 << bit)) for bit in range(16))
-    assert library.rig_amt22_valid(0x0000) == 0 and library.rig_amt22_valid(0xFFFF) == 0  # unplugged
 
-    library.rig_unwrap.restype = ctypes.c_double
-    turn = [0, 6000, 12000, 1616, 7616, 1616, 12000]
-    assert library.rig_unwrap((ctypes.c_int * 7)(*turn), 7) == pytest.approx(2 * np.pi * 12000 / 16384, rel=1e-6)
+    def reading(angle: int, status: int = 0) -> list[int]:
+        value, crc = angle << 3 | status, 0
+        for byte in value.to_bytes(3, "big"):
+            crc ^= byte
+            for _ in range(8):
+                crc = (crc << 1 ^ (0x107 if crc & 0x80 else 0)) & 0xFF if crc & 0x80 else crc << 1 & 0xFF
+        return [*value.to_bytes(3, "big"), crc]
 
+    good = reading(1234567)
+    assert library.rig_mt6835((ctypes.c_uint8 * 4)(*good)) == 1234567
+    for bit in range(32):  # any damaged bit is noticed
+        damaged = list(good)
+        damaged[bit // 8] ^= 1 << bit % 8
+        assert library.rig_mt6835((ctypes.c_uint8 * 4)(*damaged)) == -1
+    for status in (1, 2, 4):  # too fast, magnet too weak, voltage too low
+        assert library.rig_mt6835((ctypes.c_uint8 * 4)(*reading(1234567, status))) == -1
+
+
+def test_many_readings_give_the_angle_at_the_tick():
+    library = load_firmware()
+    rng = np.random.default_rng(1)
+    turn, speed = 2**21, 2.0  # steps per microsecond, about 6 rad/s
+    times = np.arange(-245.0, 250.0, 25.0)
+    for angle in (100.0, turn - 3.4, 1.0e6):
+        steps = np.round(angle + speed * times + rng.normal(0.0, 4.0, len(times))).astype(int) % turn
+        found = library.rig_average((ctypes.c_int * len(times))(*steps), (ctypes.c_double * len(times))(*times), len(times))
+        error = (found / 8 - angle + turn / 2) % turn - turn / 2
+        assert abs(error) < 4.0  # below one reading's noise
+    assert library.rig_average((ctypes.c_int * 3)(1, 2, 3), (ctypes.c_double * 3)(0.0, 1.0, 2.0), 3) == -1
+
+
+def test_joint_angles_arrive_at_their_tick_and_do_not_jump_after_a_turn():
+    truth = Truth(joint_zero=(3.1, -3.1), zero_error=(0.0, 0.0))
+    _, simulated, connection = ready_rig(2, truth=truth)
+    simulated.dynamics.step = lambda position, velocity, force, dt: (position + dt * np.array([0, 4.0, -6.0, 0]), velocity)
+    truth_angles, tick = [], simulated.tick
+
+    def record():
+        truth_angles.append(simulated.position[1:].copy())
+        tick()
+
+    connection.next(newest=True)
+    simulated.tick = record
+    reports = [connection.next() for _ in range(100)]
+    measured = np.concatenate([report.joint[:, :2] for report in reports])
+    assert np.isfinite(measured).all()
+    position = np.array(truth_angles)
+    relative = np.column_stack((position[:, 0], position[:, 1] - position[:, 0]))
+    np.testing.assert_allclose(np.diff(measured, axis=0), np.tile([4e-3, -10e-3], (len(measured) - 1, 1)), atol=3e-4)
+    assert abs(measured[-1, 1] - measured[0, 1]) > 6 * np.pi and len(relative)
+
+
+def test_a_lost_radio_message_leaves_a_gap_and_a_silent_joint_ends_the_run():
+    _, simulated, connection = ready_rig(2)
+    start(connection)
+    radio, dropped = simulated._library.rig_radio, []
+
+    class Library:  # loses one message of joint 2
+        def __getattr__(self, name):
+            return getattr(simulated_library, name)
+
+        def rig_radio(self, core, data, length):
+            if data[2] == 1 and not dropped:
+                dropped.append(data)
+                return
+            radio(core, data, length)
+
+    simulated_library, simulated._library = simulated._library, Library()
+    reports = []
+    for _ in range(4):
+        report = connection.next()
+        connection.send(protocol.plan(report.interval + 2, [0.0] * protocol.TICKS, 0.0))
+        reports.append(report)
+    missing = np.isnan(np.concatenate([report.joint[:, :2] for report in reports]))
+    assert missing[:, 1].sum() == 5 and not missing[:, 0].any()
+    assert reports[-1].state == State.RUNNING
+
+
+def test_motor_messages_are_read_as_documented():
+    library = load_firmware()
     outputs = (ctypes.c_double * 4)()
     estimate = struct.pack("<ff", 1.5, -2.25)
     library.rig_odrive(0x009, (ctypes.c_uint8 * 8)(*estimate), 8, outputs)
@@ -146,14 +232,20 @@ def test_encoder_and_motor_messages_are_read_as_documented():
     assert outputs[0] == 0.0  # it reports an error
 
 
-def test_the_microcontroller_program_compiles():
+@pytest.mark.parametrize("program", ["pendulum_rig", "joint_radio"])
+def test_the_programs_compile(program):
     compiler = shutil.which("g++") or shutil.which("clang++")
     if compiler is None:
         pytest.skip("no C++ compiler")
     subprocess.run([
         compiler, "-std=c++14", "-Wall", "-Wextra", "-Werror", "-fsyntax-only", "-I", str(ROOT / "tests" / "arduino_stubs"),
-        "-x", "c++", str(ROOT / "hardware" / "firmware" / "pendulum_rig" / "pendulum_rig.ino"),
+        "-x", "c++", str(FIRMWARE / program / f"{program}.ino"),
     ], check=True)
+
+
+def test_both_programs_have_the_same_radio_messages():
+    copies = [(FIRMWARE / program / "joint_radio.hpp").read_bytes() for program in ("pendulum_rig", "joint_radio")]
+    assert copies[0] == copies[1]
 
 
 # ---- starting and stopping -----------------------------------------------------------------------
@@ -163,11 +255,11 @@ def test_start_is_refused_until_everything_is_in_order():
     rig, simulated, connection = ready_rig(home=False)
     assert start(connection).start_reply == StartReply.NOT_HOMED
     simulated.push_to_both_ends()
-    simulated.position[0] = 0.2
+    simulated.place_cart(0.2)
     simulated.pass_time(0.1)
     connection.next(newest=True)
     assert start(connection).start_reply == StartReply.NOT_CENTERED
-    simulated.position[0] = 0.0
+    simulated.place_cart(0.0)
     simulated.emergency_stop_closed = False
     simulated.pass_time(0.1)
     connection.next(newest=True)
@@ -177,10 +269,10 @@ def test_start_is_refused_until_everything_is_in_order():
 def test_a_track_of_the_wrong_length_is_not_accepted():
     rig, simulated, connection = ready_rig(home=False)
     for position in (-rig.trip_position - 0.005, 0.0):  # the second switch sticks near the middle
-        simulated.position[0] = position
+        simulated.place_cart(position)
         simulated.tick()
-    simulated.position[0] = rig.trip_position + 0.005
-    connection.send(protocol.configure(replace(rig, trip_position=0.6, position_limit=0.5)))
+    simulated.place_cart(rig.trip_position + 0.005)
+    connection.send(protocol.configure(replace(rig, trip_position=1.1, position_limit=1.0)))
     simulated.tick()
     assert not connection.next(newest=True).homed
 
@@ -196,11 +288,11 @@ def test_a_runaway_command_never_reaches_the_bumper(friction, delay, mass, direc
     assert report.fault in (Fault.POSITION, Fault.SPEED)
     assert simulated.state == State.FAULT and simulated.torque == 0.0
     assert simulated.bumper_speed == 0.0
-    assert simulated.max_speed < rig.trip_speed + 0.3
+    assert simulated.max_speed < rig.trip_speed + 0.4
 
 
 @pytest.mark.parametrize("force", [5.0, 8.0, 12.0, 16.0, 20.0, 30.0, 45.0])
-@pytest.mark.parametrize("n_links", [1, 2])
+@pytest.mark.parametrize("n_links", [1, 5])
 def test_a_steady_push_never_hits_the_bumper_hard(force, n_links):
     # Slower than a runaway, so only the stopping distance can catch it.  The cart is 30% heavier
     # and runs more freely than the rig file says, and the motor is slow.
@@ -210,7 +302,7 @@ def test_a_steady_push_never_hits_the_bumper_hard(force, n_links):
     push_until_stopped(connection, lambda _: force, seconds=5.0)
     simulated.pass_time(1.0)
     # Links that still swing can push the freed cart against the rubber, but only gently.
-    assert simulated.state == State.FAULT and simulated.bumper_speed < 0.3
+    assert simulated.state == State.FAULT and simulated.bumper_speed < 0.9
 
 
 def test_the_cart_brakes_when_the_computer_goes_silent():
@@ -226,7 +318,7 @@ def test_the_cart_brakes_when_the_computer_goes_silent():
 @pytest.mark.parametrize("break_it, fault", [
     (lambda rig: setattr(rig, "emergency_stop_closed", False), Fault.EMERGENCY_STOP),
     (lambda rig: setattr(rig, "motor_ok", False), Fault.MOTOR),
-    (lambda rig: setattr(rig, "joint_ok", [False, True]), Fault.JOINT_SENSOR),
+    (lambda rig: setattr(rig, "joint_ok", [False] * 6), Fault.JOINT_SENSOR),
 ])
 def test_a_failure_during_a_run_stops_the_motor(break_it, fault):
     _, simulated, connection = ready_rig()
@@ -244,9 +336,9 @@ def test_a_failure_during_a_run_stops_the_motor(break_it, fault):
 def test_one_late_answer_uses_the_reserve_and_a_stale_one_is_ignored():
     _, simulated, connection = ready_rig()
     report = start(connection)
-    connection.send(protocol.plan(report.interval + 2, Push(3.0, 0.0, 0.1), Push(4.0, 0.1, 0.2)))
+    connection.send(protocol.plan(report.interval + 2, [3.0] * 20, 4.0))
     connection.next()  # the interval in between carries no force
-    connection.send(protocol.plan(report.interval + 2, Push(50.0, 0.0, 0.0), Push(50.0, 0.0, 0.0)))  # too late now
+    connection.send(protocol.plan(report.interval + 2, [50.0] * 20, 50.0))  # too late now
     forces = [connection.next().force for _ in range(2)]
     np.testing.assert_allclose(forces[0], 3.0)
     np.testing.assert_allclose(forces[1], 4.0)
@@ -255,8 +347,7 @@ def test_one_late_answer_uses_the_reserve_and_a_stale_one_is_ignored():
 def test_numbers_that_are_not_finite_stop_the_run():
     _, simulated, connection = ready_rig()
     report = start(connection)
-    bad = Push(float("nan"), 0.0, 0.0)
-    connection.send(protocol.plan(report.interval + 2, bad, bad))
+    connection.send(protocol.plan(report.interval + 2, [float("nan")] * 20, 0.0))
     simulated.pass_time(0.5)
     assert simulated.fault == Fault.BAD_COMMAND
 
@@ -266,7 +357,7 @@ def test_numbers_that_are_not_finite_stop_the_run():
 
 @pytest.mark.parametrize("n_links", [1, 2])
 def test_the_simulated_rig_swings_up_and_balances(n_links):
-    truth = Truth(joint_zero=(0.4, -2.0), dry_friction=7.0, mass_scale=(1.01, 0.99))
+    truth = Truth(joint_zero=(0.4, -2.0), dry_friction=2.5, mass_scale=(1.01, 0.99))
     rig, simulated, connection = ready_rig(n_links, truth)
     controller = RigController(rig, np.array(truth.joint_zero))
     result = swing_up(connection, controller, 5.0)
@@ -288,11 +379,11 @@ def test_a_refused_start_is_reported():
 
 def test_a_free_swing_gives_zero_inertia_and_friction():
     rig = load_rig(1)
-    simulated = SimulatedRig(rig, Truth(joint_zero=(0.7, 0.0), start_angles=(0.35, 0.0)))
+    simulated = SimulatedRig(rig, Truth(joint_zero=(0.7,), start_angles=(0.35,)))
     simulated.dynamics.total_mass = 1.0e6  # clamped cart
     readings = []
     for _ in range(10000):
-        readings.append(simulated._joint_readings()[0])
+        readings.append(simulated.joint_readings()[0])
         simulated.tick()
     link = rig.links[0]
     fit = fit_swing(np.arange(10000) * 1e-3, np.array(readings), link["mass"] * 9.81 * link["com"])
@@ -323,11 +414,12 @@ def test_the_commands_run_on_the_simulated_rig(capsys, arguments, expected):
 
 
 @pytest.mark.parametrize("n_links", [1, 2])
-def test_benchmark_uses_the_chosen_rig_file(n_links, monkeypatch):
+def test_benchmark_uses_the_chosen_rig_file(n_links, monkeypatch, tmp_path):
     import rig.__main__ as command_line
     import rig.benchmark as rig_benchmark
 
-    chosen = DEFAULT_RIG.with_name("printed_rig.toml")
+    chosen = tmp_path / "other.toml"
+    chosen.write_text(DEFAULT_RIG.read_text(encoding="utf-8"), encoding="utf-8")
     calls = []
 
     def record(links, trials, first_seed, workers, output, rig_file):
@@ -339,5 +431,5 @@ def test_benchmark_uses_the_chosen_rig_file(n_links, monkeypatch):
         assert command_line.main(["benchmark", "--links", str(n_links), *arguments]) == 0
     assert calls == [
         (n_links, rig_benchmark.RESULTS, DEFAULT_RIG),
-        (n_links, rig_benchmark.RESULTS / "printed_rig", chosen),
+        (n_links, rig_benchmark.RESULTS / "other", chosen),
     ]

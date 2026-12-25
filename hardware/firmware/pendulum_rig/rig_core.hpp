@@ -1,9 +1,10 @@
-// What the microcontroller on the cart decides: which force to apply, when to stop, and what to
+// What the microcontroller decides: which force to apply, when to stop, and what to
 // report.  No Arduino code in here, so the same file runs on a computer in tests and in the
 // simulated rig (host_library.cpp).  pendulum_rig.ino connects it to the pins.
 //
-// tick() runs once per millisecond.  Twenty ticks make one control interval.  After the last
-// tick of interval k the readings of all twenty ticks go to the computer, which answers with
+// tick() runs once per millisecond.  Twenty ticks make one control interval.  The joint readings
+// come by radio, five ticks at a time and up to 3 ms late.  Once those of all twenty ticks of
+// interval k are there they go to the computer, which answers with
 //   CORRECT  a better force for the rest of interval k+1, and
 //   PLAN     the forces for k+2 and, as a reserve, k+3.
 // A message for an interval that has already begun is ignored, so a late answer cannot act at
@@ -14,19 +15,22 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "joint_radio.hpp"
+
 namespace rig {
 
 constexpr int kTicks = 20;      // per control interval, 1 ms each
-constexpr int kMaxLinks = 2;
+constexpr int kMaxLinks = 6;
 constexpr float kTickSeconds = 0.001f;
 
 // No configuration can go beyond these.
-constexpr float kMaxForce = 80.0f;       // N
-constexpr float kMaxTripSpeed = 3.0f;    // m/s
-constexpr float kMaxTripPosition = 0.8f; // m
+constexpr float kMaxForce = 120.0f;       // N
+constexpr float kMaxTripSpeed = 6.0f;    // m/s
+constexpr float kMaxTripPosition = 1.6f; // m
+constexpr int kRadioTicks = 4;             // a report waits this long for joint readings, then leaves without them
+constexpr int kJointTimeoutTicks = 25;     // a joint that is silent for longer ends the run
 constexpr float kReactionSeconds = 0.012f; // from deciding to brake to the force acting, generously
 constexpr float kBrakingShare = 0.7f;     // of the force limit that braking can count on; the cart may be heavier than told
-constexpr float kMaxCompensation = 20.0f; // N, friction feed-forward and speed tracking together
 
 enum State : uint8_t { kIdle = 0, kRunning = 1, kBraking = 2, kFault = 3 };
 
@@ -60,31 +64,24 @@ struct Configuration {
   float moving_mass;         // kg, cart, motor rotor and pulleys
   float link_mass;           // kg, all links; counts when judging the stopping distance
   float force_limit;         // N
-  float dry_friction;        // N to cancel
-  float tracking_bandwidth;  // rad/s of the loop that holds the expected cart speed, 0 for none
-  float tracking_lag;        // s from a force being due to its effect showing in motor_speed
   float trip_position;       // m
   float trip_speed;          // m/s
 };
-// A force together with the cart speed the model expects at the start and end of the interval.
-struct Push { float force, speed_start, speed_end; };
-struct Correct { uint32_t interval; Push push; };
-struct Plan { uint32_t interval; Push push, reserve; };
+struct Correct { uint32_t interval; float force[kTicks]; };  // N, for every tick of the interval
+struct Plan { uint32_t interval; float force[kTicks]; float reserve; };  // the reserve is one force for the interval after
 struct Telemetry {
   uint32_t interval;         // the interval these readings belong to
   uint8_t state, fault, homed, start_reply;
   float cart_speed;          // m/s at the last tick
   float cart[kTicks];        // m from the center of the track
-  float joint[kTicks][kMaxLinks];  // rad, raw and relative to the part the encoder sits on
-  float force[kTicks];       // N, without the friction compensation
+  float joint[kTicks][kMaxLinks];  // rad, raw and relative to the part before; not a number where a reading is missing
+  float force[kTicks];       // N, as commanded to the motor
 };
 #pragma pack(pop)
 
 struct Inputs {
   float motor_angle;         // rad, positive moves the cart to +x
   float motor_speed;         // rad/s
-  float joint[kMaxLinks];    // rad
-  bool joint_ok[kMaxLinks];
   bool emergency_stop_closed;  // true while it is safe
   bool limit_low, limit_high;  // true while the cart presses that switch
   bool motor_ok;             // it reports in, without errors
@@ -95,18 +92,9 @@ struct Outputs {
   bool motor_enabled;
 };
 
-inline uint16_t crc16(const uint8_t* data, int length) {  // CRC-16/CCITT-FALSE
-  uint16_t crc = 0xFFFF;
-  for (int i = 0; i < length; ++i) {
-    crc ^= uint16_t(data[i]) << 8;
-    for (int bit = 0; bit < 8; ++bit) crc = (crc & 0x8000) ? uint16_t((crc << 1) ^ 0x1021) : uint16_t(crc << 1);
-  }
-  return crc;
-}
-
 // Frame: A5 5A, type, length (16 bit), payload, CRC of type to payload.  Little-endian.
 constexpr int kHeader = 5;
-constexpr int kMaxPayload = 512;
+constexpr int kMaxPayload = 1024;
 
 inline int frame(uint8_t type, const void* payload, int length, uint8_t* out) {
   out[0] = 0xA5;
@@ -141,6 +129,38 @@ class Core {
     }
   }
 
+  // ---- readings from the joints ---------------------------------------------------------------
+
+  // Block b holds the readings of the ticks 5 b - 4 to 5 b, so the last reading of an interval is
+  // also the last of a block.  When tick() is about to run for the first tick of a block, this
+  // returns true, and the receiver must be told the number.
+  bool block_begins(uint8_t& number) const {
+    number = uint8_t(count_ / kBatch + 1);
+    return count_ % kBatch == 1;
+  }
+
+  void joints(const Batch& batch) {
+    if (batch.link >= kMaxLinks || count_ == 0) return;
+    // Which block it is: the newest one with this number that is over.
+    const uint32_t over = (count_ - 1) / kBatch;
+    const uint32_t age = uint8_t(uint8_t(over) - batch.block);
+    if (age > 2 || over <= age) return;
+    const uint32_t first = (over - age) * kBatch - (kBatch - 1);
+    for (int i = 0; i < kBatch; ++i) {
+      const uint32_t tick = first + uint32_t(i);
+      if (batch.angle[i] == kNoReading) continue;
+      Turns& turns = turns_[batch.link];
+      if (turns.known && int32_t(tick - turns.tick) <= 0) continue;  // the repetition of a message
+      int32_t step = int32_t((batch.angle[i] - turns.last) & (kTurn - 1));
+      if (step >= int32_t(kTurn / 2)) step -= int32_t(kTurn);
+      turns.total = turns.known ? turns.total + step : int32_t(batch.angle[i]);
+      turns.last = batch.angle[i];
+      turns.tick = tick;
+      turns.known = true;
+      store(batch.link, tick, float(turns.total) * (kTwoPi / float(kTurn)));
+    }
+  }
+
   // ---- one millisecond ------------------------------------------------------------------------
 
   // Returns true when an interval is complete and telemetry() holds it.
@@ -159,7 +179,7 @@ class Core {
 
     float force = 0.0f;
     if (state_ == kRunning) {
-      force = clamp(push_.force, config_.force_limit);
+      force = clamp(force_[tick_], config_.force_limit);
     } else if (state_ == kBraking) {
       // Slow the cart with up to the full force, then let go.
       force = clamp(-60.0f * config_.moving_mass * speed, config_.force_limit);
@@ -169,12 +189,13 @@ class Core {
       }
     }
     out.motor_enabled = state_ == kRunning || state_ == kBraking;
-    const float compensation = state_ == kRunning ? clamp(friction(force, speed) + track(speed), kMaxCompensation) : 0.0f;
-    out.torque = out.motor_enabled ? (force + compensation) * config_.pulley_radius : 0.0f;
+    out.torque = out.motor_enabled ? force * config_.pulley_radius : 0.0f;
 
     // The readings belong to the end of the previous tick's motion, the force to this one, so
     // the reading that this force leads to is stored by the next call.
-    return record(in, position, speed, force);
+    record(position, speed, force);
+    ++count_;
+    return release();
   }
 
   int telemetry(uint8_t* out) const { return frame(kTelemetry, &report_, int(sizeof(report_)), out); }
@@ -221,16 +242,18 @@ class Core {
         state_ = kIdle;
         fault_ = kNone;
       }
+      // Links can spin many turns as they fall.  Counting from one turn again keeps the numbers small.
+      if (state_ == kIdle) for (Turns& turns : turns_) turns.known = false;
     } else if (type == kCorrect) {
       Correct message;
       if (state_ == kRunning && read(payload, length, message) && message.interval == interval_) {
-        if (finite(message.push)) push_ = message.push;
+        if (finite(message.force, kTicks)) memcpy(force_, message.force, sizeof(force_));
         else brake(kBadCommand);
       }
     } else if (type == kPlan) {
       Plan message;
       if (state_ == kRunning && read(payload, length, message) && message.interval == interval_ + 1) {
-        if (finite(message.push) && finite(message.reserve)) {
+        if (finite(message.force, kTicks) && isfinite(message.reserve)) {
           plan_ = message;
           have_plan_ = true;
         } else {
@@ -243,8 +266,7 @@ class Core {
   static bool valid(const Configuration& c) {
     return c.n_links >= 1 && c.n_links <= kMaxLinks && c.pulley_radius > 0.005f && c.pulley_radius < 0.1f &&
            c.moving_mass > 0.1f && c.moving_mass < 10.0f && c.link_mass >= 0.0f && c.link_mass < 5.0f && c.force_limit > 0.0f && c.force_limit <= kMaxForce &&
-           c.dry_friction >= 0.0f && c.dry_friction <= 20.0f && c.tracking_bandwidth >= 0.0f &&
-           c.tracking_bandwidth <= 200.0f && c.tracking_lag >= 0.0f && c.tracking_lag < 0.02f && c.trip_position > 0.0f &&
+           c.trip_position > 0.0f &&
            c.trip_position <= kMaxTripPosition && c.trip_speed > 0.0f && c.trip_speed <= kMaxTripSpeed;
   }
 
@@ -271,32 +293,32 @@ class Core {
     if (!homed_) return kNotHomed;
     const Inputs& in = last_inputs_;
     bool ready = in.emergency_stop_closed && in.motor_ok && !in.limit_low && !in.limit_high;
-    for (int i = 0; i < config_.n_links; ++i) ready = ready && in.joint_ok[i];
+    for (int i = 0; i < config_.n_links; ++i) ready = ready && joint_ok(i);
     if (!ready) return kNotReady;
     if (fabsf(in.motor_angle * config_.pulley_radius - center_) > 0.05f) return kNotCentered;
     state_ = kRunning;
     fault_ = kNone;
-    push_ = Push{0.0f, 0.0f, 0.0f};
-    unexplained_ = half_lagged_ = lagged_ = 0.0f;
+    hold(0.0f);
     have_plan_ = have_reserve_ = false;
-    bad_joint_ticks_ = 0;
     // The first complete interval applies no force: the computer needs one to answer.
     silent_grace_ = 2;
     return kAccepted;
   }
 
+  void hold(float force) { for (float& tick : force_) tick = force; }
+
   void begin_interval() {
     if (have_plan_) {
-      push_ = plan_.push;
+      memcpy(force_, plan_.force, sizeof(force_));
       reserve_ = plan_.reserve;
       have_reserve_ = true;
       silent_grace_ = 0;
     } else if (have_reserve_) {
-      push_ = reserve_;
+      hold(reserve_);
       have_reserve_ = false;
     } else if (silent_grace_ > 0) {
       --silent_grace_;
-      push_ = Push{0.0f, 0.0f, 0.0f};
+      hold(0.0f);
     } else {
       brake(kHostSilent);
     }
@@ -314,10 +336,7 @@ class Core {
     const float mass = config_.moving_mass + config_.link_mass;
     const float stopping = outward > 0.0f ? outward * kReactionSeconds + 0.5f * outward * outward * mass / (kBrakingShare * config_.force_limit) : 0.0f;
     if (fabsf(position) + stopping > config_.trip_position + 0.03f) return brake(kPosition);
-    bool good = true;
-    for (int i = 0; i < config_.n_links; ++i) good = good && in.joint_ok[i];
-    bad_joint_ticks_ = good ? 0 : bad_joint_ticks_ + 1;
-    if (bad_joint_ticks_ > 5) brake(kJointSensor);
+    for (int i = 0; i < config_.n_links; ++i) if (!joint_ok(i)) return brake(kJointSensor);
   }
 
   void brake(Fault reason) {
@@ -331,38 +350,33 @@ class Core {
     fault_ = reason;
   }
 
-  // Dry friction opposes the motion, or the push when the cart stands still.
-  float friction(float force, float speed) const {
-    const float moving = tanhf(speed / 0.02f);
-    return config_.dry_friction * (moving + (1.0f - fabsf(moving)) * tanhf(force / 2.0f));
+  static bool finite(const float* values, int count) {
+    for (int i = 0; i < count; ++i) if (!isfinite(values[i])) return false;
+    return true;
   }
 
-  // Friction is never known exactly.  The cart is heavy compared with the links, so making it
-  // move at the speed the model expects removes what is left of the friction.
-  float track(float speed) {
-    if (config_.tracking_bandwidth <= 0.0f) return 0.0f;
-    const float due = push_.speed_start + (push_.speed_end - push_.speed_start) * (float(tick_) / kTicks);
-    // The measured speed is a few milliseconds old.  Compare it with an equally old expectation,
-    // or every hard acceleration would look like friction.
-    const float share = kTickSeconds / (0.5f * config_.tracking_lag + kTickSeconds);
-    half_lagged_ += share * (due - half_lagged_);
-    lagged_ += share * (half_lagged_ - lagged_);
-    const float error = lagged_ - speed;
-    const float w = config_.tracking_bandwidth;
-    unexplained_ = clamp(unexplained_ + w * w * config_.moving_mass * error * kTickSeconds, kMaxCompensation);
-    return 2.0f * w * config_.moving_mass * error + unexplained_;
+  struct Turns { bool known = false; uint32_t last = 0, tick = 0; int32_t total = 0; };
+
+  bool joint_ok(int link) const { return turns_[link].known && count_ - turns_[link].tick <= uint32_t(kJointTimeoutTicks); }
+
+  // A reading of tick t is taken as tick() is called for the time number t, before the force of
+  // that tick acts.  Entry e of a report is the state after tick e acted, so the reading that
+  // belongs there is that of the next call.
+  void store(int link, uint32_t tick, float angle) {
+    if (!started_ || tick == 0) return;
+    const uint32_t entry = tick - 1;
+    if (waiting_ && entry - waiting_first_ < uint32_t(kTicks)) waiting_report_.joint[entry - waiting_first_][link] = angle;
+    else if (entry - building_first_ < uint32_t(kTicks)) building_.joint[entry - building_first_][link] = angle;
   }
 
-  static bool finite(const Push& p) { return isfinite(p.force) && isfinite(p.speed_start) && isfinite(p.speed_end); }
+  void forget_joints(Telemetry& report) {
+    for (auto& tick : report.joint) for (float& angle : tick) angle = NAN;
+  }
 
-  bool record(const Inputs& in, float position, float speed, float force) {
-    // Entry t of the report is the state after tick t acted, which is what this call measures
-    // for t - 1.  The forces are therefore written one entry ahead.
-    bool complete = false;
+  void record(float position, float speed, float force) {
     if (started_) {
       const int entry = tick_ == 0 ? kTicks - 1 : tick_ - 1;
       building_.cart[entry] = position;
-      for (int i = 0; i < kMaxLinks; ++i) building_.joint[entry][i] = in.joint[i];
       if (entry == kTicks - 1) {
         building_.interval = finished_interval_;
         building_.state = state_;
@@ -370,9 +384,16 @@ class Core {
         building_.homed = homed_;
         building_.start_reply = start_reply_;
         building_.cart_speed = speed;
-        report_ = building_;
-        complete = true;
+        waiting_report_ = building_;
+        waiting_first_ = building_first_;
+        waiting_ = true;
+        waited_ = 0;
+        building_first_ = count_;
+        forget_joints(building_);
       }
+    } else {
+      building_first_ = count_;
+      forget_joints(building_);
     }
     building_.force[tick_] = force;
     started_ = true;
@@ -380,24 +401,37 @@ class Core {
       tick_ = 0;
       finished_interval_ = interval_++;
     }
-    return complete;
   }
 
-  Configuration config_{1, 0.03183f, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.1f, 0.1f};
+  // True when the waiting report has the readings of every link, or has waited long enough.
+  bool release() {
+    if (!waiting_) return false;
+    bool complete = true;
+    for (int i = 0; i < config_.n_links; ++i) complete = complete && isfinite(waiting_report_.joint[kTicks - 1][i]);
+    if (!complete && waited_++ < kRadioTicks) return false;
+    report_ = waiting_report_;
+    waiting_ = false;
+    return true;
+  }
+
+  Configuration config_{1, 0.03183f, 1.0f, 0.0f, 1.0f, 0.1f, 0.1f};
   Inputs last_inputs_{};
   State state_ = kIdle;
   Fault fault_ = kNone;
   Reply start_reply_ = kAccepted;
   bool configured_ = false, homed_ = false, seen_low_ = false, seen_high_ = false, started_ = false;
   float low_ = 0.0f, high_ = 0.0f, center_ = 0.0f;
-  int tick_ = 0, braking_ticks_ = 0, bad_joint_ticks_ = 0, silent_grace_ = 0;
+  int tick_ = 0, braking_ticks_ = 0, silent_grace_ = 0;
   uint32_t interval_ = 0, finished_interval_ = 0;
-  Push push_{}, reserve_{};
-  float unexplained_ = 0.0f;  // N, what speed tracking has learned about friction so far
-  float half_lagged_ = 0.0f, lagged_ = 0.0f;
+  float force_[kTicks]{}, reserve_ = 0.0f;  // N
   Plan plan_{};
   bool have_plan_ = false, have_reserve_ = false;
-  Telemetry building_{}, report_{};
+  Telemetry building_{}, waiting_report_{}, report_{};
+  uint32_t count_ = 0;                                // calls of tick()
+  uint32_t building_first_ = 0, waiting_first_ = 0;   // the count at entry 0 of either report
+  bool waiting_ = false;
+  int waited_ = 0;
+  Turns turns_[kMaxLinks]{};
   uint8_t buffer_[kHeader + kMaxPayload + 2]{};
   int filled_ = 0;
 };

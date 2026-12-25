@@ -17,10 +17,16 @@ constexpr int kMaxUnknowns = 3 * 8 + 5;
 // Must match _EstimatorSettings in native_controller.py, which fills it.
 struct EstimatorSettings {
     double tick_s;       // time between readings
-    double reading_std;  // noise of one reading, m or rad
+    double reading_std;  // noise of one joint reading, rad
+    double cart_reading_std;  // noise of one reading of the cart position, m
     double offset_std;   // how far the zero of a joint encoder may be off, rad
     double initial_rate_std, cart_rate_drift, link_rate_drift;
     double surprise_limit, push_std, cart_friction_curve_error, relinearization_step;
+    // A belt loop between the cart and a motor whose sensor reads the cart position; 0 stiffness: rigid.
+    double belt_stiffness;   // N, force per relative stretch
+    double belt_length;      // m, the whole loop
+    double belt_to_motor;    // m, from the cart at position 0 to the motor, which sits on the positive side
+    double rotor_mass;       // kg, the part of the cart's mass on the motor's side of the belt
     // Per link mass scales, cart damping scale, per link joint damping scales, cart dry friction,
     // per link joint dry friction, log of the two friction speeds, motor lag in ticks.
     double prior[kMaxUnknowns], prior_std[kMaxUnknowns], lower[kMaxUnknowns], upper[kMaxUnknowns];
