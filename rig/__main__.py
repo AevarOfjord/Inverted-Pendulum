@@ -13,7 +13,15 @@ from rig import protocol
 from rig.config import DEFAULT_RIG, MAX_LINKS, Rig, load_rig
 from rig.controller import RigController, find_joint_zero
 from rig.measure import drive_cart, fit_cart, fit_swing, record_joints
-from rig.run import Connection, SerialPort, StartRefusedError, prepare, save_log, swing_up
+from rig.run import (
+    Connection,
+    SerialPort,
+    StartRefusedError,
+    find_center,
+    prepare,
+    save_log,
+    swing_up,
+)
 
 
 def _connect(options: argparse.Namespace, rig: Rig) -> Connection:
@@ -45,17 +53,21 @@ def _connect(options: argparse.Namespace, rig: Rig) -> Connection:
 
 def _home(connection: Connection, rig: Rig) -> None:
     report = prepare(connection, rig)
-    if not report.homed:
-        print("Push the cart by hand to one end until its limit switch clicks, then to the other end,")
-        print("then to the middle, and let the links hang still.")
-        while not report.homed:
-            report = connection.next(newest=True)
+    if not report.homed or abs(report.cart[-1]) > 0.04:
+        if not connection.simulated:
+            input("Close the screen and press Enter. The cart then moves slowly to both ends and to the middle. ")
+            connection = Connection(connection.port)  # forget what arrived meanwhile
+            connection.port.receive()
+        try:
+            find_center(connection)
+        except StartRefusedError as error:
+            raise SystemExit(f"Could not find the track center: {error}.") from error
     print("The track center is known.")
 
 
 def _wait_until_still(connection: Connection, n_links: int) -> np.ndarray:
     still: List[np.ndarray] = []
-    print("Waiting for the links to hang still ...")
+    print("Waiting for the links to hang still ...", flush=True)
     while len(still) < 25:
         zero = find_joint_zero(connection.next(), n_links)
         still = [*still, zero] if zero is not None else []
@@ -109,6 +121,10 @@ def run(options: argparse.Namespace, rig: Rig) -> int:
         f"{'Balancing' if result.balanced_at_end else 'Not balancing'} at the end; {len(result.steps)} intervals, "
         f"{result.late} late, {result.recovered} recovered."
     )
+    if not options.simulate:
+        print("KEEP THE SCREEN CLOSED until every link hangs still. That can take several minutes.")
+        _wait_until_still(Connection(connection.port), rig.n_links)
+        print("The links hang still. Unplug the 24 V supply before you open the screen.")
     return 0 if result.balanced_at_end else 1
 
 

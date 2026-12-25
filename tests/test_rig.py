@@ -18,7 +18,7 @@ from rig.config import DEFAULT_RIG, load_rig
 from rig.controller import RigController
 from rig.measure import fit_cart, fit_swing
 from rig.protocol import Decoder, Fault, StartReply, State
-from rig.run import Connection, StartRefusedError, prepare, swing_up
+from rig.run import Connection, StartRefusedError, find_center, prepare, swing_up
 from rig.simulated import FIRMWARE, ChainDynamics, SimulatedRig, Truth, load_firmware
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -266,6 +266,50 @@ def test_start_is_refused_until_everything_is_in_order():
     assert start(connection).start_reply == StartReply.NOT_READY
 
 
+@pytest.mark.parametrize("n_links, place, friction", [(1, 0.4, 3.0), (5, -1.0, 1.0), (1, -1.27, 2.0), (1, 1.27, 2.0)])
+def test_the_cart_finds_the_center_by_itself(n_links, place, friction):
+    rig, simulated, connection = ready_rig(n_links, truth=Truth(start_position=place, dry_friction=friction), home=False)
+    report = find_center(connection)
+    assert report.homed and report.state == State.IDLE and not simulated.enabled
+    simulated.pass_time(1.0)
+    assert abs(simulated.position[0]) < 0.03 and simulated.max_speed < 0.2 and simulated.bumper_speed == 0.0
+    assert abs(simulated.position[0] - connection.next(newest=True).cart[-1]) < 0.002
+
+
+def begin_homing(connection: Connection, seconds: float = 1.0):
+    connection.send(protocol.home(begin=True))
+    for _ in range(round(seconds * 50)):
+        report = connection.next()
+        connection.send(protocol.home(begin=False))
+    return report
+
+
+def test_homing_stops_with_the_button_the_door_or_a_silent_computer():
+    _, simulated, connection = ready_rig(home=False)
+    assert begin_homing(connection).state == State.HOMING
+    simulated.emergency_stop_closed = False
+    simulated.pass_time(0.3)
+    assert simulated.fault == Fault.EMERGENCY_STOP and not simulated.enabled
+    with pytest.raises(StartRefusedError, match="door"):
+        connection.send(protocol.clear_fault())
+        find_center(connection)
+    _, simulated, connection = ready_rig(home=False)
+    begin_homing(connection)
+    simulated.pass_time(0.5)
+    assert simulated.fault == Fault.HOST_SILENT and not simulated.enabled
+
+
+def test_homing_refuses_a_blocked_cart_and_a_wrong_track_length():
+    _, simulated, connection = ready_rig(truth=Truth(dry_friction=30.0), home=False)
+    with pytest.raises(StartRefusedError, match="position"):
+        find_center(connection)
+    assert not simulated.enabled
+    rig, simulated, connection = ready_rig(home=False)
+    connection.send(protocol.configure(replace(rig, trip_position=1.1, position_limit=1.0)))
+    with pytest.raises(StartRefusedError, match="limit switch"):
+        find_center(connection)
+
+
 def test_a_track_of_the_wrong_length_is_not_accepted():
     rig, simulated, connection = ready_rig(home=False)
     for position in (-rig.trip_position - 0.005, 0.0):  # the second switch sticks near the middle
@@ -326,11 +370,24 @@ def test_a_failure_during_a_run_stops_the_motor(break_it, fault):
     push_until_stopped(connection, lambda _: 5.0, seconds=0.1)
     break_it(simulated)
     simulated.pass_time(0.006)
-    if fault != Fault.JOINT_SENSOR:
+    if fault == Fault.MOTOR:
         assert not simulated.enabled  # at once, without braking first
     push_until_stopped(connection, lambda _: 5.0, seconds=0.5)
     simulated.pass_time(0.5)
     assert simulated.fault == fault and simulated.torque == 0.0 and not simulated.enabled
+
+
+def test_the_stop_button_brakes_before_its_relay_cuts_the_power():
+    _, simulated, connection = ready_rig()
+    start(connection)
+    push_until_stopped(connection, lambda _: 40.0, seconds=0.2)
+    assert abs(simulated.velocity[0]) > 1.0
+    simulated.emergency_stop_closed = False
+    simulated.pass_time(0.5)  # the relay's delay
+    assert simulated.fault == Fault.EMERGENCY_STOP and abs(simulated.velocity[0]) < 0.3
+    simulated.motor_ok = False
+    simulated.pass_time(0.01)
+    assert simulated.state == State.FAULT and not simulated.enabled
 
 
 def test_one_late_answer_uses_the_reserve_and_a_stale_one_is_ignored():

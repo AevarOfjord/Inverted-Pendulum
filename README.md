@@ -61,9 +61,9 @@ There is a complete [design for a real pendulum](docs/hardware/README.md): parts
 
 | Links | What the simulated machine does | Parts |
 | ---: | --- | --- |
-| 1 to 3 | balances in 50 of 50 tries | strong enough, by estimate |
-| 4 | balances in 45 of 50 | first joint and rail not strong enough yet |
-| 5 | balances in 13 of 50 | first joint and rail not strong enough yet |
+| 1 to 3 | balances in 50 of 50 tries | 3D printed, strong enough by estimate |
+| 4 | balances in 48 of 50 | aluminium link ends and cart, strong enough by estimate |
+| 5 | balances in 11 of 50, stays up in 16 | aluminium link ends and cart, strong enough by estimate |
 | 6 to 8 | six never stayed up | simulation only |
 
 **Five links is the limit we found for a real machine.** Each added link makes the chain amplify small angle errors several times more. With six links, the best small sensor we found to buy is already too coarse for a controller that acts every 20 ms.

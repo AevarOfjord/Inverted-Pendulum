@@ -31,8 +31,12 @@ constexpr int kRadioTicks = 4;             // a report waits this long for joint
 constexpr int kJointTimeoutTicks = 25;     // a joint that is silent for longer ends the run
 constexpr float kReactionSeconds = 0.012f; // from deciding to brake to the force acting, generously
 constexpr float kBrakingShare = 0.7f;     // of the force limit that braking can count on; the cart may be heavier than told
+constexpr float kHomingSpeed = 0.1f;       // m/s
+constexpr float kHomingForce = 15.0f;      // N
+constexpr int kHomingSilentTicks = 200;    // homing goes on only while the computer keeps asking for it
+constexpr int kHomingStuckTicks = 1500;    // not moving for this long ends it
 
-enum State : uint8_t { kIdle = 0, kRunning = 1, kBraking = 2, kFault = 3 };
+enum State : uint8_t { kIdle = 0, kRunning = 1, kBraking = 2, kFault = 3, kHoming = 4 };
 
 enum Fault : uint8_t {
   kNone = 0,
@@ -55,7 +59,7 @@ enum Reply : uint8_t {  // why the last START was refused
   kNotReady = 5,
 };
 
-enum MessageType : uint8_t { kConfigure = 1, kStart = 2, kStop = 3, kCorrect = 4, kPlan = 5, kClear = 6, kTelemetry = 16 };
+enum MessageType : uint8_t { kConfigure = 1, kStart = 2, kStop = 3, kCorrect = 4, kPlan = 5, kClear = 6, kHome = 7, kTelemetry = 16 };
 
 #pragma pack(push, 1)
 struct Configuration {
@@ -175,11 +179,14 @@ class Core {
 
     if (tick_ == 0 && state_ == kRunning) begin_interval();
     if (state_ == kRunning) check(in, position, speed);
-    else if (state_ == kBraking && (!in.emergency_stop_closed || !in.motor_ok)) state_ = kFault;
+    else if (state_ == kHoming) find_center(in, raw_position, speed);
+    else if (state_ == kBraking && !in.motor_ok) state_ = kFault;
 
     float force = 0.0f;
     if (state_ == kRunning) {
       force = clamp(force_[tick_], config_.force_limit);
+    } else if (state_ == kHoming) {
+      force = clamp(60.0f * config_.moving_mass * (homing_speed(position) - speed), fminf(kHomingForce, config_.force_limit));
     } else if (state_ == kBraking) {
       // Slow the cart with up to the full force, then let go.
       force = clamp(-60.0f * config_.moving_mass * speed, config_.force_limit);
@@ -188,7 +195,7 @@ class Core {
         force = 0.0f;
       }
     }
-    out.motor_enabled = state_ == kRunning || state_ == kBraking;
+    out.motor_enabled = state_ == kRunning || state_ == kBraking || state_ == kHoming;
     out.torque = out.motor_enabled ? force * config_.pulley_radius : 0.0f;
 
     // The readings belong to the end of the previous tick's motion, the force to this one, so
@@ -236,7 +243,10 @@ class Core {
     } else if (type == kStart) {
       start_reply_ = start();
     } else if (type == kStop) {
-      if (state_ == kRunning) brake(kNone);
+      if (state_ == kRunning || state_ == kHoming) brake(kNone);
+    } else if (type == kHome) {
+      uint8_t begin = 0;
+      if (read(payload, length, begin)) begin_homing(begin != 0);
     } else if (type == kClear) {
       if (state_ == kFault) {
         state_ = kIdle;
@@ -270,8 +280,8 @@ class Core {
            c.trip_position <= kMaxTripPosition && c.trip_speed > 0.0f && c.trip_speed <= kMaxTripSpeed;
   }
 
-  // The motor encoder does not know where the cart is.  Pushing the cart by hand to both limit
-  // switches gives the center, and proves at every power-up that both switches work.
+  // The motor encoder does not know where the cart is.  Moving the cart to both limit switches
+  // gives the center, and proves at every power-up that both switches work.
   void home(const Inputs& in, float raw_position) {
     if (!configured_ || homed_) return;
     if (in.limit_low && !in.limit_high && !seen_low_) { seen_low_ = true; low_ = raw_position; }
@@ -284,6 +294,57 @@ class Core {
     } else {
       seen_low_ = seen_high_ = false;  // wrong direction, slipped belt or a switch that moved
     }
+  }
+
+  // The cart finds the switches by itself, slowly and with little force, so that nobody has to
+  // reach behind the closed screen.  The computer repeats the message, with 0, for as long as it wants this.
+  void begin_homing(bool begin) {
+    homing_silent_ = 0;
+    if (!begin) return;
+    const Inputs& in = last_inputs_;
+    if (state_ != kIdle || !configured_ || !in.motor_ok || !in.emergency_stop_closed || (in.limit_low && in.limit_high)) return;
+    state_ = kHoming;
+    fault_ = kNone;
+    homed_ = seen_low_ = seen_high_ = false;
+    // Where a switch opens is only known when the cart runs into it, so leave it first.
+    homing_step_ = in.limit_low ? kLeaveLow : in.limit_high ? kLeaveHigh : kToLow;
+    homing_stuck_ = 0;
+  }
+
+  float homing_speed(float position) const {
+    if (homing_step_ == kToCenter) return clamp(-4.0f * position, kHomingSpeed);
+    return homing_step_ == kLeaveLow || homing_step_ == kToHigh ? kHomingSpeed : -kHomingSpeed;
+  }
+
+  void find_center(const Inputs& in, float raw_position, float speed) {
+    if (!in.motor_ok || !isfinite(raw_position) || !isfinite(speed)) return off(kMotor);
+    if (!in.emergency_stop_closed) return brake(kEmergencyStop);
+    if (++homing_silent_ > kHomingSilentTicks) return brake(kHostSilent);
+    if (fabsf(speed) > 3.0f * kHomingSpeed) return brake(kSpeed);
+    homing_stuck_ = fabsf(speed) < 0.2f * kHomingSpeed ? homing_stuck_ + 1 : 0;
+    if (homing_step_ == kLeaveLow) {
+      if (!in.limit_low) homing_step_ = kToLow;
+    } else if (homing_step_ == kLeaveHigh) {
+      if (!in.limit_high) homing_step_ = kToLow;
+    } else if (homing_step_ == kToLow) {
+      if (in.limit_high) return brake(kLimitSwitch);  // the motor turns the wrong way, or the switches are swapped
+      if (in.limit_low) {
+        low_ = raw_position;
+        homing_step_ = kToHigh;
+      }
+    } else if (homing_step_ == kToHigh) {
+      if (in.limit_high) {
+        high_ = raw_position;
+        if (fabsf(0.5f * (high_ - low_) - config_.trip_position) > 0.03f) return brake(kLimitSwitch);
+        center_ = 0.5f * (high_ + low_);
+        homed_ = true;
+        homing_step_ = kToCenter;
+      }
+    } else if (fabsf(raw_position - center_) < 0.01f && fabsf(speed) < 0.04f) {
+      state_ = kIdle;
+      return;
+    }
+    if (homing_stuck_ > kHomingStuckTicks) return brake(kPosition);
   }
 
   Reply start() {
@@ -326,8 +387,9 @@ class Core {
   }
 
   void check(const Inputs& in, float position, float speed) {
-    if (!in.emergency_stop_closed) return off(kEmergencyStop);
     if (!in.motor_ok || !isfinite(position) || !isfinite(speed)) return off(kMotor);
+    // The stop button's relay cuts the motor's power half a second later, whatever happens here.
+    if (!in.emergency_stop_closed) return brake(kEmergencyStop);
     if (in.limit_low || in.limit_high) return brake(kLimitSwitch);
     if (fabsf(speed) > config_.trip_speed) return brake(kSpeed);
     if (fabsf(position) > config_.trip_position) return brake(kPosition);
@@ -349,6 +411,8 @@ class Core {
     state_ = kFault;
     fault_ = reason;
   }
+
+  enum HomingStep : uint8_t { kLeaveLow, kLeaveHigh, kToLow, kToHigh, kToCenter };
 
   static bool finite(const float* values, int count) {
     for (int i = 0; i < count; ++i) if (!isfinite(values[i])) return false;
@@ -421,7 +485,8 @@ class Core {
   Reply start_reply_ = kAccepted;
   bool configured_ = false, homed_ = false, seen_low_ = false, seen_high_ = false, started_ = false;
   float low_ = 0.0f, high_ = 0.0f, center_ = 0.0f;
-  int tick_ = 0, braking_ticks_ = 0, silent_grace_ = 0;
+  HomingStep homing_step_ = kToLow;
+  int tick_ = 0, braking_ticks_ = 0, silent_grace_ = 0, homing_silent_ = 0, homing_stuck_ = 0;
   uint32_t interval_ = 0, finished_interval_ = 0;
   float force_[kTicks]{}, reserve_ = 0.0f;  // N
   Plan plan_{};

@@ -6,13 +6,14 @@ The design and what to expect are in the [overview](README.md). When the rig is 
 
 ## Safety
 
-- **Build one to three links from this plan. Do not build four or five yet.** Their controller works in simulation, but the track, the first shafts and the bearings are not strong enough for the falls. See [below](#what-four-and-five-links-still-need).
-- **The links swing fast and fall hard after every try.** Five falling links can pull on the first joint with several hundred newtons. Nobody stands in the plane of the links or within their reach. Build a fixed screen of 5 mm clear polycarbonate across the front and both ends of the swing area, on its own frame, before the first swing-up. It is not in the 3D model or the prices. Wire a switch on its door in series with the emergency stop button, so that opening it stops the motor. Wear eye protection.
-- **The belt can pull in fingers.** The end plates cover only the outer half of each pulley. The side where the belt runs in is open. Keep it behind the screen, and keep hands off the track while the motor has power.
-- **The emergency stop cuts the motor, but the cart coasts** until the foam buffers stop it. At full speed the buffers cannot save the printed cart body. The microcontroller has to stop the cart before that.
+- **Build one to three links with the printed parts. Four and five need the [metal build](#the-metal-build-for-four-and-five-links).** Never hang a fourth link on printed ends.
+- **The links swing fast and fall hard after every try.** Five falling links can pull on the first joint with several hundred newtons. Nobody stands in the plane of the links or within their reach. Build the [screen](#the-screen) before the first swing-up, and wear eye protection behind it too.
+- **Stopping the motor does not stop the links.** They turn almost without friction and can swing hard for minutes. **Keep the screen closed until every link hangs still.** The program tells you when. Then unplug the 24 V supply and hold the cart to the beam with a clamp before you touch anything.
+- **The belt can pull in fingers.** A rim around each pulley leaves only two slots for the belt. The long strands between them are open. Keep hands off the track while the motor has power.
+- **The emergency stop brakes first and cuts the power half a second later.** The microcontroller brakes, and a relay cuts the power whatever the microcontroller does. If the microcontroller has failed, the cart coasts into the foam buffers. At full speed they may not save the cart.
 - **The rig hangs on a wall.** Screw it into wooden studs or use anchors made for your wall. Do not use drywall anchors.
 - **Lithium cells** ride on the links. Use cells with a protection circuit, take them off to charge them, hold each one with a strap, and replace any that is dented or swollen.
-- **Mains voltage:** buy an enclosed power supply with a UL or ETL mark and a mains socket of its own, so that you do not wire mains yourself. Connect its earth to the aluminium beam. Unplug it before you touch the wiring.
+- **Mains voltage:** the power supply has open mains terminals. Have an electrician mount it in a closed, earthed metal box with a fused mains inlet. Connect the box's earth to the aluminium beam. Unplug it before you touch the wiring.
 - The limits in the microcontroller are not a certified safety system.
 
 ## Choose The Number Of Links First
@@ -29,21 +30,37 @@ Only the links change. The track, cart drive, electronics and software are the s
 
 The height is centered on the first joint, because the links reach as far up as down. The width covers the links at both ends of the track.
 
-**Start with one link, even if you want three.** Each added link uses the same parts again.
+**Start with one link, even if you want five.** Each added link uses the same parts again.
 
-**Why aluminium from four links on?** Balancing pulls on the joints with about 40 N. The fall after a try is what breaks things. In simulated falls, three links pulled with up to 170 N, four with up to 445 N and five with up to 930 N, and the longer chain also bends the first joint sideways. The printed ends failed a strength estimate for five links by a factor of about ten. The aluminium ones passed.
+## The Metal Build For Four And Five Links
 
-### What Four And Five Links Still Need
+Balancing pulls on the joints with about 40 N. The fall after a try is what breaks things. In the worst simulated falls, three links pulled on the first joint with 170 N, four with 430 N and five with 980 N. The longer chain also bends the first joints sideways, because each link swings in front of the one before.
 
-The aluminium parts passed, but the bought parts around them did not. These are hand calculations for the worst simulated fall:
+The metal build differs from the printed one in this:
 
-| | 3 links | 4 links | 5 links | Good for about |
+| | One to three links | Four links | Five links |
+| --- | --- | --- | --- |
+| Rails | one, in the upper slot of the beam | **two**, 40 mm apart | **two** |
+| Cart body and link ends | printed | aluminium | aluminium |
+| Shafts and pairs of bearings, from the cart outwards | 10 mm, 6000 at every joint | 15 mm, 6202<br>12 mm, 6201<br>10 mm, 6000<br>10 mm, 6000 | 17 mm, 6203<br>15 mm, 6202<br>12 mm, 6201<br>10 mm, 6000<br>10 mm, 6000 |
+| Link on its shaft | bought hub and collar | the link end clamps the shaft, and a washer screwed to the shaft's end keeps it on | the same |
+
+**The metal parts are numbered as in a build with five links. Four links use links 2 to 5** on a cart body with a smaller bearing seat. For the fifth link, add link 1 at the cart and change the cart body. Link 1 is so heavy that four links work better without it: in a first test with 24 tries, 19 worked with it and 22 without.
+
+Hand calculations for the worst simulated falls of five links:
+
+| | Joint 1 | Joint 2 | Joint 3 | Joint 4 |
 | --- | ---: | ---: | ---: | ---: |
-| Load on each bearing of joint 1 | 0.9 kN | 2.6 kN | 5.3 kN | 2 kN |
-| Bending stress in shaft 1 | 143 MPa | 438 MPa | 896 MPa | depends on the steel |
-| Pull on each M3 rail screw, if five share it | 0.5 kN | 1.5 kN | 3.1 kN | 2.9 kN, slot nuts less |
+| Largest bending moment | 100 N m | 65 N m | 37 N m | 16 N m |
+| Load on the front bearing | 3.3 kN | 3.0 kN | 2.3 kN | 1.3 kN |
+| [Static rating](https://www.fbj-bearings.com/pdf_bearings_table/Deep%20Groove%20Ball%20Bearings.pdf) of the bearing | 4.75 kN | 3.75 kN | 3.10 kN | 1.96 kN |
+| Bending stress in the shaft, which yields at about 655 MPa | 220 MPa | 210 MPa | 240 MPa | 180 MPa |
 
-A second rail in the lower slot of the beam, and larger shafts and bearings at the first joints, would be the way to solve this. Both change the moving weight, so the strength, the swing-ups and the results would have to be checked again. That has not been done.
+With four links, joint 2 sits at the cart and gets 46 N m at most. The rails take the tilting as about 1.2 kN on each rail screw at most. A steel M3 screw of class 12.9 is good for about 2.9 kN, but a slot nut holds less. Buy steel slot nuts made for M3, and check them after the first falls.
+
+The margin of the bearings is small, 1.3 to 1.5 times. Hard falls may dent them over time. Feel for rough spots after every session, and replace bearings that click.
+
+You can start with the printed build and change to the metal one later. The beam, belt, motor, electronics and sensors stay.
 
 ## Parts To Buy
 
@@ -59,15 +76,18 @@ US prices were read on 2026-12-24 or 2026-12-25 where a link is given. The rest 
 | Microcontroller | [Teensy 4.1](https://www.sparkfun.com/teensy-4-1.html) | $31.50 |
 | Radio receiver | one Seeed XIAO nRF52840, [3 for $25.90](https://www.seeedstudio.com/Seeed-Studio-XIAO-nRF52840-3PCS-p-5921.html) | $9 |
 | Beam | 40 x 80 mm extrusion, slot 8: two of 1610 mm | $90 *est.* |
+| Beam splice | steel flat bar 6 mm (1/4 in), 300 mm long: one 80 mm wide, one 40 mm wide, with twelve M8 x 16 screws and slot nuts | $25 *est.* |
 | Wall mounts | 40 x 40 mm extrusion, slot 8: four of 340 mm and eight of 100 mm | $50 *est.* |
 | Corner brackets | 26 cast brackets 40 x 40 mm, slot 8, with M8 x 16 screws and slot nuts | $60 *est.* |
-| Rail | MGN15: two of 1400 mm, made to be joined, and two MGN15H carriages | $160 *est.* |
+| Rail | MGN15: one of 1640 mm and one of 1240 mm, with ends made to be joined, and two MGN15H carriages. Four and five links also need one of 1600 mm, one of 1200 mm and two more carriages | $160 *est.* |
 | Belt | HTD 5M, **25 mm wide, steel cords**, open, 6.7 m. [Zoro](https://www.zoro.com/megadyne-timing-belt-chloroprene-polymer-neoprene-5-mm-pitch-l5m-25us-l5m-25us/i/G011082795/) asks $16.29, apparently per foot, which makes about $360. Look for a cheaper seller | $100 to $360 |
-| Buffers | two soft foam buffers, 40 x 80 mm, M8, cellular polyurethane | $20 *est.* |
+| Buffers | two soft foam buffers, 40 mm thick, M8, cellular polyurethane: 80 mm long for the printed cart, 60 mm for the metal one | $20 *est.* |
 | Idler bearings | two 608-ZZ | $3 *est.* |
 | Joint 1 | the parts for one joint, below | |
-| Power supply | 24 V, 25 A, enclosed, UL or ETL listed, with a mains socket | $50 *est.* |
-| Stop chain | stop button with two normally closed contacts, 24 V contactor for 40 A DC, 25 A fuse, two normally closed roller switches | $60 *est.* |
+| Power supply | 24 V, 25 A from a known maker, such as the [Mean Well PSP-600-24](https://uk.rs-online.com/web/p/switching-power-supplies/6448278) | $150 *est.* |
+| Mains box | closed metal box with a fused mains inlet, vents and strain relief, fitted by an electrician | $60 *est.*, plus the work |
+| Stop chain | stop button with two normally closed contacts, 24 V contactor for 40 A DC, 25 A fuse, two normally closed roller switches, a normally closed safety switch with two contacts for the screen's door, a 90 °C thermostat for the brake resistor | $60 *est.* |
+| Stop delay | 24 V off-delay relay, set to 0.5 s, with a contact for the contactor's coil | $25 *est.* |
 | Signals | 3.3 V CAN transceiver, USB isolator for 480 Mbit/s, shielded cable | $50 *est.* |
 | Mounting board | plywood, 700 x 300 x 12 mm | $15 *est.* |
 | Screws, slot nuts, heat-set inserts | M2.5 to M8, wall screws 8 x 90 mm. The 3D model lists each size | $70 *est.* |
@@ -86,16 +106,33 @@ US prices were read on 2026-12-24 or 2026-12-25 where a link is given. The rest 
 | Collar and shims | DIN 705 A10 collar, two 10 x 16 x 1 mm shims | $3 *est.* |
 | Tube | 6061-T6 aluminium, 3/4 in outside, 0.049 in wall, 260 mm | $4 *est.* |
 
-That is roughly **$1,300 to $1,600 for one link**, and about **$55 for each further link**.
+That is roughly **$1,450 to $1,800 for one link**, and about **$55 for each further link**.
 
-**For four or five links** (not ready to build, see above), the plan is three or four metal `upper_end` and `lower_end` in 7075-T6 aluminium and one metal `cart_body` in 6061-T6 from an online machining service. We guess $400 to $900. The STEP files are in [`hardware/metal/`](../../hardware/metal).
+**For four and five links**, also order from an online machining service. We guess $700 to $1,500 for a set. The STEP files are in [`hardware/metal/`](../../hardware/metal).
+
+| Parts | Material | Four links | Five links |
+| --- | --- | ---: | ---: |
+| `cart_body_four` | 6061-T6 | 1 | |
+| `cart_body` | 6061-T6 | | 1 |
+| `upper_1`, `lower_1` | 7075-T6 | | 1 of each |
+| `upper_2`, `lower_2` | 7075-T6 | 1 of each | 1 of each |
+| `upper_3` | 7075-T6 | 1 | 1 |
+| `lower_3`, for links 3 and 4 | 7075-T6 | 2 | 2 |
+| `upper_4`, for links 4 and 5 | 7075-T6 | 2 | 2 |
+| `shaft_1` | 4140, hardened and tempered | | 1 |
+| `shaft_2`, `shaft_3` | 4140, hardened and tempered | 1 of each | 1 of each |
+| `shaft_4`, for links 4 and 5 | 4140, hardened and tempered | 2 | 2 |
+
+Ask for M4 threads in the 3.3 mm holes of the `upper` parts, M3 in the two 2.5 mm holes of the cart body, M5 in the ends of shafts 1 to 3 and M4 in shaft 4. Bearing seats and shafts should fit the bearings with light finger pressure.
+
+Buy with them: the bearings in the table above, DIN 471 retaining rings for 17, 15, 12 and 10 mm, washers for the shaft ends, and tube for link 1 of 1 in with 0.065 in wall, for link 2 of 3/4 in with 0.065 in wall. The other links use the 0.049 in tube. All tubes but the last are 256 mm long, the last 260 mm. The hubs and collars are not needed.
 
 ### Confirm Before You Order
 
 1. **Hub:** only its bore and hole pattern are published. Measure it before you print or order `upper_end`.
 2. **Sensor and radio boards:** measure their outline and holes. Boards sold under the same name differ.
 3. **Motor:** we assumed four M3 holes on a 31 mm circle on its turning face.
-4. **Rail:** ask for two pieces with matched ends. Join them over the middle of one beam, not where the beams meet.
+4. **Rail:** ask for pieces with matched ends. The upper rail is joined 200 mm to the right of the middle and the lower one 200 mm to the left, so that no rail joint sits where the beams meet.
 5. **OA1:** its outline in the model is a guess. Print `sensor_holder` last.
 
 ## Printed Parts
@@ -104,12 +141,11 @@ The files in [`hardware/printed/`](../../hardware/printed) are for a **Bambu Lab
 
 | File | How many, for N links | Walls | Infill | Supports |
 | --- | --- | ---: | ---: | --- |
-| `cart_body` | 1, for up to three links | 8 | 75% | |
-| `upper_end` | N - 1, for up to three links | 8 | 80% | yes |
-| `lower_end` | N - 1, for up to three links | 8 | 80% | yes |
+| `cart_body` | 1 | 8 | 75% | |
+| `upper_end` | N - 1 | 8 | 80% | yes |
+| `lower_end` | N - 1 | 8 | 80% | yes |
 | `upper_end_tip` | 1 | 8 | 80% | yes |
 | `tip_end` | 1 | 4 | 40% | |
-| `pod` | N - 1, only for four and five links | 3 | 20% | |
 | `inner_spacer`, `outer_spacer`, `sensor_cap` | N of each | 4 | 100% | |
 | `motor_bracket` | 1 | 9 | 80% | yes |
 | `drive_pulley`, `idler_pulley` | 1 of each | 6 | 60% | |
@@ -120,11 +156,18 @@ The files in [`hardware/printed/`](../../hardware/printed) are for a **Bambu Lab
 | `switch_holder` | 2 | 4 | 100% | |
 | `receiver_box` | 1 | 3 | 30% | |
 
+**Four and five links** use the folder [`four_and_five/`](../../hardware/printed/four_and_five) instead of `cart_body`, `upper_end`, `lower_end`, `upper_end_tip`, the spacers and `sensor_cap`:
+
+| File | How many | Walls | Infill |
+| --- | --- | ---: | ---: |
+| `sensor_cap_1` to `_4`, `outer_spacer_1` to `_4`, `inner_spacer_1` to `_4` | one for the joint at the top of each link. Link 5 uses number 4. Four links do not need number 1 | 4 | 100% |
+| `battery_holder_link_1` and its cover | 1, only for five links | 3 | 30% and 100% |
+| `battery_holder` and its cover | one for every other link but the last | 3 | 30% and 100% |
+| `cart_battery_box` and its cover | 1 | 3 | 30% and 100% |
+
 Keep each part in the position it has in the file. The layers then lie along the largest loads. The motor bracket and the cart body take about 0.75 kg of filament each.
 
 Print `lower_end` once first and try a bearing in it. It should slide in with firm thumb pressure. If not, change `seat_d` in the 3D model.
-
-`upper_end`, `lower_end` and `cart_body` are only for one to three links. With metal ends, print one `pod` for every link but the last. It carries the radio board and battery that are built into the printed `lower_end`.
 
 ## Prepare The Bearings
 
@@ -140,17 +183,30 @@ Do not do this to the idler bearings.
 
 1. Melt in the heat-set inserts. Do not use a screw that turns its insert.
 2. Fix the four 340 mm wall bars to studs at ±406 mm and ±1219 mm from the middle, two wall screws each. This fits studs that are 16 in apart. For other walls, move the bars, but keep the motor's room behind the right end of the beam free.
-3. Bolt the 100 mm arms and both beams to them. The beams meet in the middle. Level them within 1 mm over the whole length.
-4. Screw both rails into the slot 20 mm below the top edge. Push the joint together, and align with a straight edge while a carriage slides over it. You should not feel the joint.
-5. Fit the cart body on both carriages with all eight M3 screws.
+3. Bolt the 100 mm arms and both beams to them. The beams meet in the middle. Bridge the joint with the wide steel plate on the back and the narrow one on top, twelve M8 screws in all, 30 mm or more from each end of a plate. Level the beams within 1 mm over the whole length.
+4. Screw the rail into the slot 20 mm below the top edge. The second one of the metal build goes into the slot 40 mm lower. Tighten it last, while the cart moves over it, so that the two do not fight each other. Push the joint together, and align with a straight edge while a carriage slides over it. You should not feel the joint.
+5. Fit the cart body on all carriages with four M3 screws each.
 6. **Joint 1:** slide the two bearings with the spacers and the collar into the cart body. Push the shaft through, with the magnet glued to its rear end. The magnet must sit within 0.2 mm of the shaft's center. Close with the sensor cap. The sensor chip sits about 1 mm behind the magnet.
 7. **Links:** put a tube in its two ends, use the holes in the ends to guide a 3 mm drill, and bolt it with M3 screws and lock nuts. Every link but the last gets a `lower_end`. The last one gets the `tip_end`. **Do not add weight to the tip.** It makes the chain harder to balance.
-8. Fit bearings, sensor, radio board and battery into every `lower_end` as in step 6. Hold the battery and the board with a tight strap around the part. Line metal pockets with insulating film first, because bare metal can short the battery.
+8. Fit bearings, sensor, radio board and battery into every `lower_end` as in step 6. Hold the battery and the board with a tight strap around the part.
 9. Clamp each link's hub on the shaft of the joint before it, and tighten the collar behind the front bearing, so that the shaft cannot slide out. Put medium threadlocker on both screws, tighten them to the makers' torque, mark them with a paint line, and check the marks before every run. Each link swings in front of the one before.
 10. Bolt the motor bracket to the right end and both idler plates to the left end. The idler bolt must be held by **both** plates.
 11. Clamp the belt with its teeth in the grooves. Slide the idler until each strand pulls with about 100 N. A free strand of length L (m) then hums at `sqrt(100 / belt mass per meter) / (2 L)` Hz.
-12. Mount the buffers so that the cart touches them at ±1300 mm. Each limit switch must open at ±1250 mm and stay open until the buffer.
-13. Put the stop button in front of the screen, at least 1.5 m from the wall, where the person running the rig stands. Do not hang it beside the track, because the links swing in that plane.
+12. **Metal build, instead of steps 6 to 9:** put the front bearing in its seat, then the shaft with its retaining ring from behind, the outer spacer and the rear bearing, and close with the sensor cap. Slide the inner spacer and the link end on the shaft, push lightly until the play is gone, and tighten both M4 clamp screws. Then screw the washer to the shaft's end. The batteries and radio boards go into the printed holders, and the covers close them. A cable tie above each holder keeps it down on the link end.
+13. Mount the buffers so that the cart touches them at ±1300 mm. The switches sit on top of the beam. Each must open at ±1250 mm and stay open until the buffer.
+14. Put the stop button in front of the screen, at least 1.5 m from the wall, where the person running the rig stands. Do not hang it beside the track, because the links swing in that plane.
+
+## The Screen
+
+It keeps people out and stops parts that come loose. We did not calculate or test it.
+
+- **Where:** across the front, at least 0.75 m from the wall, and across both ends. The wall closes the back.
+- **How large:** at least the free height in the table [above](#choose-the-number-of-links-first) and 200 mm more than its free width, and down to the floor.
+- **How:** a frame of 2 x 4 in lumber, screwed to the wall and the floor, covered with welded steel mesh of 1/2 in, 16 gauge or thicker. Put 3/16 in clear polycarbonate on the part you look through. Do not use acrylic, which breaks into sharp pieces.
+- **Door:** one, with a normally closed safety switch in series with the stop button. Never tape or bridge it. Nothing in this guide needs the motor while the door is open: the cart finds the ends of the track by itself. A door latch that only opens without power for the motor is better still.
+- **Sign on the door:** *Keep closed until every link hangs still. Then unplug the 24 V supply.*
+
+Plan about $150 *est.* for one link and $300 *est.* for five.
 
 ## Wiring
 
@@ -160,7 +216,7 @@ Nothing on the cart or the links needs a cable. Each joint has its own battery a
 | --- | --- |
 | Teensy 0 (RX), 1 (TX) | receiver board TX (D6), RX (D7) |
 | Teensy 3.3 V, GND | receiver board 3V3, GND |
-| Teensy 4 | second stop button contact, to ground (closed is safe) |
+| Teensy 4 | second stop button contact, in series with a second contact of the door switch, to ground (closed is safe) |
 | Teensy 5, 6 | limit switches at the -x and +x end, normally closed, to ground |
 | Teensy 22, 23 | CAN transceiver TX, RX |
 | Teensy USB | isolator, then the computer |
@@ -169,9 +225,9 @@ Nothing on the cart or the links needs a cable. Each joint has its own battery a
 | Joint board D1 | sensor CAL_EN |
 | Joint board BAT+, BAT- | battery, through a small switch |
 
-- **Motor power:** 24 V supply, fuse, contactor, ODrive. The first stop button contact feeds the contactor coil, with a flyback diode across the coil. A broken wire then also stops the motor.
+- **Motor power:** 24 V supply, fuse, contactor, ODrive. The first stop button contact, the door switch and the brake resistor's thermostat, all in series, feed the off-delay relay, and that relay feeds the contactor coil, with a flyback diode across the coil. Pressing the button makes the Teensy brake at once, and cuts the power 0.5 s later. A broken wire does the same.
 - **Motor power wires:** 10 AWG copper from the supply to the ODrive and the motor.
-- **Brake resistor:** connect it to the ODrive and mount it on the aluminium beam, at least 100 mm from plywood, plastic and cables. It gets hot. It is not in the 3D model.
+- **Brake resistor:** a driver that fails could heat it with almost 300 W, and the fuse would not blow. Screw a normally closed thermostat that opens at 90 °C to it, and wire that in series with the stop button. Put a perforated metal cover over it. Connect it to the ODrive and mount it on the aluminium beam, at least 100 mm from plywood, plastic and cables. It gets hot. It is not in the 3D model.
 - **CAN:** twisted pair at 1 Mbit/s, with 120 Ω at both ends and a shared ground wire.
 - **OA1:** to the RS485 port of the ODrive.
 - Keep motor wires short and away from the receiver board.
@@ -185,7 +241,7 @@ odrv0.config.brake_resistor0.resistance = 2.0
 odrv0.config.brake_resistor0.enable = True
 odrv0.config.dc_bus_overvoltage_trip_level = 30
 odrv0.config.dc_max_positive_current = 25           # not above the power supply's rating
-odrv0.axis0.config.motor.current_soft_max = 45      # A; 80 N needs about 31 A, 100 N about 39 A
+odrv0.axis0.config.motor.current_soft_max = 55      # A; 80 N needs about 31 A, 120 N about 46 A
 odrv0.axis0.controller.config.enable_torque_mode_vel_limit = True
 odrv0.axis0.controller.config.vel_limit = 30        # turns/s, 6 m/s at the cart
 odrv0.axis0.controller.config.vel_gain = 0.4        # N m per turn/s; lower values cut torque at high speed

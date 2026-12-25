@@ -9,30 +9,29 @@ Commands start with `.venv/bin/python -m rig`. Add `--port /dev/ttyACM0` (`COM3`
 Leave the 24 V supply unplugged and power the Teensy by USB. Remove the links.
 
 1. Measure every Teensy input with a multimeter before connecting it: never above 3.3 V.
-2. Check that the emergency stop opens the contactor and the Teensy loop, and that pulling out any wire of either loop does the same.
+2. Check that the emergency stop opens the Teensy loop at once and the contactor after 0.5 s, and that the screen's door and any wire of either loop you pull out do the same.
 3. Check that each limit switch opens at ±1.25 m and stays open until the bumper.
 4. Push the cart into each bumper by hand. Nothing else may touch.
 
 ## 2. Sensors
 
-The motor sensor needs the 24 V supply, so plug it in now. The motor stays off in this step. Switch on the battery of every joint. Each joint sensor must have been [calibrated](build.md#programs-for-the-boards).
+Leave the 24 V supply unplugged, so that you can work beside the rig. The joint sensors have batteries of their own. Switch all of them on. Each joint sensor must have been [calibrated](build.md#programs-for-the-boards).
 
 ```bash
 .venv/bin/python -m rig monitor --links 1 --port /dev/ttyACM0
 ```
 
-1. **Cart:** move it by hand towards +x, which is to the right seen from the front. The position must rise. If it falls, set `MOTOR_SIGN = -1` in `pendulum_rig.ino`. This also turns the force around, so the two always agree.
-2. **Track center:** push the cart to both ends until each switch clicks. `homed` changes to `yes`. It stays at `no` when a switch is missing, the two are swapped, or the distance is wrong by more than 3 cm.
-3. **Scale:** move the cart by 500 mm along a ruler. The position must change by 0.500 ± 0.002 m.
-4. **Joint 1:** fit the first link and let it hang. Move its tip towards +x. The raw reading must **fall**. If it rises, set the first number of `joint_signs` in the rig file to -1. A full turn must read 6.283 rad, and the reading must return to the same value.
-5. **Every further joint:** do the same with `--links 2` and so on, holding the links above it still.
-6. Move the cart along the whole track with the links on, and switch nearby Wi-Fi and phones on. No reading may stay missing. Single gaps are normal.
+1. **Joint 1:** fit the first link and let it hang. Move its tip towards +x, which is to the right seen from the front. The raw reading must **fall**. If it rises, set the first number of `joint_signs` in the rig file to -1. A full turn must read 6.283 rad, and the reading must return to the same value.
+2. **Every further joint:** do the same with `--links 2` and so on, holding the links above it still.
+3. Move the cart by hand along the whole track with the links on, and switch nearby Wi-Fi and phones on. No joint reading may stay missing. Single gaps are normal.
 
 ## 3. Safety Stops
 
-Take the links off again. Have a second person hold the emergency stop.
+Take the links off again. Close the screen, and only then plug in the 24 V supply. Have a second person hold the emergency stop. **Before you open the screen for any reason, wait until nothing moves and unplug the 24 V supply.**
 
-`cart` drives the cart gently back and forth for 12 seconds, with at most 25 N and about 0.3 m of travel. Start it once for each test:
+Every command that drives the motor first lets the cart find the track's center. It moves slowly, at 0.1 m/s with at most 15 N, to the left switch, to the right switch and to the middle. That takes about a minute and checks both switches. If it stops with `limit switch`, it touched the wrong switch first or the distance was wrong by more than 3 cm. When it first moved to the right, change `MOTOR_SIGN` in `pendulum_rig.ino`. When it moved to the left, the two switches are swapped, one is loose, or the belt slips. If it stops with `position`, the cart is stuck or a switch did not open.
+
+`cart` drives the cart gently back and forth for 12 seconds, with at most 25 N and about 0.3 m of travel. Start it once for each test. The tests are done from outside the screen:
 
 ```bash
 .venv/bin/python -m rig cart --port /dev/ttyACM0
@@ -40,23 +39,26 @@ Take the links off again. Have a second person hold the emergency stop.
 
 | While it moves | Expected |
 | --- | --- |
-| Press the emergency stop | the motor loses power at once |
-| Press a limit switch by hand, with a stick | brakes and stops |
+| Press the emergency stop | brakes at once, and the motor loses power after 0.5 s |
+| Press the emergency stop with the Teensy's stop wire bridged | no braking, but the motor still loses power after 0.5 s. Remove the bridge afterwards |
+| Open the screen's door | the same as the emergency stop |
 | Pull the USB cable | brakes and stops within 0.1 s |
-| Pull the CAN connector | the motor lets go within 0.1 s |
-| Switch off the battery of joint 1 | brakes and stops within 0.1 s |
 
-Every stop must end the run and need a new start. **Do not fit the links until all five work.**
+Then try to start in two states that you prepare with the supply unplugged. With the CAN connector pulled, and with the battery of joint 1 switched off, it must refuse.
 
-These tests are gentle. A stop from full speed is much harder on the brake resistor, belt and buffers, and has not been tried on hardware.
+Every stop must end the run and need a new start. **Do not fit the links until all of them work.**
+
+**Before the first powered move**, check in the ODrive's own tool that its watchdog, current limit, speed limit and motor temperature limit are set, and that the ODrive stops when you warm the sensor past a low test limit. The motor sits on a plastic bracket.
+
+These tests are gentle. A stop from full speed is much harder on the brake resistor, belt and buffers, and has not been tried on hardware. Braking from 5 m/s can return about 600 W for a moment, more than the resistor takes at 24 V. If the voltage passes 30 V, the ODrive switches off and the cart coasts. In the simulated tries that balanced, the cart stayed below 3.5 m/s.
 
 ## 4. Measure
 
 Replace the estimates in [`configs/rigs/rig.toml`](../../configs/rigs/rig.toml).
 
-1. **Links:** weigh one middle link and the last link with everything that turns with them, to 1 g. Include the next joint's bearings, sensor, board and battery. Find the balance point on a knife edge, to 1 mm, and measure from the joint. These are `mass` and `com`. From four links on, use the sections and values that end in `_metal`. All middle links must weigh the same within 1%.
+1. **Links:** weigh one middle link and the last link with everything that turns with them, to 1 g. Include the next joint's bearings, sensor, board and battery. Find the balance point on a knife edge, to 1 mm, and measure from the joint. These are `mass` and `com`. From four links on, use the sections and values with `_metal` in their names. There, the heavier links near the cart have sections of their own, numbered like their parts. Four links start at number 2. All middle links must weigh the same within 1%.
 2. **Cart:** run `cart` without links. It prints the moving mass and friction. Change `cart_mass` by the difference, so that the total fits. More than 5 N of friction means a tight carriage or belt, so fix that first.
-3. **Joints:** fit one link to joint 1 and clamp the cart. Start the command below, let the link go from about 20 degrees and wait. It prints inertia, friction and damping.
+3. **Joints:** unplug the 24 V supply, fit one link to joint 1 and clamp the cart. Start the command below, let the link go from about 20 degrees and wait. It prints inertia, friction and damping.
 
    ```bash
    .venv/bin/python -m rig swing --links 1 --port /dev/ttyACM0
@@ -90,14 +92,14 @@ Close the screen, stand in front of it and out of the plane of the link, and kee
 .venv/bin/python -m rig run --links 1 --seconds 5 --log runs/first.csv --port /dev/ttyACM0
 ```
 
-It asks you to move the cart to both ends and back to the middle, waits until the link hangs still, and starts only after you press Enter.
+It moves the cart slowly to both ends and back to the middle, waits until the link hangs still, and starts only after you press Enter. Afterwards it tells you when the links hang still. Keep the screen closed until then.
 
 The program takes "hanging still" as straight down. Friction makes that slightly wrong, which the controller corrects while it runs. `swing` finds a better value, and you can pass it with `--zero`.
 
 | What you see | Likely cause |
 | --- | --- |
 | It refuses to start: `not ready` | emergency stop open, a limit switch pressed, or the motor reports an error |
-| It refuses to start: `not centered` | move the cart to within 5 cm of the middle |
+| It refuses to start: `not centered` | the cart rolled away while the links settled. Start the command again |
 | Stops at once with `motor` | look at the ODrive's error with its own tool |
 | Stops with `joint_sensor` | a battery is empty or a radio board is off |
 | Swings the wrong way and stops on `position` | a sign from step 2 |
@@ -109,8 +111,8 @@ The program takes "hanging still" as straight down. Friction makes that slightly
 
 Add **one link at a time**, and only when the present number succeeds ten times in a row for 20 seconds. Then repeat step 2 for the new joint, step 4 and step 5.
 
-- **Stop at three links.** Four and five need a [stronger track and stronger first joints](build.md#what-four-and-five-links-still-need), which are not designed yet, as well as aluminium link ends and cart body.
-- **Every try ends with a fall.** After each one, look at the shafts, link ends, clamps and bearings before you start again. Replace a bearing that feels rough and a shaft that is no longer straight.
+- **Stop at three links with the printed build.** Change to the [metal build](build.md#the-metal-build-for-four-and-five-links) before the fourth.
+- **Every try ends with a fall.** After each one, wait until every link hangs still, unplug the 24 V supply and clamp the cart. Then look at the shafts, link ends, clamps and bearings before you start again. Replace a bearing that feels rough and a shaft that is no longer straight.
 - **With five links, expect failed tries even when everything is right.** The [overview](README.md#expected-results) shows how many failed in simulation.
 
 Keep the logs. The columns hold every reading, force and estimate, which shows where the machine and the model differ.

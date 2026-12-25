@@ -22,6 +22,7 @@ class State(IntEnum):
     RUNNING = 1
     BRAKING = 2
     FAULT = 3
+    HOMING = 4
 
 
 class Fault(IntEnum):
@@ -99,6 +100,11 @@ def plan(interval: int, forces: Sequence[float], reserve: float) -> bytes:
 
 def clear_fault() -> bytes:
     return _frame(6)
+
+
+def home(begin: bool) -> bytes:
+    """Let the cart find its limit switches slowly.  Repeat it without ``begin``, because it stops 0.2 s after the last one."""
+    return _frame(7, bytes([begin]))
 
 
 class Decoder:
