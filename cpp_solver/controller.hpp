@@ -99,6 +99,9 @@ class Controller {
     // the forces for the interval that starts now, one per tick, arrive.  A reading that is not
     // a number is ignored.  Returns false if the estimate broke down.
     bool react(const double* readings, const double* applied, double planned, double* forces);
+    // Forces per tick that give the planned force in the next interval, with the friction that is
+    // expected there.  They act until the next react() has better ones.  Call after plan().
+    void forecast(double planned, double* forces);
     // Compute the command for the next interval.  Call after every react().
     Command plan();
     // Only update the estimate, for readings that are too old to answer.

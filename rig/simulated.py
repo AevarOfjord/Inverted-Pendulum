@@ -1,8 +1,9 @@
 """A stand-in for the physical rig: the real firmware logic driving a simulated machine.
 
 The machine is modelled here from scratch, not with the controller's own model, and it has
-what the controller does not know about: dry friction, encoder steps, encoder zero errors, a
-motor that lags and belt-side limits.  Bytes go in and out exactly as over USB.
+what the controller does not know about: dry friction, sensor steps and errors, a belt that
+stretches, a motor that lags and cogs, and joint readings that arrive late or never.  Bytes go
+in and out exactly as over USB and radio.
 """
 from __future__ import annotations
 
@@ -19,16 +20,20 @@ from typing import List, Optional, Tuple
 
 import numpy as np
 
-from rig.config import Rig
+from rig.config import MAX_LINKS, Rig
 
 FIRMWARE = Path(__file__).resolve().parent.parent / "hardware" / "firmware"
 BUILD = Path(__file__).resolve().parent.parent / "c_generated_code" / "rig_firmware"
 TICK_S = 0.001
-JOINT_1_COUNTS = 20000        # 5000 lines, four edges each
-JOINT_2_COUNTS = 2**14
 MOTOR_COUNTS = 2**12
+COGS_PER_TURN = 120  # 24 slots and 40 magnets
 MOTOR_SPEED_BANDWIDTH = 500.0  # rad/s, axis0.config.encoder_bandwidth on the ODrive
 GRAVITY = 9.81
+STICTION_SPEED = 0.005  # m/s, below which the cart friction fades to zero
+BATCH = 5               # readings in one radio message
+BATCH_BYTES = 22
+TURN = 2**24            # steps per turn in a radio message
+RADIO_DELAY_TICKS = 3   # from the last reading of a message to its arrival, all joints, both tries
 
 
 @cache
@@ -56,7 +61,9 @@ def load_firmware() -> ctypes.CDLL:
     for name, result_type, arguments in (
         ("rig_create", pointer, []), ("rig_destroy", None, [pointer]),
         ("rig_receive", None, [pointer, ctypes.c_char_p, ctypes.c_int]),
+        ("rig_radio", None, [pointer, ctypes.c_char_p, ctypes.c_int]), ("rig_block", ctypes.c_int, [pointer]),
         ("rig_tick", ctypes.c_int, [pointer, doubles, data, doubles]),
+        ("rig_pack", None, [ctypes.c_int, ctypes.c_int, ctypes.POINTER(ctypes.c_int), data]),
         ("rig_telemetry", ctypes.c_int, [pointer, data]),
         ("rig_state", ctypes.c_int, [pointer]), ("rig_fault", ctypes.c_int, [pointer]),
     ):
@@ -69,15 +76,20 @@ def load_firmware() -> ctypes.CDLL:
 class Truth:
     """What the simulated machine is really like, as opposed to what the rig file says."""
 
-    mass_scale: Tuple[float, ...] = (1.0, 1.0)
+    mass_scale: Tuple[float, ...] = (1.0,) * MAX_LINKS
     moving_mass_scale: float = 1.0
     dry_friction: Optional[float] = None               # N; None: as in the rig file
     joint_dry_friction: Optional[Tuple[float, ...]] = None  # N m
-    joint_zero: Tuple[float, ...] = (0.0, 0.0)         # rad, raw reading while the link hangs
-    zero_error: Tuple[float, ...] = (0.0, 0.0)         # rad, encoder nonlinearity near upright
+    joint_zero: Tuple[float, ...] = (0.0,) * MAX_LINKS         # rad, raw reading while the link hangs
+    zero_error: Tuple[float, ...] = (0.0,) * MAX_LINKS         # rad, sensor nonlinearity near upright
     motor_lag_s: float = 0.001
+    motor_angle_error: float = 0.0     # rad, repeats once per turn of the motor
+    cogging: float = 0.0               # N m
+    belt_stiffness_scale: float = 1.0
+    clock_error_s: float = 0.0         # a joint reads its sensor this much early or late, at random
+    lost_messages: float = 0.0         # share of radio messages that never arrive
     force_delay_ticks: int = 1
-    start_angles: Tuple[float, ...] = (0.0, 0.0)       # rad away from hanging, absolute
+    start_angles: Tuple[float, ...] = (0.0,) * MAX_LINKS       # rad away from hanging, absolute
     start_position: float = 0.0
 
 
@@ -96,13 +108,17 @@ class ChainDynamics:
             self.coupling[i, i] = rig.links[i]["inertia"] * scale[i] + mass[i] * com[i] ** 2 + outer[i] * length[i] ** 2
             for j in range(i + 1, n):
                 self.coupling[i, j] = self.coupling[j, i] = length[i] * self.first_moment[j]
-        self.total_mass = rig.moving_mass * truth.moving_mass_scale + mass.sum()
+        self.rotor_mass = rig.rotor_mass
+        self.total_mass = rig.moving_mass * truth.moving_mass_scale - self.rotor_mass + mass.sum()
+        self.belt_stiffness = rig.belt_stiffness * truth.belt_stiffness_scale
+        self.belt_length, self.belt_to_motor = rig.belt_length, rig.belt_to_motor
         self.cart_damping = rig.viscous_friction
         self.cart_dry = rig.dry_friction if truth.dry_friction is None else truth.dry_friction
         self.joint_damping = rig.link_values("damping")
         self.joint_dry = rig.link_values("dry_friction") if truth.joint_dry_friction is None else np.asarray(truth.joint_dry_friction[:n])
 
     def acceleration(self, position: np.ndarray, velocity: np.ndarray, force: float) -> np.ndarray:
+        """Cart and links pulled by ``force`` in the belt."""
         n, angle, rate = self.n_links, position[1:], velocity[1:]
         sin, cos = np.sin(angle), np.cos(angle)
         mass = np.empty((n + 1, n + 1))
@@ -111,7 +127,7 @@ class ChainDynamics:
         difference = angle[:, None] - angle[None, :]
         mass[1:, 1:] = self.coupling * np.cos(difference)
         load = np.empty(n + 1)
-        load[0] = force - self.cart_damping * velocity[0] - self.cart_dry * np.tanh(velocity[0] / 0.005)
+        load[0] = force - self.cart_damping * velocity[0] - self.cart_dry * np.tanh(velocity[0] / STICTION_SPEED)
         load[0] += self.first_moment @ (sin * rate**2)
         load[1:] = GRAVITY * self.first_moment * sin - (self.coupling * np.sin(difference)) @ rate**2
         # Joint friction acts between neighbours, so it pushes back on the link before.
@@ -121,14 +137,22 @@ class ChainDynamics:
         load[1:-1] += torque[1:]
         return np.linalg.solve(mass, load)
 
+    def with_motor(self, position: np.ndarray, velocity: np.ndarray, force: float) -> np.ndarray:
+        """The same with the motor as the last entry, in meters of belt; ``force`` acts on its rotor."""
+        near = self.belt_to_motor - position[0]  # one end of the belt goes straight to the motor, the other round
+        stiffness = self.belt_stiffness * (1.0 / near + 1.0 / (self.belt_length - near))
+        damping = 0.06 * np.sqrt(stiffness * self.rotor_mass)
+        belt = stiffness * (position[-1] - position[0]) + damping * (velocity[-1] - velocity[0])
+        return np.append(self.acceleration(position[:-1], velocity[:-1], belt), (force - belt) / self.rotor_mass)
+
     def step(self, position: np.ndarray, velocity: np.ndarray, force: float, dt: float) -> Tuple[np.ndarray, np.ndarray]:
-        k1v = self.acceleration(position, velocity, force)
+        k1v = self.with_motor(position, velocity, force)
         v2 = velocity + 0.5 * dt * k1v
-        k2v = self.acceleration(position + 0.5 * dt * velocity, v2, force)
+        k2v = self.with_motor(position + 0.5 * dt * velocity, v2, force)
         v3 = velocity + 0.5 * dt * k2v
-        k3v = self.acceleration(position + 0.5 * dt * v2, v3, force)
+        k3v = self.with_motor(position + 0.5 * dt * v2, v3, force)
         v4 = velocity + dt * k3v
-        k4v = self.acceleration(position + dt * v3, v4, force)
+        k4v = self.with_motor(position + dt * v3, v4, force)
         return position + dt / 6 * (velocity + 2 * v2 + 2 * v3 + v4), velocity + dt / 6 * (k1v + 2 * k2v + 2 * k3v + k4v)
 
 
@@ -147,13 +171,14 @@ class SimulatedRig:
         n = self.rig.n_links
         self.position = np.concatenate(([self.truth.start_position], np.pi + np.asarray(self.truth.start_angles[:n], dtype=float)))
         self.velocity = np.zeros(n + 1)
+        self._motor = np.array([self.truth.start_position, 0.0])  # position and speed, in meters of belt
         self.time = 0.0
         self.torque = 0.0
         self.enabled = False
         # Faults a test can inject.
         self.emergency_stop_closed = True
         self.motor_ok = True
-        self.joint_ok = [True, True]
+        self.joint_ok = [True] * MAX_LINKS
         self.max_cart = 0.0
         self.max_speed = 0.0
         self.peak_power = 0.0
@@ -164,7 +189,12 @@ class SimulatedRig:
         self._pending = [0.0] * self.truth.force_delay_ticks
         self._arriving: List[Tuple[float, bytes]] = []
         self._outgoing: List[bytes] = []
-        self._buffer = (ctypes.c_uint8 * 600)()
+        self._block: List[np.ndarray] = []
+        self._block_number = -1
+        self._flying: List[Tuple[int, bytes]] = []
+        self._ticks = 0
+        self._buffer = (ctypes.c_uint8 * 1100)()
+        self._noise = np.random.default_rng([self.seed, n, 11])
 
     def __del__(self) -> None:
         if getattr(self, "_core", None):
@@ -188,15 +218,37 @@ class SimulatedRig:
         self._outgoing.clear()
         return data
 
-    def _joint_readings(self) -> List[float]:
+    def joint_readings(self) -> np.ndarray:
+        """What the joint sensors measure now, in rad."""
+        n = self.rig.n_links
         relative = np.diff(self.position[1:], prepend=np.pi)
-        readings = [0.0, 0.0]
-        for i, (angle, counts) in enumerate(zip(relative, (JOINT_1_COUNTS, JOINT_2_COUNTS))):
-            # The error of an encoder changes slowly over the turn: none at hanging, full at upright.
-            nonlinear = self.truth.zero_error[i] * 0.5 * (1.0 - np.cos(angle)) if i == 0 else self.truth.zero_error[i]
-            raw = self.rig.joint_signs[i] * (angle + nonlinear) + self.truth.joint_zero[i]
-            readings[i] = 2 * np.pi / counts * np.round(raw * counts / (2 * np.pi))
-        return readings
+        # The error of a sensor changes slowly over the turn: none while hanging, full at upright.
+        # Only joint 1 turns between the two; the others are straight in both.
+        error = np.asarray(self.truth.zero_error[:n], dtype=float).copy()
+        error[0] *= 0.5 * (1.0 - np.cos(relative[0]))
+        late = self.truth.clock_error_s * self._noise.uniform(-1.0, 1.0, n) * np.diff(self.velocity[1:], prepend=0.0)
+        raw = np.asarray(self.rig.joint_signs) * (relative + error + late) + np.asarray(self.truth.joint_zero[:n])
+        return raw + self.rig.sensor_noise * self._noise.standard_normal(n)
+
+    def _radio(self) -> None:
+        """Read the joints for this tick; send five readings at a time, and deliver what has arrived."""
+        number = self._library.rig_block(self._core)
+        if number >= 0:
+            self._block, self._block_number = [], number
+        if self._block_number >= 0:
+            self._block.append(np.round(self.joint_readings() / (2 * np.pi) * TURN).astype(np.int64) % TURN)
+        if len(self._block) == BATCH:
+            for link in range(self.rig.n_links):
+                if not self.joint_ok[link] or self._noise.random() < self.truth.lost_messages:
+                    continue
+                message = (ctypes.c_uint8 * BATCH_BYTES)()
+                self._library.rig_pack(link, self._block_number, (ctypes.c_int * BATCH)(*(int(row[link]) for row in self._block)), message)
+                self._flying.append((self._ticks + RADIO_DELAY_TICKS, bytes(message)))
+            self._block_number, self._block = -1, []
+        for when, data in self._flying:
+            if when <= self._ticks:
+                self._library.rig_radio(self._core, data, len(data))
+        self._flying = [(when, data) for when, data in self._flying if when > self._ticks]
 
     def _motor_speed(self, angle: float) -> float:
         """Speed from the stepped angle by a tracking loop, as the motor controller does it at 8 kHz."""
@@ -215,11 +267,13 @@ class SimulatedRig:
         for data in due:
             self._library.rig_receive(self._core, data, len(data))
 
+        self._radio()
         step = 2 * np.pi / MOTOR_COUNTS
-        motor_angle = step * np.round(self.position[0] / self.rig.pulley_radius / step)
-        inputs = (ctypes.c_double * 4)(motor_angle, self._motor_speed(motor_angle), *self._joint_readings())
-        flags = (ctypes.c_uint8 * 6)(
-            self.joint_ok[0], self.joint_ok[1], self.emergency_stop_closed,
+        turned = self._motor[0] / self.rig.pulley_radius
+        motor_angle = step * np.round((turned + self.truth.motor_angle_error * np.sin(turned)) / step)
+        inputs = (ctypes.c_double * 2)(motor_angle, self._motor_speed(motor_angle))
+        flags = (ctypes.c_uint8 * 4)(
+            self.emergency_stop_closed,
             bool(self.position[0] < -self.rig.trip_position), bool(self.position[0] > self.rig.trip_position), self.motor_ok,
         )
         outputs = (ctypes.c_double * 2)()
@@ -231,25 +285,38 @@ class SimulatedRig:
         self._pending.append(self.torque / self.rig.pulley_radius if self.enabled and self.motor_ok else 0.0)
         target = self._pending.pop(0)
         self._force += (target - self._force) * (1.0 - np.exp(-TICK_S / self.truth.motor_lag_s))
-        self.position, self.velocity = self.dynamics.step(self.position, self.velocity, self._force, TICK_S)
+        cogging = self.truth.cogging / self.rig.pulley_radius * np.sin(COGS_PER_TURN * turned)
+        position, velocity = self.dynamics.step(
+            np.append(self.position, self._motor[0]), np.append(self.velocity, self._motor[1]), self._force + cogging, TICK_S,
+        )
+        self.position, self.velocity, self._motor = position[:-1], velocity[:-1], np.array([position[-1], velocity[-1]])
         if abs(self.position[0]) > self.rig.bumper_position:
             self.bumper_speed = max(self.bumper_speed, abs(float(self.velocity[0])))
             self.position[0] = np.copysign(self.rig.bumper_position, self.position[0])
             self.velocity[0] = 0.0
+            self._motor[:] = self.position[0], 0.0
         self.max_cart = max(self.max_cart, abs(float(self.position[0])))
         self.max_speed = max(self.max_speed, abs(float(self.velocity[0])))
         self.peak_power = max(self.peak_power, abs(float(self._force * self.velocity[0])))
         self.time += TICK_S
+        self._ticks += 1
 
     def pass_time(self, seconds: float) -> None:
         for _ in range(round(seconds / TICK_S)):
             self.tick()
 
+    def place_cart(self, position: float) -> None:
+        """Put the cart somewhere by hand, at rest."""
+        self.position[0] = position
+        self.velocity[:] = 0.0
+        self._motor[:] = position, 0.0
+        turned = position / self.rig.pulley_radius
+        self._tracked_angle, self._tracked_speed = turned + self.truth.motor_angle_error * np.sin(turned), 0.0
+
     def push_to_both_ends(self) -> None:
         """What a person does by hand before a run, so that the firmware finds the center."""
         for target in (-self.rig.trip_position - 0.005, self.rig.trip_position + 0.005, self.truth.start_position):
-            self.position[0] = target
-            self.velocity[:] = 0.0
-            self._tracked_angle, self._tracked_speed = target / self.rig.pulley_radius, 0.0
+            self.place_cart(target)
             self.tick()
+        self.pass_time(0.05)
         self.max_cart = self.max_speed = 0.0

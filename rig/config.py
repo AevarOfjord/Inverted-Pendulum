@@ -16,8 +16,8 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-DEFAULT_RIG = Path(__file__).resolve().parent.parent / "configs" / "rigs" / "first_rig.toml"
-LINK_TABLES = {1: "one_link", 2: "two_links"}
+DEFAULT_RIG = Path(__file__).resolve().parent.parent / "configs" / "rigs" / "rig.toml"
+MAX_LINKS = 6  # what the firmware has room for
 
 
 @dataclass(frozen=True)
@@ -26,24 +26,31 @@ class Rig:
 
     n_links: int
     pulley_radius: float
-    moving_mass: float  # cart, motor rotor and pulleys, as felt at the belt
+    moving_mass: float  # cart, belt, motor rotor and pulleys, as felt at the belt
+    rotor_mass: float   # the rotor and its pulley alone
+    belt_stiffness: float  # N, force per relative stretch
+    belt_length: float     # m, the whole loop
+    belt_to_motor: float   # m, from the middle of the track
     viscous_friction: float
     dry_friction: float
-    friction_compensation: float
-    tracking_bandwidth: float
-    tracking_lag: float
+    dry_friction_error: float  # N, how far the real one may be off
     force_limit: float
     position_limit: float
     speed_limit: float
     trip_position: float
     trip_speed: float
     bumper_position: float
-    joint_noise: float
+    cart_noise: float        # m, what the controller assumes
+    joint_noise: float       # rad, what the controller assumes
+    sensor_noise: float      # rad, random error of one joint reading
+    sensor_offset: float     # rad, largest error of a joint reading near upright
     rate_drift: float
     mass_uncertainty: float  # relative, how far the controller may adjust the weighed link masses
     joint_signs: Tuple[int, ...]
+    horizon: int             # control intervals that the controller looks ahead
     max_swingup_time: float
     links: Tuple[Dict[str, float], ...]
+    plan_file: Path          # swing-up to start from, if it exists
 
     def link_values(self, name: str) -> np.ndarray:
         return np.array([link[name] for link in self.links], dtype=float)
@@ -61,6 +68,7 @@ class Rig:
             com_positions=self.link_values("com"),
             link_inertias=self.link_values("inertia"),
             joint_damping=self.link_values("damping"),
+            n_horizon=self.horizon,
             max_swingup_time_s=self.max_swingup_time,
             solver_backend="chain",
         )
@@ -78,11 +86,9 @@ def _check(rig: Rig) -> None:
         problems.append("position < trip_position < bumper_position must hold")
     if not rig.speed_limit < rig.trip_speed:
         problems.append("speed must be below trip_speed")
-    if not 0.0 <= rig.friction_compensation <= 1.0:
-        problems.append("friction_compensation must be between 0 and 1")
-    if any(abs(sign) != 1 for sign in rig.joint_signs):
-        problems.append("joint signs must be 1 or -1")
-    positive = (rig.pulley_radius, rig.moving_mass, rig.force_limit, rig.position_limit, rig.speed_limit, rig.joint_noise)
+    if len(rig.joint_signs) != rig.n_links or any(abs(sign) != 1 for sign in rig.joint_signs):
+        problems.append("joint signs must be 1 or -1, one for every link")
+    positive = (rig.pulley_radius, rig.moving_mass, rig.rotor_mass, rig.belt_stiffness, rig.force_limit, rig.position_limit, rig.speed_limit, rig.cart_noise, rig.joint_noise)
     if min(positive) <= 0.0 or any(min(link["mass"], link["length"], link["inertia"]) <= 0.0 for link in rig.links):
         problems.append("masses, lengths, inertias, limits and noise must be positive")
     if problems:
@@ -91,27 +97,31 @@ def _check(rig: Rig) -> None:
 
 def load_rig(n_links: int, path: Path = DEFAULT_RIG) -> Rig:
     """Read a rig file for a build with this many links."""
-    if n_links not in LINK_TABLES:
-        raise ValueError(f"The rig supports 1 or 2 links, not {n_links}.")
+    if not 1 <= n_links <= MAX_LINKS:
+        raise ValueError(f"The rig supports 1 to {MAX_LINKS} links, not {n_links}.")
     with open(path, "rb") as handle:
         raw: Dict[str, Any] = tomllib.load(handle)
     drive, limits, sensors = raw["drive"], raw["limits"], raw["sensors"]
-    links = tuple({name: float(value) for name, value in link.items()} for link in raw[LINK_TABLES[n_links]])
-    if len(links) != n_links:
-        raise ValueError(f"{path} has {len(links)} [[{LINK_TABLES[n_links]}]] tables, expected {n_links}.")
+    # Every link but the last carries another joint.
+    metal = "_metal" if n_links >= int(raw["drive"]["metal_from"]) else ""
+    links = [{name: float(value) for name, value in raw["links"]["tip" if i == n_links - 1 else f"middle{metal}"].items()} for i in range(n_links)]
     radius = float(drive["pulley_radius"])
     rotating = (float(drive["rotor_inertia"]) + float(drive["pulley_inertia"])) / radius**2
     rig = Rig(
-        n_links=n_links, pulley_radius=radius, moving_mass=float(drive["cart_mass"]) + rotating,
+        n_links=n_links, pulley_radius=radius, moving_mass=float(drive[f"cart_mass{metal}"]) + rotating, rotor_mass=rotating,
+        belt_stiffness=float(drive["belt_stiffness"]),
+        belt_length=float(drive["belt_length"]), belt_to_motor=float(drive["belt_to_motor"]),
         viscous_friction=float(drive["viscous_friction"]), dry_friction=float(drive["dry_friction"]),
-        friction_compensation=float(drive["friction_compensation"]),
-        tracking_bandwidth=float(drive["tracking_bandwidth"]), tracking_lag=float(drive["tracking_lag"]),
-        force_limit=float(limits["force"]), position_limit=float(limits["position"]), speed_limit=float(limits["speed"]),
+        dry_friction_error=float(drive["dry_friction_error"]),
+        force_limit=float(limits[f"force{metal}"]), position_limit=float(limits["position"]), speed_limit=float(limits["speed"]),
         trip_position=float(limits["trip_position"]), trip_speed=float(limits["trip_speed"]),
-        bumper_position=float(limits["bumper_position"]), joint_noise=float(sensors["joint_noise"]),
+        bumper_position=float(limits["bumper_position"]), cart_noise=float(sensors["cart_noise"]), joint_noise=float(sensors["joint_noise"]),
+        sensor_noise=float(sensors["sensor_noise"]), sensor_offset=float(sensors["sensor_offset"]),
         rate_drift=float(sensors["rate_drift"]), mass_uncertainty=float(sensors["mass_uncertainty"]),
-        joint_signs=(int(sensors["joint_1_sign"]), int(sensors["joint_2_sign"]))[:n_links],
-        max_swingup_time=float(raw["control"]["max_swingup_time"]), links=links,
+        joint_signs=tuple(int(sign) for sign in sensors["joint_signs"][:n_links]),
+        horizon=int(raw["control"]["horizons"][n_links - 1]),
+        max_swingup_time=float(raw["control"]["max_swingup_time"]), links=tuple(links),
+        plan_file=path.parent / "plans" / f"{path.stem}_{n_links}.json",
     )
     _check(rig)
     return rig

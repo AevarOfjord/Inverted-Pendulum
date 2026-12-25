@@ -71,8 +71,9 @@ class _EstimatorSettings(ctypes.Structure):
 
     _fields_ = [
         *((name, ctypes.c_double) for name in (
-            "tick_s", "reading_std", "offset_std", "initial_rate_std", "cart_rate_drift", "link_rate_drift",
+            "tick_s", "reading_std", "cart_reading_std", "offset_std", "initial_rate_std", "cart_rate_drift", "link_rate_drift",
             "surprise_limit", "push_std", "cart_friction_curve_error", "relinearization_step",
+            "belt_stiffness", "belt_length", "belt_to_motor", "rotor_mass",
         )),
         *((name, _UNKNOWNS) for name in ("prior", "prior_std", "lower", "upper")),
         *((name, ctypes.c_int) for name in (
@@ -85,7 +86,8 @@ class _EstimatorSettings(ctypes.Structure):
 class Sensors:
     """What the controller works from when it reads encoders instead of the whole state."""
 
-    reading_std: float  # noise of one reading, m or rad
+    reading_std: float  # noise of one reading, rad, and m unless the next one is given
+    cart_reading_std: Optional[float] = None
     offset_std: float = state_estimator.DEFAULT_OFFSET_STD_RAD
     link_rate_drift: float = state_estimator.RATE_DRIFT_STD
     # Replaces what is expected of an unknown: name -> (value, std), see StateEstimator.expect.
@@ -94,6 +96,12 @@ class Sensors:
     compensate_friction: bool = True
     # Time from the end of the estimate to its forces reaching the motor.  Taken off the deadline too.
     answer_delay_s: float = 0.0
+    # If the motor's sensor reads the cart position: the belt loop between them, with its stiffness
+    # in N per relative stretch and its lengths in m, and the cart's mass on the motor's side in kg.
+    belt_stiffness: float = 0.0
+    belt_length: float = 0.0
+    belt_to_motor: float = 0.0
+    rotor_mass: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -119,11 +127,16 @@ def _estimator_settings(params: SimulationParams, sensors: Sensors) -> _Estimato
     return _EstimatorSettings(
         tick_s=PHYSICS_DT_S, ticks=max(1, round(float(params.t_step) / PHYSICS_DT_S)),
         reading_std=max(float(sensors.reading_std), state_estimator.MIN_READING_STD),
+        cart_reading_std=max(
+            float(sensors.reading_std if sensors.cart_reading_std is None else sensors.cart_reading_std), state_estimator.MIN_READING_STD,
+        ),
         offset_std=sensors.offset_std, initial_rate_std=state_estimator.INITIAL_RATE_STD,
         cart_rate_drift=state_estimator.RATE_DRIFT_STD, link_rate_drift=sensors.link_rate_drift,
         surprise_limit=state_estimator.SURPRISE_LIMIT, push_std=state_estimator.PUSH_STD_N,
         cart_friction_curve_error=state_estimator.CART_FRICTION_CURVE_ERROR,
         relinearization_step=state_estimator.RELINEARIZATION_STEP,
+        belt_stiffness=sensors.belt_stiffness, belt_length=sensors.belt_length, belt_to_motor=sensors.belt_to_motor,
+        rotor_mass=sensors.rotor_mass,
         prior=padded(known.prior), prior_std=padded(known.std), lower=padded(known.lower), upper=padded(known.upper),
         linearization_ticks=state_estimator.LINEARIZATION_TICKS,
         relinearized_intervals=state_estimator.RELINEARIZED_INTERVALS,
@@ -190,6 +203,7 @@ class NativeController:
             "controller_estimator_settings_size": (ctypes.c_int, []),
             "controller_begin": (None, [pointer, _DOUBLES, ctypes.POINTER(Command)]),
             "controller_react": (ctypes.c_int, [pointer, _DOUBLES, _DOUBLES, ctypes.c_double, _DOUBLES]),
+            "controller_forecast": (None, [pointer, ctypes.c_double, _DOUBLES]),
             "controller_plan": (None, [pointer, ctypes.POINTER(Command)]),
             "controller_absorb": (ctypes.c_int, [pointer, _DOUBLES, _DOUBLES]),
             "controller_estimate": (ctypes.c_int, [pointer, _DOUBLES, _DOUBLES, _DOUBLES, _DOUBLES]),
@@ -278,6 +292,13 @@ class NativeController:
         command = Command()
         self._library.controller_plan(self._handle, ctypes.byref(command))
         return command
+
+    def forecast(self, planned: float) -> np.ndarray:
+        """Return forces per tick that give ``planned`` in the next interval, with the friction expected there."""
+        self._need_sensors()
+        forces = np.empty(self.ticks)
+        self._library.controller_forecast(self._handle, float(planned), _pointer(forces))
+        return forces
 
     def absorb(self, readings: np.ndarray, applied: Any) -> bool:
         """Only update the estimate, for readings that are too old to answer."""

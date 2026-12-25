@@ -84,9 +84,10 @@ inline RuntimeConfig load_runtime_config(const std::filesystem::path& path) {
         const nlohmann::json& e = j.at("estimator");
         chain::EstimatorSettings& f = config.estimator;
 #define READ(name) e.at(#name).get_to(f.name)
-        READ(tick_s); READ(reading_std); READ(offset_std); READ(initial_rate_std); READ(cart_rate_drift);
+        READ(tick_s); READ(reading_std); READ(cart_reading_std); READ(offset_std); READ(initial_rate_std); READ(cart_rate_drift);
         READ(link_rate_drift); READ(surprise_limit); READ(push_std); READ(cart_friction_curve_error);
-        READ(relinearization_step); READ(ticks); READ(linearization_ticks); READ(relinearized_intervals);
+        READ(relinearization_step); READ(belt_stiffness); READ(belt_length);
+        READ(belt_to_motor); READ(rotor_mass); READ(ticks); READ(linearization_ticks); READ(relinearized_intervals);
         READ(max_linearizations);
 #undef READ
         read_array(e, "prior", f.prior);
