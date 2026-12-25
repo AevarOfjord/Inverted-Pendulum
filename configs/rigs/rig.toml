@@ -1,0 +1,64 @@
+# The rig of docs/hardware/README.md, for 1 to 5 links.  Lengths in m, masses in kg, forces in N.
+# Nothing has been built.  Every value is an ESTIMATE from drawings and data sheets.
+# docs/hardware/bring_up.md says how to replace the ones that matter with measurements.
+
+[drive]
+pulley_radius = 0.03183     # HTD 5M belt, 40 teeth
+rotor_inertia = 6.0e-4      # kg m^2.  The motor's maker does not state it
+pulley_inertia = 6.5e-5     # both pulleys
+cart_mass = 1.60            # cart, belt and carriages, without the links
+cart_mass_metal = 1.70
+metal_from = 4              # builds with this many links have metal link ends and a metal cart body
+belt_stiffness = 4.7e5      # N per relative stretch: 25 mm wide, steel cords
+belt_length = 6.4           # around both pulleys
+belt_to_motor = 1.565       # from the track center to the motor pulley
+viscous_friction = 1.0      # N s/m
+dry_friction = 2.0          # N, carriages and motor
+dry_friction_error = 1.0    # how wrong that may be
+
+[limits]
+force = 80.0
+force_metal = 100.0         # heavier links need more; 3.2 N m, about 39 A
+position = 1.2              # what the controller may use
+speed = 5.0
+trip_position = 1.25        # beyond these the microcontroller stops the cart
+trip_speed = 5.5
+bumper_position = 1.3
+
+[sensors]
+cart_noise = 1.0e-4         # m, mostly belt and pulley errors
+joint_noise = 1.5e-5        # rad, what the estimator expects
+sensor_noise = 1.2e-5       # rad, what the simulated sensors have after averaging 20 readings per ms
+sensor_offset = 1.2e-3      # rad, error of "hanging still" as the zero
+rate_drift = 2.0e-4
+mass_uncertainty = 0.01     # weigh the links to 1 %
+joint_signs = [1, 1, 1, 1, 1, 1]
+
+[control]
+max_swingup_time = 10.0
+horizons = [50, 50, 75, 80, 90, 100]  # look-ahead in steps of 20 ms, for 1 to 6 links
+
+# Every link but the last.  Mass and inertia include the next joint with its sensor and battery.
+[links.middle]
+length = 0.30
+mass = 0.327
+com = 0.1494                # from its joint to its center of mass
+inertia = 0.005594          # about its center of mass
+damping = 2.0e-4            # N m s
+dry_friction = 2.5e-4       # N m.  Needs bearings without grease, with a drop of light oil
+
+[links.middle_metal]
+length = 0.30
+mass = 0.358
+com = 0.1498
+inertia = 0.006383
+damping = 2.0e-4
+dry_friction = 2.5e-4
+
+[links.tip]
+length = 0.30
+mass = 0.188
+com = 0.0661
+inertia = 0.001792
+damping = 2.0e-4
+dry_friction = 2.5e-4

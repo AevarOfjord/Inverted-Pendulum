@@ -83,8 +83,15 @@ def is_hanging_start(state: np.ndarray, n_links: int) -> bool:
     )
 
 
-def compute_plan(mpc: Any, params: SimulationParams, time_budget_s: float = 60.0) -> dict[str, Any]:
-    """Solve the swing-up problem from many starting guesses and return the cheapest solution."""
+def compute_plan(
+    mpc: Any, params: SimulationParams, time_budget_s: float = 60.0, seeds: Optional[List[Tuple[float, float, float]]] = None,
+    guesses: Optional[List[InitialGuess]] = None,
+) -> dict[str, Any]:
+    """Solve the swing-up problem from many starting guesses and return the cheapest solution.
+
+    ``seeds`` replaces the usual guesses: frequency in Hz, amplitude in N and phase of a cart force.
+    ``guesses`` replaces them all by whole plans, (states, forces), on the grid of ``mpc``.
+    """
     from template_model import pack_state
     from template_simulator import Rk4Model
 
@@ -92,20 +99,22 @@ def compute_plan(mpc: Any, params: SimulationParams, time_budget_s: float = 60.0
     horizon = mpc.N
     n_links = params.n_links
     start = pack_state(0.0, np.pi * np.ones(n_links), 0.0, np.zeros(n_links)).reshape(-1)
-    rng = np.random.default_rng(0)
     began = time.monotonic()
     best: Optional[dict[str, Any]] = None
 
-    seeds = [
-        (f, a, phase) for phase in rng.uniform(0.0, 2.0 * np.pi, SEED_PHASES)
-        for a in SEED_AMPLITUDES_N for f in SEED_FREQUENCIES_HZ
-    ]
-    for frequency, amplitude, phase in seeds:
+    if seeds is None:
+        phases = np.random.default_rng(0).uniform(0.0, 2.0 * np.pi, SEED_PHASES)
+        seeds = [(f, a, phase) for phase in phases for a in SEED_AMPLITUDES_N for f in SEED_FREQUENCIES_HZ]
+    def from_seed(seed: Tuple[float, float, float]) -> InitialGuess:
+        frequency, amplitude, phase = seed
+        inputs = amplitude * np.sin(2.0 * np.pi * frequency * np.arange(horizon) * params.t_step + phase)
+        return np.asarray(model.rollout(start, inputs, params.t_step)), inputs
+
+    for states_guess, inputs in guesses if guesses is not None else map(from_seed, seeds):
         if best is not None and time.monotonic() - began > time_budget_s:
             break
         mpc.reset()
-        inputs = amplitude * np.sin(2.0 * np.pi * frequency * np.arange(horizon) * params.t_step + phase)
-        for stage, state in enumerate(model.rollout(start, inputs, params.t_step)):
+        for stage, state in enumerate(states_guess):
             mpc.set(stage, "x", state)
             if stage < horizon:
                 mpc.set(stage, "u", inputs[stage : stage + 1])
