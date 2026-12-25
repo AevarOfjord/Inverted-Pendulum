@@ -6,8 +6,19 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from drawing import ACCENT, BACKGROUND, MUTED, PANEL, PUSH, TEXT, TRACK, WARNING, Color, link_color
-from recording import Recording
+from pendulum.drawing import (
+    ACCENT,
+    BACKGROUND,
+    MUTED,
+    PANEL,
+    PUSH,
+    TEXT,
+    TRACK,
+    WARNING,
+    Color,
+    link_color,
+)
+from pendulum.recording import Recording
 
 
 def _hex(color: Color) -> str:

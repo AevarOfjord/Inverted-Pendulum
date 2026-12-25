@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from pendulum.simulator import Rk4Model
 from rig import protocol
 from rig.__main__ import main
 from rig.config import DEFAULT_RIG, load_rig
@@ -19,7 +20,6 @@ from rig.measure import fit_cart, fit_swing
 from rig.protocol import Decoder, Fault, StartReply, State
 from rig.run import Connection, StartRefusedError, prepare, swing_up
 from rig.simulated import FIRMWARE, ChainDynamics, SimulatedRig, Truth, load_firmware
-from template_simulator import Rk4Model
 
 ROOT = Path(__file__).resolve().parent.parent
 

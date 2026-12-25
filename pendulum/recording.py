@@ -8,8 +8,8 @@ from typing import Any, Optional
 
 import numpy as np
 
-from params_schema import SimulationParams
-from robustness import FIRST_HELD_OUT_SEED, TrialResult, _build_controller, run_trial
+from pendulum.parameters import SimulationParams
+from pendulum.robustness import FIRST_HELD_OUT_SEED, TrialResult, _build_controller, run_trial
 
 
 @dataclass(frozen=True)

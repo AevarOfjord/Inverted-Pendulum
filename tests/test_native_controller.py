@@ -11,21 +11,26 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import native_controller
-import simulation
-from chain_solver import HEADERS, SOURCE_DIRECTORY, SOURCES, NativeRk4Model, build_chain_solver
-from mass_estimator import _mass_sensitivity
-from native_controller import (
+from pendulum import native_controller, simulation
+from pendulum.chain_solver import (
+    HEADERS,
+    SOURCE_DIRECTORY,
+    SOURCES,
+    NativeRk4Model,
+    build_chain_solver,
+)
+from pendulum.mass_estimator import _mass_sensitivity
+from pendulum.model import get_default_parameters
+from pendulum.native_controller import (
     NativeController,
     Sensors,
     build_runtime_config,
     write_runtime_config,
 )
-from realistic_plant import FLAW_CASES, RealisticPlant
-from robustness import run_trial, sample_scenario
-from simulation import build_controller, compute_control, control_from_readings
-from state_estimator import StateEstimator
-from template_model import get_default_parameters
+from pendulum.realistic_plant import FLAW_CASES, RealisticPlant
+from pendulum.robustness import run_trial, sample_scenario
+from pendulum.simulation import build_controller, compute_control, control_from_readings
+from pendulum.state_estimator import StateEstimator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -49,7 +54,7 @@ def test_mass_sensitivity_matches_casadi(n_links):
 def test_controller_matches_the_python_controller(n_links):
     """Same measurements in, same forces and masses out, through swing-up and catch."""
     params = get_default_parameters(n_links)
-    python = build_controller(params, verbose=False, force_deadline=False)
+    python = build_controller(params, force_deadline=False)
     python.start_run()
     native = NativeController(params, enforce_deadline=False)
     state, plant_params = sample_scenario(params, 3, 0.05)
@@ -183,7 +188,7 @@ def test_control_from_readings_matches_the_python_one(monkeypatch):
             controller = NativeController(params, enforce_deadline=False, sensors=Sensors(READING_STD))
             command = controller.begin(first).force
         else:
-            controller = build_controller(params, verbose=False, force_deadline=False, reading_std=READING_STD)
+            controller = build_controller(params, force_deadline=False, reading_std=READING_STD)
             controller.start_run()
             controller.state_estimator.reset(first)
             command = float(compute_control(controller, controller.state_estimator.state, 0.0, params)[0][0, 0])

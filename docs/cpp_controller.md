@@ -57,4 +57,4 @@ force = next.force;                                 // for the next interval
 - `compute()` does not allocate memory or throw. If the solve is late, it returns the force that was already planned for the next interval and sets `late`. If the state is not a number, or no solve works, it does the same and sets `failed`.
 - The controller does not stop the motor. Travel limits, repeated `failed` flags and emergency stops belong to the program around it.
 - Everything physical comes from `runtime_config.json`: masses, lengths, centers of mass, inertias, damping, force and track limits. `python main.py runtime-config LINKS` writes it to `build/runtime/` from the current profile.
-- Python can call the same code through `NativeController` in [`native_controller.py`](../native_controller.py).
+- Python can call the same code through `NativeController` in [`pendulum/native_controller.py`](../pendulum/native_controller.py).

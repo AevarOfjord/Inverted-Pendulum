@@ -14,9 +14,8 @@ from typing import Any, Mapping, Optional
 
 import numpy as np
 
-import mass_estimator
-import state_estimator
-from chain_solver import (
+from pendulum import mass_estimator, state_estimator
+from pendulum.chain_solver import (
     _DOUBLES,
     DAMPING_TERM,
     SLACK,
@@ -27,7 +26,7 @@ from chain_solver import (
     solver_settings,
     terminal_lqr_factors,
 )
-from constants import (
+from pendulum.constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
@@ -36,16 +35,16 @@ from constants import (
     DEADLINE_SAFETY_MARGIN_S,
     PHYSICS_DT_S,
 )
-from params_schema import SimulationParams
-from swingup_plan import (
+from pendulum.model import pack_state
+from pendulum.parameters import SimulationParams
+from pendulum.simulator import ROLLOUT_STEP_S
+from pendulum.swingup_plan import (
     HANGING_START_MAX_ANGLE_RAD,
     HANGING_START_MAX_RATE_RAD_S,
     load_initial_guess,
 )
-from template_model import pack_state
-from template_simulator import ROLLOUT_STEP_S
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # Sensor noise the settings file assumes, about that of a 16-bit encoder.
 DEFAULT_READING_STD = 3.0e-5
 

@@ -42,8 +42,8 @@ tables:  ## Refresh the result tables in the docs from data/robustness/
 	$(PYTHON) scripts/update_tables.py
 
 videos:  ## Remake everything in media/ (needs ffmpeg)
-	$(PYTHON) videos.py
+	$(PYTHON) -m pendulum.videos
 
 clean:  ## Delete everything that can be made again
-	rm -rf build c_generated_code cpp_runtime/build results .mplconfig .cache
+	rm -rf build cpp_runtime/build results .mplconfig .cache
 	find . -name __pycache__ -not -path './.venv/*' -prune -exec rm -rf {} +

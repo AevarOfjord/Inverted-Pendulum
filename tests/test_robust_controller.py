@@ -5,16 +5,11 @@ import casadi as ca
 import numpy as np
 import pytest
 
-import robustness
-import simulation
-from chain_friction import ChainUnknowns, build_chain_dynamics, model_friction_curve
-from chain_solver import build_chain_solver
-from mass_estimator import MAX_SCALE, MIN_SCALE, LinkMassEstimator
-from realistic_plant import FLAW_CASES, Flaws, RealisticPlant
-from robustness import TrialResult, sample_scenario, summarize, wilson_interval
-from state_estimator import StateEstimator
-from swingup_plan import is_hanging_start, load_initial_guess, plan_path, resample_plan
-from template_model import (
+from pendulum import robustness, simulation
+from pendulum.chain_friction import ChainUnknowns, build_chain_dynamics, model_friction_curve
+from pendulum.chain_solver import build_chain_solver
+from pendulum.mass_estimator import MAX_SCALE, MIN_SCALE, LinkMassEstimator
+from pendulum.model import (
     _upright_lqr_square_root,
     build_dynamics_function,
     build_symbolic_model,
@@ -22,7 +17,11 @@ from template_model import (
     get_default_parameters,
     pack_state,
 )
-from template_simulator import Rk4Model
+from pendulum.realistic_plant import FLAW_CASES, Flaws, RealisticPlant
+from pendulum.robustness import TrialResult, sample_scenario, summarize, wilson_interval
+from pendulum.simulator import Rk4Model
+from pendulum.state_estimator import StateEstimator
+from pendulum.swingup_plan import is_hanging_start, load_initial_guess, plan_path, resample_plan
 
 
 class FakeSolver:

@@ -7,7 +7,7 @@ One motor pushes a cart. On the cart hangs a chain of up to **eight links**, and
 </p>
 <p align="center"><b><a href="media/showcase.mp4">Watch the one-minute film</a></b></p>
 
-> **Everything here is simulated. No hardware has been built yet.** There is a [design for a rig](docs/hardware/README.md), with parts, drawings, firmware and a simulation of the whole machine.
+> **Everything here is simulated. No hardware has been built yet.** There is a [design for a real one](#can-it-be-built).
 
 ## Highlights
 
@@ -24,13 +24,13 @@ Successful swing-ups out of 50 random starts, with each link up to 11 degrees aw
 | Links | exact masses | masses off by up to 2% | masses off by up to 5% | Median solve [ms] | Late solves |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 50/50 | 50/50 | 50/50 | 0.1 | 0 of 39390 |
-| 2 | 50/50 | 50/50 | 50/50 | 0.2 | 0 of 39529 |
+| 2 | 50/50 | 50/50 | 50/50 | 0.1 | 0 of 39529 |
 | 3 | 50/50 | 50/50 | 50/50 | 0.2 | 0 of 38880 |
 | 4 | 50/50 | 50/50 | 50/50 | 0.4 | 0 of 40560 |
-| 5 | 50/50 | 50/50 | 50/50 | 0.7 | 0 of 41334 |
-| 6 | 50/50 | 50/50 | 50/50 | 1.6 | 0 of 40996 |
-| 7 | 50/50 | 50/50 | 50/50 | 3.1 | 0 of 40494 |
-| 8 | 50/50 | 48/50 | 49/50 | 7.4 | 29 of 42623 |
+| 5 | 50/50 | 50/50 | 50/50 | 0.5 | 0 of 41334 |
+| 6 | 50/50 | 50/50 | 50/50 | 2.2 | 0 of 40996 |
+| 7 | 50/50 | 50/50 | 50/50 | 3.2 | 1 of 40494 |
+| 8 | 50/50 | 50/50 | 50/50 | 7.4 | 1 of 42369 |
 <!-- ROBUSTNESS_TABLE_END -->
 
 <table>
@@ -46,14 +46,29 @@ Successful swing-ups out of 50 random starts, with each link up to 11 degrees aw
 
 A real machine has no perfect sensors. In a second set of tests the controller only reads noisy encoders, and the chain has friction, encoder offsets and a late motor that it is not told about.
 
-- **1 to 5 links** still succeed in at least 45 of 50 starts with all of these together.
-- **A push** while balancing is harder. 1 and 2 links always recover from the tested one, 3 links in 44 of 50 trials, 4 links in 46 and 5 links in 35.
-- **Everything plus a push** leaves 50, 50, 44, 37 and 24 of 50 for 1 to 5 links.
+- **1 to 5 links** still succeed in at least 43 of 50 starts with all of these together.
+- **A push** while balancing is harder. 1 and 2 links always recover from the tested one, 3 links in 44 of 50 trials, 4 links in 43 and 5 links in 30.
+- **Everything plus a push** leaves 50, 50, 45, 41 and 23 of 50 for 1 to 5 links.
 - **Longer chains need better encoders.** Five links need about 16 bits per turn. Chains of 6 to 8 links have only been tested with an exactly known state.
 
 All tables, the method and what it does not cover are in [the benchmark description](docs/robustness.md).
 
 <br clear="right">
+
+## Can It Be Built?
+
+There is a complete [design for a real pendulum](docs/hardware/README.md): parts and prices, print files, wiring, firmware, and a simulation of the whole machine with its friction, belt stretch, radio delay and sensor errors. **It has not been built.**
+
+| Links | What the simulated machine does | Parts |
+| ---: | --- | --- |
+| 1 to 3 | balances in 50 of 50 tries | strong enough, by estimate |
+| 4 | balances in 45 of 50 | first joint and rail not strong enough yet |
+| 5 | balances in 13 of 50 | first joint and rail not strong enough yet |
+| 6 to 8 | six never stayed up | simulation only |
+
+**Five links is the limit we found for a real machine.** Each added link makes the chain amplify small angle errors several times more. With six links, the best small sensor we found to buy is already too coarse for a controller that acts every 20 ms.
+
+These tries last 15 seconds, count success differently and use 0.30 m links instead of 0.25 m, so don't compare them directly with the numbers above.
 
 ## Try It
 
@@ -112,7 +127,7 @@ Computing takes time and the chain keeps moving meanwhile. So each solve starts 
 ## Limits
 
 - Nothing has been tested on hardware. Real-time here means that the steps finished within 20 ms on a server CPU, next to a simulated pendulum.
-- Eight links are the edge: 147 of 150 swing-ups, and a few steps come too late.
+- Eight links are the edge for this computer. The whole benchmark was run twice: 147 of 150 swing-ups in the first run, when 29 steps came too late, and 150 in the second, when one did.
 - Lengths and the cart's mass are assumed to be known. Bending links, play in the joints and friction that grips at standstill are not simulated.
 
 ## License

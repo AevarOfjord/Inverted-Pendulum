@@ -24,16 +24,16 @@ from typing import Any
 import casadi as ca
 import numpy as np
 
-from chain_friction import (
+from pendulum.chain_friction import (
     ChainUnknowns,
     build_chain_dynamics,
     joint_matrix,
     model_friction_curve,
 )
-from constants import PHYSICS_DT_S
-from mass_estimator import MAX_SCALE, MIN_SCALE, PRIOR_STD
-from params_schema import SimulationParams
-from template_simulator import rk4_step
+from pendulum.constants import PHYSICS_DT_S
+from pendulum.mass_estimator import MAX_SCALE, MIN_SCALE, PRIOR_STD
+from pendulum.parameters import SimulationParams
+from pendulum.simulator import rk4_step
 
 # How far each unknown may be from its nominal value before any motion is seen.
 DAMPING_SCALE_STD = 0.2

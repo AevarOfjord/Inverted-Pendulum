@@ -20,13 +20,13 @@ import casadi as ca  # noqa: E402
 import numpy as np  # noqa: E402
 from scipy.linalg import expm, solve_discrete_are, solve_discrete_lyapunov  # noqa: E402
 
-from constants import (  # noqa: E402
+from pendulum.constants import (  # noqa: E402
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
     PHYSICS_DT_S,
 )
-from template_model import build_symbolic_model, get_default_parameters  # noqa: E402
+from pendulum.model import build_symbolic_model, get_default_parameters  # noqa: E402
 
 BAND_STANDARD_DEVIATIONS = 3.5
 # (control interval, delay from the last reading to the force), in seconds.

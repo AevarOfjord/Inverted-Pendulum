@@ -7,10 +7,10 @@ import shutil
 import numpy as np
 import pytest
 
-from plots import save_run_plot
-from recording import record, save_csv
-from robustness import _build_controller, run_trial
-from videos import save_run_video
+from pendulum.plots import save_run_plot
+from pendulum.recording import record, save_csv
+from pendulum.robustness import _build_controller, run_trial
+from pendulum.videos import save_run_video
 
 
 @pytest.fixture(scope="module")

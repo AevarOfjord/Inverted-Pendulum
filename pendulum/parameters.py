@@ -72,8 +72,6 @@ class SimulationConfig(Mapping[str, Any]):
     max_swingup_time_s: float
     balance_hold_time_s: float
     state_size: int
-    # rig/ still names it; there is only one solver.
-    solver_backend: str = "chain"
 
     def __getitem__(self, key: str) -> Any:
         try:

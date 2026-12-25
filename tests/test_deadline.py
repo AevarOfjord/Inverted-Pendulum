@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from simulation import _resolve_applied_control
+from pendulum.simulation import _resolve_applied_control
 
 
 def test_on_time_solution_is_applied():

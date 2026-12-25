@@ -5,12 +5,12 @@ from typing import Any, Mapping
 
 import numpy as np
 
-from constants import (
+from pendulum.constants import (
     CONVERGENCE_ANGLE_THRESHOLD_RAD,
     CONVERGENCE_CART_POSITION_THRESHOLD_M,
     CONVERGENCE_RATE_THRESHOLD_RAD_S,
 )
-from params_schema import SimulationParams
+from pendulum.parameters import SimulationParams
 
 
 def state_within_balance_thresholds(
@@ -18,7 +18,7 @@ def state_within_balance_thresholds(
     params: SimulationParams | Mapping[str, Any],
 ) -> bool:
     """Return True when the current state is inside the upright hold region."""
-    from template_model import unpack_state  # local import avoids circular dep
+    from pendulum.model import unpack_state  # local import avoids circular dep
 
     _, theta, _, dtheta = unpack_state(state, params=params)
     wrapped_theta = np.arctan2(np.sin(theta), np.cos(theta))

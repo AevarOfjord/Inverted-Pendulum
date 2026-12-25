@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MPLCONFIG_PATH = PROJECT_ROOT / ".mplconfig"
 CACHE_PATH = PROJECT_ROOT / ".cache"
 

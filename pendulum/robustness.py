@@ -28,10 +28,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
-from metrics import state_within_balance_thresholds
-from params_schema import SimulationParams
-from realistic_plant import FLAW_CASES, PUSH_DURATION_S, Flaws, RealisticPlant
-from template_model import get_default_parameters, pack_state
+from pendulum.metrics import state_within_balance_thresholds
+from pendulum.model import get_default_parameters, pack_state
+from pendulum.parameters import SimulationParams
+from pendulum.realistic_plant import FLAW_CASES, PUSH_DURATION_S, Flaws, RealisticPlant
 
 START_ANGLE_SPREAD_RAD = 0.2
 MASS_ERRORS = (0.0, 0.02, 0.05)
@@ -52,7 +52,7 @@ DEFAULT_TRIALS = 50
 # Published results use seeds from here up. Tune on lower seeds, so that the
 # published success rates come from starts the controller was not tuned on.
 FIRST_HELD_OUT_SEED = 1000
-RESULTS_DIRECTORY = Path(__file__).resolve().parent / "data" / "robustness"
+RESULTS_DIRECTORY = Path(__file__).resolve().parent.parent / "data" / "robustness"
 SENSOR_NOISE_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "sensor_noise"
 REALISM_RESULTS_DIRECTORY = RESULTS_DIRECTORY / "realism"
 
@@ -104,9 +104,9 @@ def run_trial(
     names one of ``FLAW_CASES`` and needs sensor readings too.  ``trace`` receives what happened in
     every control interval, which is what the videos and plots show.
     """
-    from native_controller import NativeController
-    from simulation import _resolve_applied_control, compute_control, control_from_readings
-    from template_simulator import Rk4Model
+    from pendulum.native_controller import NativeController
+    from pendulum.simulation import _resolve_applied_control, compute_control, control_from_readings
+    from pendulum.simulator import Rk4Model
 
     state, plant_params = sample_scenario(params, seed, mass_error)
     if flaws is not None and sensor_noise is None:
@@ -273,8 +273,8 @@ _WORKER: Dict[str, Any] = {}
 def _build_controller(
     n_links: int, enforce_deadline: bool, backend: str = "native", sensor_noise: Optional[float] = None,
 ) -> Tuple[Any, SimulationParams]:
-    from native_controller import NativeController, Sensors
-    from simulation import build_controller
+    from pendulum.native_controller import NativeController, Sensors
+    from pendulum.simulation import build_controller
 
     params = get_default_parameters(n_links)
     if backend == "native":

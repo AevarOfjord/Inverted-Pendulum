@@ -1,10 +1,10 @@
 # Code Overview
 
-The controller that produces every published result is written in C++. Python describes the pendulum, simulates it, runs the benchmarks and draws the videos.
+The controller that produces every published result is written in C++. Python describes the pendulum, simulates it, runs the benchmarks and draws the videos. Python files named without a folder are in `pendulum/`.
 
 ```mermaid
 flowchart TB
-  P[configs/profiles.json] --> M[template_model.py<br>pendulum and cost]
+  P[configs/profiles.json] --> M[model.py<br>pendulum and cost]
   M --> N[native_controller.py]
   N --> C[cpp_solver/<br>controller, estimator, solver]
   C <--> R[robustness.py<br>one simulated trial]
@@ -30,15 +30,15 @@ flowchart TB
 | File | Role |
 | --- | --- |
 | `configs/profiles.json` | sizes, limits, weights and horizon for each link count |
-| `template_model.py`, `params_schema.py` | equations of motion and cost in symbolic form, and the settings |
-| `template_simulator.py` | the ideal pendulum, simulated in 1 ms steps |
+| `model.py`, `parameters.py` | equations of motion and cost in symbolic form, and the settings |
+| `simulator.py` | the ideal pendulum, simulated in 1 ms steps |
 | `chain_friction.py`, `realistic_plant.py` | the pendulum with friction, encoder offsets, a late motor and pushes |
 
 ## Running And Showing It
 
 | File | Role |
 | --- | --- |
-| `main.py`, `Makefile` | the commands |
+| `main.py`, `Makefile` in the top folder | the commands |
 | `robustness.py`, `metrics.py` | the [benchmark](docs/robustness.md) and what counts as balanced |
 | `recording.py`, `plots.py`, `drawing.py`, `videos.py` | record a run, then draw plots and videos |
 | `scripts/update_tables.py` | copies benchmark results into the documentation |
