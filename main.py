@@ -4,13 +4,14 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from runtime_env import configure_project_environment
+from pendulum.runtime_env import configure_project_environment
 
 configure_project_environment()  # before anything imports NumPy or Matplotlib
 
-from native_controller import write_runtime_config  # noqa: E402
-from realistic_plant import FLAW_CASES  # noqa: E402
-from robustness import (  # noqa: E402
+from pendulum.model import get_default_parameters  # noqa: E402
+from pendulum.native_controller import write_runtime_config  # noqa: E402
+from pendulum.realistic_plant import FLAW_CASES  # noqa: E402
+from pendulum.robustness import (  # noqa: E402
     DEFAULT_TRIALS,
     FIRST_HELD_OUT_SEED,
     MASS_ERRORS,
@@ -20,8 +21,7 @@ from robustness import (  # noqa: E402
     SENSOR_NOISE_MASS_ERROR,
     run_benchmark,
 )
-from swingup_plan import generate_plan  # noqa: E402
-from template_model import get_default_parameters  # noqa: E402
+from pendulum.swingup_plan import generate_plan  # noqa: E402
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 RESULTS_DIRECTORY = PROJECT_ROOT / "results"
@@ -61,9 +61,9 @@ def parse_args() -> argparse.Namespace:
 
 
 def run_once(arguments: argparse.Namespace) -> None:
-    from plots import save_run_plot
-    from recording import record, save_csv
-    from videos import save_run_video
+    from pendulum.plots import save_run_plot
+    from pendulum.recording import record, save_csv
+    from pendulum.videos import save_run_video
 
     noise = arguments.sensor_noise
     if noise is None and arguments.flaws is not None:

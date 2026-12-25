@@ -1,6 +1,6 @@
 """The project's videos.  Every one shows recorded benchmark trials of the C++ controller.
 
-``python videos.py`` remakes everything under media/.
+``python -m pendulum.videos`` remakes everything under media/.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from typing import Callable, Optional
 import numpy as np
 from PIL import Image
 
-from drawing import (
+from pendulum.drawing import (
     ACCENT,
     BACKGROUND,
     MUTED,
@@ -29,9 +29,9 @@ from drawing import (
     link_color,
     make_gif,
 )
-from recording import Recording, build, record
+from pendulum.recording import Recording, build, record
 
-MEDIA = Path(__file__).resolve().parent / "media"
+MEDIA = Path(__file__).resolve().parent.parent / "media"
 WIDTH, HEIGHT, FPS = 1920, 1080, 50
 TRAIL_S = 0.5
 FADE_S = 0.35
@@ -226,7 +226,7 @@ def _make_segment(job: tuple[str, str]) -> Path:
         return _write(_run_frame(run, "A push", caption), 9.0, path)
     if kind == "end":
         return _write(_card_frame(
-            "1 to 7 links: 150 of 150 swing-ups each", ["8 links: 147 of 150", "Random starts, wrong link masses, exact state, 20 ms per step", "All results are simulated. No hardware has been built yet."], REPOSITORY,
+            "1 to 7 links: 150 of 150 swing-ups each", ["8 links: 147 and 150 of 150, in two runs", "Random starts, wrong link masses, exact state, 20 ms per step", "All results are simulated. No hardware has been built yet."], REPOSITORY,
         ), 6.0, path)
     raise ValueError(name)
 

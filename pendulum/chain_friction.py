@@ -1,6 +1,6 @@
 """Equations of motion with everything about a real chain that a parts list does not tell.
 
-``template_model`` describes the chain with nominal numbers.  Here the masses, the damping
+``model.py`` describes the chain with nominal numbers.  Here the masses, the damping
 and dry friction are inputs, so that a simulated plant can differ from the nominal model
 and ``state_estimator.py`` can find out by how much.
 
@@ -17,8 +17,8 @@ from typing import Any, Callable
 import casadi as ca
 import numpy as np
 
-from params_schema import SimulationParams
-from template_model import build_symbolic_model
+from pendulum.model import build_symbolic_model
+from pendulum.parameters import SimulationParams
 
 # Threshold speeds assumed before any motion is seen.
 NOMINAL_CART_FRICTION_SPEED_M_S = 0.015

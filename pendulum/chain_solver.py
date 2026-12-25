@@ -21,18 +21,18 @@ from typing import Any, Callable, Optional
 import casadi as ca
 import numpy as np
 
-from constants import (
+from pendulum.constants import (
     CART_SLACK_LINEAR,
     CART_SLACK_QUADRATIC,
     COARSE_PREDICTION_MAX_LINKS,
     PHYSICS_DT_S,
 )
-from params_schema import SimulationParams
-from template_model import build_symbolic_model, get_state_size, upright_lqr_factors
-from template_simulator import ROLLOUT_STEP_S
+from pendulum.model import build_symbolic_model, get_state_size, upright_lqr_factors
+from pendulum.parameters import SimulationParams
+from pendulum.simulator import ROLLOUT_STEP_S
 
-SOURCE_DIRECTORY = Path(__file__).resolve().parent / "cpp_solver"
-BUILD_DIRECTORY = Path(__file__).resolve().parent / "build" / "chain_solver"
+SOURCE_DIRECTORY = Path(__file__).resolve().parent.parent / "cpp_solver"
+BUILD_DIRECTORY = Path(__file__).resolve().parent.parent / "build" / "chain_solver"
 HEADERS = ("simd.hpp", "chain_model.hpp", "chain_solver.h", "controller.hpp", "state_estimator.hpp")
 SOURCES = ("chain_solver.cpp", "controller.cpp", "state_estimator.cpp")
 # Arm compilers spell "tune for this CPU" differently.
@@ -315,7 +315,7 @@ class ChainSolver:
 
 
 class NativeRk4Model:
-    """``template_simulator.Rk4Model`` in C++: the model the controller predicts and recovers with."""
+    """``simulator.Rk4Model`` in C++: the model the controller predicts and recovers with."""
 
     def __init__(self, params: SimulationParams):
         self._library = load_library()

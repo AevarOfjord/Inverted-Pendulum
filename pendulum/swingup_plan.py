@@ -18,9 +18,9 @@ from typing import Any, List, Optional, Tuple
 
 import numpy as np
 
-from params_schema import SimulationParams
+from pendulum.parameters import SimulationParams
 
-PLANS_DIRECTORY = Path(__file__).resolve().parent / "configs" / "swingup_plans"
+PLANS_DIRECTORY = Path(__file__).resolve().parent.parent / "configs" / "swingup_plans"
 
 # Starting guesses: sinusoidal cart forces with these frequencies and amplitudes.
 SEED_FREQUENCIES_HZ = (0.5, 1.0, 1.5, 2.0, 3.0, 0.7)
@@ -92,8 +92,8 @@ def compute_plan(
     ``seeds`` replaces the usual guesses: frequency in Hz, amplitude in N and phase of a cart force.
     ``guesses`` replaces them all by whole plans, (states, forces), on the grid of ``mpc``.
     """
-    from template_model import pack_state
-    from template_simulator import Rk4Model
+    from pendulum.model import pack_state
+    from pendulum.simulator import Rk4Model
 
     model = Rk4Model(params)
     horizon = mpc.N
@@ -143,8 +143,8 @@ def compute_plan(
 
 def generate_plan(n_links: int, time_budget_s: float = 60.0) -> Path:
     """Compute and store the swing-up plan for one link count."""
-    from chain_solver import build_chain_solver
-    from template_model import get_default_parameters
+    from pendulum.chain_solver import build_chain_solver
+    from pendulum.model import get_default_parameters
 
     params = get_default_parameters(n_links)
     mpc = build_chain_solver(params, force_deadline=False)

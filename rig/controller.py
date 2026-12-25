@@ -7,13 +7,13 @@ from typing import Any, Callable, Dict, Optional
 
 import numpy as np
 
-from constants import PHYSICS_DT_S
-from metrics import state_within_balance_thresholds
-from native_controller import NativeController, Sensors
+from pendulum.constants import PHYSICS_DT_S
+from pendulum.metrics import state_within_balance_thresholds
+from pendulum.native_controller import NativeController, Sensors
+from pendulum.simulation import build_controller
+from pendulum.swingup_plan import compute_plan
 from rig.config import Rig
 from rig.protocol import TICKS, Telemetry
-from simulation import build_controller
-from swingup_plan import compute_plan
 
 # From the last reading of an interval to its arrival at the microcontroller, and from there to
 # the computer and back.
@@ -50,7 +50,7 @@ class RigController:
         self._signs = np.asarray(rig.joint_signs, dtype=float)
         plan = load_plan(rig) if plan is None else plan
         if plan is None:  # one made for other masses and lengths can leave the solver stuck near hanging
-            plan = compute_plan(build_controller(self.params, verbose=False), self.params, time_budget_s=20.0)
+            plan = compute_plan(build_controller(self.params), self.params, time_budget_s=20.0)
         friction = rig.link_values("dry_friction")
         expected = {
             "mass_scale": (1.0, rig.mass_uncertainty), "cart_dry_friction_n": (rig.dry_friction, rig.dry_friction_error),

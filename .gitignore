@@ -9,7 +9,6 @@ __pycache__/
 
 # Made while running
 build/
-c_generated_code/
 cpp_runtime/build/
 results/
 .mplconfig/

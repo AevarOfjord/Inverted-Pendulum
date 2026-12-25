@@ -23,7 +23,7 @@ import numpy as np
 from rig.config import MAX_LINKS, Rig
 
 FIRMWARE = Path(__file__).resolve().parent.parent / "hardware" / "firmware"
-BUILD = Path(__file__).resolve().parent.parent / "c_generated_code" / "rig_firmware"
+BUILD = Path(__file__).resolve().parent.parent / "build" / "rig_firmware"
 TICK_S = 0.001
 MOTOR_COUNTS = 2**12
 COGS_PER_TURN = 120  # 24 slots and 40 magnets

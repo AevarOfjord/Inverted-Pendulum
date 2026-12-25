@@ -7,11 +7,11 @@ import casadi as ca
 import numpy as np
 import pytest
 
-from chain_solver import NativeRk4Model, build_chain_solver
-from constants import CART_SLACK_LINEAR, CART_SLACK_QUADRATIC
-from swingup_plan import load_initial_guess
-from template_model import build_symbolic_model, get_default_parameters
-from template_simulator import Rk4Model, rk4_step
+from pendulum.chain_solver import NativeRk4Model, build_chain_solver
+from pendulum.constants import CART_SLACK_LINEAR, CART_SLACK_QUADRATIC
+from pendulum.model import build_symbolic_model, get_default_parameters
+from pendulum.simulator import Rk4Model, rk4_step
+from pendulum.swingup_plan import load_initial_guess
 
 pytestmark = pytest.mark.skipif(
     not any(shutil.which(name) for name in ("c++", "g++", "clang++")), reason="no C++ compiler",

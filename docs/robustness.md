@@ -36,9 +36,9 @@ Success means the same as above, judged on the true motion and not on the estima
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.1 | 0 of 65820 |
 | 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.2 | 0 of 65747 |
-| 3 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.3 | 0 of 65362 |
-| 4 | 49/50 (+1 swaying) | 50/50 | 48/50 (+2 swaying) | 50/50 | 0/50 (+50 swaying) | 0.5 | 0 of 75402 |
-| 5 | 50/50 | 50/50 | 38/50 (+12 swaying) | 0/50 (+45 swaying) | 0/50 (+38 swaying) | 1.0 | 2 of 80945 |
+| 3 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.4 | 0 of 65362 |
+| 4 | 50/50 | 50/50 | 49/50 (+1 swaying) | 50/50 | 0/50 (+50 swaying) | 0.7 | 0 of 75327 |
+| 5 | 50/50 | 48/50 (+2 swaying) | 39/50 (+10 swaying) | 0/50 (+47 swaying) | 0/50 (+41 swaying) | 1.3 | 0 of 80431 |
 <!-- SENSOR_NOISE_TABLE_END -->
 
 Long chains hit a physical limit here. Each link makes the chain amplify small errors more, so the noise alone eventually fills the balance band. `scripts/sensor_noise_limit.py` estimates that limit with linear analysis, for a nearly ideal controller at the same 20 ms interval that uses readings 1 ms old:
@@ -70,11 +70,11 @@ Dry friction fades out below a threshold speed, which is drawn too: 0.005 to 0.0
 <!-- REALISM_TABLE_START -->
 | Links | friction | encoder offsets | late motor | push | all but push | all | Median solve [ms] | Late solves |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.1 | 0 of 89630 |
-| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.2 | 0 of 93473 |
-| 3 | 50/50 | 50/50 | 50/50 | 44/50 | 50/50 | 44/50 | 0.4 | 1 of 92457 |
-| 4 | 50/50 | 50/50 | 50/50 | 46/50 | 48/50 (+2 swaying) | 37/50 (+4 swaying) | 0.7 | 0 of 103349 |
-| 5 | 49/50 (+1 swaying) | 48/50 (+2 swaying) | 44/50 (+3 swaying) | 35/50 (+6 swaying) | 45/50 (+5 swaying) | 24/50 (+9 swaying) | 1.1 | 1 of 106654 |
+| 1 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.1 | 0 of 89631 |
+| 2 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 50/50 | 0.2 | 2 of 93479 |
+| 3 | 50/50 | 50/50 | 50/50 | 44/50 | 50/50 | 45/50 | 0.3 | 0 of 92742 |
+| 4 | 49/50 | 50/50 | 48/50 (+2 swaying) | 43/50 (+1 swaying) | 43/50 (+2 swaying) | 41/50 (+4 swaying) | 0.7 | 0 of 103727 |
+| 5 | 50/50 | 49/50 (+1 swaying) | 45/50 (+3 swaying) | 30/50 (+9 swaying) | 47/50 (+1 swaying) | 23/50 (+8 swaying) | 1.2 | 2 of 106208 |
 <!-- REALISM_TABLE_END -->
 
 In the trials that fail after a push, 3 links usually run out of track. Longer chains run out of track, fall, or are still swaying when the 5 seconds are over.
@@ -97,6 +97,8 @@ They test the C++ controller. `main.py benchmark 3 --controller python` tests th
 Results are saved in `data/robustness/<N>_link.json`, and in `sensor_noise/` and `realism/` beside it, with every trial listed. `make tables` refreshes the documentation from them.
 
 Solve times depend on the machine and on what else it is doing. Keep `WORKERS` below the number of physical cores, or trials will slow each other down and solves will be counted as late. Each file records the machine it was made on.
+
+Even an idle machine does not repeat a run exactly, because how long the estimate takes decides when its correction reaches the motor. One and two links do not notice. In repeated runs of the realism benchmark, 4 and 5 links gained or lost up to about 5 of 50 starts. With 8 links the main benchmark gave 147 of 150 once, with 29 late solves, and 150 of 150 the next time, with one.
 
 ## What It Does Not Cover
 

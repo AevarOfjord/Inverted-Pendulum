@@ -8,8 +8,8 @@ from typing import Any, Dict, List, Tuple
 
 import numpy as np
 
-from params_schema import SimulationParams
-from template_model import _compute_configuration_potential, get_default_parameters
+from pendulum.model import _compute_configuration_potential, get_default_parameters
+from pendulum.parameters import SimulationParams
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -70,7 +70,6 @@ class Rig:
             joint_damping=self.link_values("damping"),
             n_horizon=self.horizon,
             max_swingup_time_s=self.max_swingup_time,
-            solver_backend="chain",
         )
         upright = _compute_configuration_potential(np.zeros(self.n_links), params)
         hanging = _compute_configuration_potential(np.full(self.n_links, np.pi), params)
