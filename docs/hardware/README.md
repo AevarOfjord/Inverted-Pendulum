@@ -14,10 +14,10 @@ The [3D model](https://claude.ai/artifact/JGeDnUnb5A3eausoBoTus9) shows all five
 | ---: | --- | --- |
 | 1 to 3 | nearly every try works | 3D printed |
 | 4 | most tries work | aluminium |
-| 5 | **the limit**, about two in five tries stay up | aluminium |
+| 5 | **the limit**, about one in three tries stays up, one in five balances well | aluminium |
 | 6 and more | **never stays up**, so these stay simulation only | |
 
-**The parts are ready for one to three links.** Four and five can be controlled, and the design and software cover them, but the track, first shafts and bearings are [not strong enough yet](build.md#what-four-and-five-links-still-need) for their falls.
+**There are two builds.** One to three links use printed link ends and one rail. Four and five fall much harder and need the [metal build](build.md#the-metal-build-for-four-and-five-links): aluminium link ends and cart body, a second rail, and larger shafts and bearings near the cart. All of it is estimated and simulated, and none of it is tested.
 
 **Why the line is at five.** A balanced chain falls faster than its controller can react if the measured angles are too uncertain. We calculated how much noise each chain tolerates when the controller answers every 20 ms:
 
@@ -48,7 +48,7 @@ flowchart LR
 | --- | --- |
 | Links | 0.30 m from joint to joint, aluminium tube |
 | Track | 2.4 m used, 2.6 m between the buffers, on a wall |
-| Force on the cart | 80 N, or 100 N for four and five links |
+| Force on the cart | 80 N, or 120 N for four and five links |
 | Cart speed | up to 5 m/s, stop above 5.5 m/s |
 | Joint sensors | 21 bit magnetic, read 20 times per millisecond and averaged |
 | Control interval | 20 ms |
@@ -60,6 +60,7 @@ The choices that follow from the link count:
 - **Bearings without grease.** Friction in the joints is the largest single cause of failure with five links.
 - **A light tip.** Weight at the end of the last link makes the chain harder to balance.
 - **Every link swings in front of the one before**, so that they cannot hit each other.
+- **Nobody has to reach in while the motor has power.** The cart finds both limit switches by itself, at 0.1 m/s and with at most 15 N, while the computer keeps asking for it.
 - **A wall mount**, because five links need 3.2 m of free height.
 
 ### Assumptions
@@ -83,14 +84,16 @@ We chose these without asking:
 
 | Links | 1 | 2 | 3 | 4 | 5 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| **Balanced**: every link within 0.1 rad for the last 5 s | 50 of 50 | 50 of 50 | 50 of 50 | 45 of 50 | **13 of 50** |
-| Stayed up: every link within 0.5 rad for the last 5 s | 50 of 50 | 50 of 50 | 50 of 50 | 46 of 50 | **20 of 50** |
-| Time until upright, median | 1.1 s | 1.1 s | 1.7 s | 3.5 s | 6.0 s |
-| Farthest from the middle | 0.36 m | 0.72 m | 0.91 m | 1.15 m | 1.15 m |
-| Highest cart speed | 1.4 m/s | 2.2 m/s | 2.5 m/s | 3.9 m/s | 4.4 m/s |
-| Highest motor power at the cart | 44 W | 132 W | 157 W | 379 W | 423 W |
+| **Balanced**: every link within 0.1 rad for the last 5 s | 50 of 50 | 50 of 50 | 50 of 50 | 48 of 50 | **11 of 50** |
+| Stayed up: every link within 0.5 rad for the last 5 s | 50 of 50 | 50 of 50 | 50 of 50 | 49 of 50 | **16 of 50** |
+| Time until upright, median | 1.1 s | 1.1 s | 1.7 s | 3.3 s | 5.6 s |
+| Farthest from the middle | 0.36 m | 0.72 m | 0.91 m | 1.15 m | 1.21 m |
+| Highest cart speed | 1.4 m/s | 2.2 m/s | 2.5 m/s | 3.4 m/s | 3.3 m/s |
+| Highest motor power at the cart | 44 W | 132 W | 157 W | 357 W | 210 W |
 
-With five links, the cart ran out of track in 22 of the failed tries, and the software then stopped it.
+Distance, speed and power are the largest values in the tries that balanced.
+
+With five links, the cart ran out of track in 17 of the failed tries and got too fast in 7, and the software then stopped it. In 5 the computer that ran the simulation answered too late. **Results with five links vary from run to run**, because small differences in timing change them. An earlier run of the same 50 tries gave 9 balanced and 15 that stayed up.
 
 The starts were not used for tuning. The files are in [`data/rig/`](../../data/rig).
 
@@ -98,19 +101,21 @@ The starts were not used for tuning. The files are in [`data/rig/`](../../data/r
 
 ## Strength
 
-Estimates from one stress simulation per part, for the worst fall we saw in the simulated tries. The number is how many times the load the part could carry. We aimed for at least 2.
+Estimates from one stress simulation per part, for the worst falls we saw in the simulated tries. The number is how many times the load the part could carry. We aimed for at least 2.
 
-| Part | Printed, up to three links | Aluminium, four and five links |
+| Part | Printed, up to three links | Aluminium, five links |
 | --- | ---: | ---: |
-| Load at the first joint | 200 N and 14 N m | 930 N and 88 N m |
-| Cart body | 2.5 | 2.5 |
-| Upper link end | 2.5 | 3.4 |
-| Lower link end | 2.6 | 2.4 |
-| Upper end of the last link (printed) | 2.2, rough | 2.2, rough |
-| Motor bracket (printed), belt tension and motor force | 2.3 | 2.3 |
+| Load at the first joint | 200 N and 14 N m | 1000 N and 120 N m |
+| Cart body | 2.5 | 2.2 |
+| Upper link ends 1, 2, 3, 4 | 2.5 | 5.0, 5.0, 12, 44 |
+| Lower link ends 1, 2, 3 | 2.6 | 2.8, 2.8, 5.8 |
+| Upper end of the last link | 2.2, rough | 44, the same part as end 4 |
+| Motor bracket (printed), belt tension and motor force | 2.2 | 2.2 |
 | Idler plate (printed) | 3.3 | 3.3 |
 
-**This table does not cover the bought parts.** With four and five links, the bearings, first shaft and rail screws are [overloaded or close to it](build.md#what-four-and-five-links-still-need). Not calculated for any count: hubs, repeated impacts, and the cart hitting a buffer.
+With four links the falls are less than half as hard. Their cart body has a smaller barrel. It could carry 4.8 times the load of 450 N and 50 N m.
+
+The shafts, bearings and rail screws are [calculated by hand](build.md#the-metal-build-for-four-and-five-links). **Not calculated:** hubs, repeated impacts, the cart hitting a buffer, and the screen.
 
 ## Safety Layers
 
@@ -119,8 +124,8 @@ Estimates from one stress simulation per part, for the worst fall we saw in the 
 | Controller | always | plans within 1.2 m and 5 m/s |
 | Firmware | the cart is too fast, too far, or too fast to stop in time; a limit switch, joint sensor, motor or computer fails | brakes, then releases the motor |
 | ODrive | no message for 50 ms, too much speed or current | releases the motor |
-| Emergency stop | someone presses it, or its wire breaks | cuts motor power; the cart coasts |
-| Buffers | everything else failed | soften the impact, but at full speed they do not save the cart body |
+| Emergency stop | someone presses it or opens the screen, or its wire breaks | the firmware brakes, and a relay cuts motor power after 0.5 s |
+| Buffers | everything else failed | soften the impact, but at full speed they do not save the cart body. After about 24 mm the lower carriages of the metal build begin to leave their rail |
 
 Tests in [`tests/test_rig.py`](../../tests/test_rig.py) push the simulated cart with every kind of command. Runaway commands stop before the buffers. With a cart 30% heavier than described and five swinging links, a steady push can still touch them, at up to 0.8 m/s.
 

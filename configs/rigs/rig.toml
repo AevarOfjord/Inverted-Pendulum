@@ -7,7 +7,7 @@ pulley_radius = 0.03183     # HTD 5M belt, 40 teeth
 rotor_inertia = 6.0e-4      # kg m^2.  The motor's maker does not state it
 pulley_inertia = 6.5e-5     # both pulleys
 cart_mass = 1.60            # cart, belt and carriages, without the links
-cart_mass_metal = 1.70
+cart_mass_metal = 1.85
 metal_from = 4              # builds with this many links have metal link ends and a metal cart body
 belt_stiffness = 4.7e5      # N per relative stretch: 25 mm wide, steel cords
 belt_length = 6.4           # around both pulleys
@@ -18,7 +18,7 @@ dry_friction_error = 1.0    # how wrong that may be
 
 [limits]
 force = 80.0
-force_metal = 100.0         # heavier links need more; 3.2 N m, about 39 A
+force_metal = 120.0         # heavier links need more; 3.8 N m, about 46 A
 position = 1.2              # what the controller may use
 speed = 5.0
 trip_position = 1.25        # beyond these the microcontroller stops the cart
@@ -47,11 +47,37 @@ inertia = 0.005594          # about its center of mass
 damping = 2.0e-4            # N m s
 dry_friction = 2.5e-4       # N m.  Needs bearings without grease, with a drop of light oil
 
+# Metal builds.  The links near the cart have stronger ends and larger bearings, with more friction.
+# They are numbered as in a build with five links.  Four links leave out number 1.
+[links.middle_metal_1]
+length = 0.30
+mass = 0.610
+com = 0.1559
+inertia = 0.011051
+damping = 2.0e-4
+dry_friction = 4.2e-4
+
+[links.middle_metal_2]
+length = 0.30
+mass = 0.454
+com = 0.1550
+inertia = 0.008114
+damping = 2.0e-4
+dry_friction = 3.7e-4
+
+[links.middle_metal_3]
+length = 0.30
+mass = 0.342
+com = 0.1519
+inertia = 0.005782
+damping = 2.0e-4
+dry_friction = 3.0e-4
+
 [links.middle_metal]
 length = 0.30
-mass = 0.358
-com = 0.1498
-inertia = 0.006383
+mass = 0.318
+com = 0.1632
+inertia = 0.005193
 damping = 2.0e-4
 dry_friction = 2.5e-4
 
@@ -60,5 +86,13 @@ length = 0.30
 mass = 0.188
 com = 0.0661
 inertia = 0.001792
+damping = 2.0e-4
+dry_friction = 2.5e-4
+
+[links.tip_metal]
+length = 0.30
+mass = 0.182
+com = 0.0751
+inertia = 0.001743
 damping = 2.0e-4
 dry_friction = 2.5e-4

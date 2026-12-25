@@ -107,6 +107,25 @@ def prepare(connection: Connection, rig: Rig) -> Telemetry:
     return connection.next(newest=True)
 
 
+def find_center(connection: Connection) -> Telemetry:
+    """Let the cart touch both limit switches at 0.1 m/s and return to the center.  Takes about a minute."""
+    begun = False
+    for _ in range(100):  # until the message has arrived
+        connection.send(protocol.home(begin=True))
+        report = connection.next(newest=True)
+        while report.state == State.HOMING:
+            begun = True
+            connection.send(protocol.home(begin=False))
+            report = connection.next(newest=True)
+        if begun or report.fault:
+            break
+    if not begun:
+        raise StartRefusedError("the emergency stop or the door is open, or the motor reports an error")
+    if report.fault or not report.homed:
+        raise StartRefusedError(f"the cart did not find both limit switches: {report.fault.name.lower().replace('_', ' ')}")
+    return report
+
+
 def swing_up(connection: Connection, controller: RigController, seconds: float) -> RunResult:
     """Swing up and balance for ``seconds`` in total, then stop the cart."""
     positions = controller.positions(connection.next(newest=True))

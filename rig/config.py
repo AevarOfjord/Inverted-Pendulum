@@ -18,6 +18,7 @@ else:
 
 DEFAULT_RIG = Path(__file__).resolve().parent.parent / "configs" / "rigs" / "rig.toml"
 MAX_LINKS = 6  # what the firmware has room for
+METAL_LINKS = 5  # the metal parts are numbered for this many
 
 
 @dataclass(frozen=True)
@@ -103,7 +104,12 @@ def load_rig(n_links: int, path: Path = DEFAULT_RIG) -> Rig:
     drive, limits, sensors = raw["drive"], raw["limits"], raw["sensors"]
     # Every link but the last carries another joint.
     metal = "_metal" if n_links >= int(raw["drive"]["metal_from"]) else ""
-    links = [{name: float(value) for name, value in raw["links"]["tip" if i == n_links - 1 else f"middle{metal}"].items()} for i in range(n_links)]
+    # The metal ones near the cart are stronger and have their own values.  They are numbered as in a
+    # build with five links.  Four links leave out number 1.
+    first = 1 + max(METAL_LINKS - n_links, 0)
+    kinds = [("tip" if i == n_links - 1 else "middle") + metal for i in range(n_links)]
+    kinds = [f"{kind}_{first + i}" if f"{kind}_{first + i}" in raw["links"] else kind for i, kind in enumerate(kinds)]
+    links = [{name: float(value) for name, value in raw["links"][kind].items()} for kind in kinds]
     radius = float(drive["pulley_radius"])
     rotating = (float(drive["rotor_inertia"]) + float(drive["pulley_inertia"])) / radius**2
     rig = Rig(
