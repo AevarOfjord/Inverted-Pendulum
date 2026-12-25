@@ -13,8 +13,8 @@ from typing import Iterable, Optional
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-from params_schema import SimulationParams
-from template_model import compute_link_points
+from pendulum.model import compute_link_points
+from pendulum.parameters import SimulationParams
 
 OVERSAMPLING = 2
 BACKGROUND = (11, 15, 26)

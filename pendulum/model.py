@@ -7,12 +7,12 @@ from typing import Any, Dict, Mapping, Optional, Tuple
 import casadi as ca
 import numpy as np
 
-from params_schema import SimulationConfig, SimulationParams
-from runtime_env import configure_project_environment
+from pendulum.parameters import SimulationConfig, SimulationParams
+from pendulum.runtime_env import configure_project_environment
 
 configure_project_environment()
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 PROFILES_PATH = PROJECT_ROOT / "configs" / "profiles.json"
 _MISSING = object()
 

@@ -7,7 +7,7 @@ from typing import Any, Mapping
 import casadi as ca
 import numpy as np
 
-from template_model import build_symbolic_model
+from pendulum.model import build_symbolic_model
 
 # Longest integration step in Rk4Model.rollout().
 ROLLOUT_STEP_S = 0.01
@@ -31,7 +31,7 @@ class Rk4Model:
     """
 
     def __init__(self, params: Mapping[str, Any]):
-        from constants import PHYSICS_DT_S
+        from pendulum.constants import PHYSICS_DT_S
 
         symbolic = build_symbolic_model(params)
         x, u, dt = symbolic["x"], symbolic["u"], PHYSICS_DT_S

@@ -13,10 +13,10 @@ from typing import Any
 import casadi as ca
 import numpy as np
 
-from chain_friction import ChainUnknowns, build_chain_dynamics, joint_matrix
-from constants import PHYSICS_DT_S
-from params_schema import SimulationParams
-from template_simulator import rk4_step
+from pendulum.chain_friction import ChainUnknowns, build_chain_dynamics, joint_matrix
+from pendulum.constants import PHYSICS_DT_S
+from pendulum.parameters import SimulationParams
+from pendulum.simulator import rk4_step
 
 PUSH_DURATION_S = 0.1
 

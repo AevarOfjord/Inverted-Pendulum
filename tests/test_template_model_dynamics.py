@@ -6,7 +6,7 @@ import casadi as ca
 import numpy as np
 import pytest
 
-from template_model import build_symbolic_model, get_default_parameters
+from pendulum.model import build_symbolic_model, get_default_parameters
 
 
 def _reference_lagrangian_terms(params):

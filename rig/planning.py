@@ -14,10 +14,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from pendulum.simulation import build_controller
+from pendulum.swingup_plan import compute_plan
 from rig.config import load_rig
 from rig.controller import RigController, physical_values
-from simulation import build_controller
-from swingup_plan import compute_plan
 
 FIRST_TRIALS = 6
 FINAL_TRIALS = 24
@@ -36,7 +36,7 @@ def make_plan(n_links: int, seed: int, rig_file: Path) -> Optional[Dict[str, Any
     phases = rng.uniform(0.0, 2.0 * np.pi, 2)
     guesses = [(f, a, p) for p in phases for a in rng.uniform(5.0, 60.0, 2) for f in rng.uniform(0.4, 2.5, 3)]
     try:
-        plan = compute_plan(build_controller(params, verbose=False), params, time_budget_s=8.0, seeds=guesses)
+        plan = compute_plan(build_controller(params), params, time_budget_s=8.0, seeds=guesses)
     except RuntimeError:
         return None
     end = np.array(plan["states"])[-1, 1 : 1 + n_links]

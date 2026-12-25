@@ -11,26 +11,23 @@ from typing import Any, Optional, Tuple
 
 import numpy as np
 
-from chain_solver import NativeRk4Model, build_chain_solver
-from constants import (
+from pendulum.chain_solver import NativeRk4Model, build_chain_solver
+from pendulum.constants import (
     CORRECTION_MAX_ANGLE_RAD,
     CORRECTION_MAX_RATE_RAD_S,
     DEADLINE_SAFETY_MARGIN_S,
     PHYSICS_DT_S,
 )
-from mass_estimator import LinkMassEstimator
-from params_schema import SimulationParams
-from state_estimator import StateEstimator
-from swingup_plan import is_hanging_start, load_initial_guess
+from pendulum.mass_estimator import LinkMassEstimator
+from pendulum.parameters import SimulationParams
+from pendulum.state_estimator import StateEstimator
+from pendulum.swingup_plan import is_hanging_start, load_initial_guess
 
 
 def build_controller(
-    params: SimulationParams, force_deadline: bool = True, reading_std: Optional[float] = None, verbose: bool = False,
+    params: SimulationParams, force_deadline: bool = True, reading_std: Optional[float] = None,
 ) -> Any:
-    """Build the solver, ready for ``compute_control``, or for ``control_from_readings`` with ``reading_std``.
-
-    ``verbose`` does nothing.  rig/ still passes it.
-    """
+    """Build the solver, ready for ``compute_control``, or for ``control_from_readings`` with ``reading_std``."""
     mpc = build_chain_solver(params, force_deadline=force_deadline)
     attach_controller_models(mpc, params, reading_std)
     return mpc

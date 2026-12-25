@@ -1,9 +1,4 @@
-"""Shared constants for the inverted-pendulum MPC project.
-
-All threshold and visualization constants live here so every module can import
-from a single source of truth — avoiding duplication between Python and C++
-(the C++ runtime reads these via runtime_config.json).
-"""
+"""Constants shared by the Python modules.  The C++ program gets them through its settings file."""
 from __future__ import annotations
 
 # ── Balance / convergence thresholds ────────────────────────────────────────

@@ -19,8 +19,8 @@ from typing import Any, Mapping, Optional
 import casadi as ca
 import numpy as np
 
-from template_model import build_symbolic_model
-from template_simulator import Rk4Model, rk4_step
+from pendulum.model import build_symbolic_model
+from pendulum.simulator import Rk4Model, rk4_step
 
 # Before any motion is seen: masses are probably within about 5% of nominal.
 PRIOR_STD = 0.05
